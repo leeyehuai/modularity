@@ -4,7 +4,9 @@ window.POSTS.push(
 {
     slug: 'kaoyan-math1-xiandaidaishu',
     title: '考研数学一笔记·线性代数：考点、公式与题型速查',
+    title_en: 'Postgraduate Math (Band 1) · Linear Algebra: Key Points, Formulas and Question Types',
     desc: '按数学一大纲梳理线性代数六章（行列式、矩阵、向量、线性方程组、特征值、二次型）的核心考点、定理推论、公式速查表与易错点，配套选择2题、填空2题、判断2题、简答2题、计算与证明2题，共10题，适合强化与冲刺阶段速查。',
+    desc_en: 'Six chapters of linear algebra aligned with the Band 1 syllabus (determinants, matrices, vectors, systems of linear equations, eigenvalues, quadratic forms), covering core points, theorem corollaries, a formula cheat-sheet and pitfalls, with 10 practice problems across five types — built for the reinforcement and sprint stages.',
     major: '数学',
     category: '考研数学',
     tags: ["考研数学一","线性代数","复习笔记"],

@@ -4,7 +4,9 @@ window.POSTS.push(
 {
     slug: 'web-performance-checklist',
     title: 'Web 性能优化清单（2026 版）',
+    title_en: 'Web Performance Checklist (2026 Edition)',
     desc: '围绕 LCP、INP、CLS 三个核心指标，整理一份能直接照着做的优化清单与监控代码。',
+    desc_en: 'A do-this-now checklist and monitoring code around the three Core Web Vitals: LCP, INP and CLS.',
     major: '编程语言',
     category: '性能',
     tags: ['性能', 'Core Web Vitals', '优化'],

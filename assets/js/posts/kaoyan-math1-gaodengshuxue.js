@@ -4,7 +4,9 @@ window.POSTS.push(
 {
     slug: 'kaoyan-math1-gaodengshuxue',
     title: '考研数学一笔记·高等数学：考点、公式与题型速查',
+    title_en: 'Postgraduate Math (Band 1) · Advanced Mathematics: Key Points, Formulas and Question Types',
     desc: '按数学一大纲梳理高等数学八章（极限连续、一元微分、一元积分、向量几何、多元微分、多元积分、无穷级数、微分方程）的核心考点、定理推论、公式速查表、易错点与示意图，配套选择6题、填空6题、判断4题、简答4题、计算与证明6题，共26题，适合强化与冲刺阶段速查。',
+    desc_en: 'Eight chapters of advanced mathematics aligned with the Band 1 syllabus (limits & continuity, single-variable differentiation & integration, vector geometry, multivariable differentiation & integration, infinite series, differential equations), covering core points, theorem corollaries, a formula cheat-sheet, pitfalls and diagrams, with 26 practice problems across five types — built for the reinforcement and sprint stages.',
     major: '数学',
     category: '考研数学',
     tags: ["考研数学一","高等数学","复习笔记"],

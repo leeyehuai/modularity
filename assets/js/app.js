@@ -17,6 +17,24 @@
     return k ? t(k) : m;
   }
 
+  /* 文章字段按当前语言取值：英文模式优先 title_en / desc_en，缺字段回退中文原文。
+     正文 content 一律保持中文原文不翻译（设计约定）。 */
+  function postTitle(p) { return (window.FNI18N && window.FNI18N.isEn() && p.title_en) ? p.title_en : p.title; }
+  function postDesc(p) { return (window.FNI18N && window.FNI18N.isEn() && p.desc_en) ? p.desc_en : p.desc; }
+
+  /* 文章分类（category）按当前语言映射成英文，未收录的分类保持原文 */
+  var CAT_KEY = {
+    'CSS': 'cat.css', 'JavaScript': 'cat.javascript', '网络': 'cat.http',
+    'TypeScript': 'cat.typescript', '性能': 'cat.perf', '工程化': 'cat.devops',
+    '考研英语': 'cat.kaoyan-english', '考研数学': 'cat.kaoyan-math',
+    '高等数学': 'cat.gaodengshuxue', '电力电子': 'cat.dianli-dianzi',
+    '电力系统': 'cat.dianli-xitong', '原创': 'cat.yuanchuang'
+  };
+  function catLabel(c) {
+    var k = CAT_KEY[c];
+    return k ? t(k) : c;
+  }
+
   /* 合并内置文章 + 本机用户文章（用户文章按更新时间优先） */
   function buildPosts() {
     var builtin = (window.POSTS || []).slice();
@@ -231,9 +249,9 @@
         '<div class="major-list">';
       list.forEach(function (p, i) {
         var active = p.slug === activeSlug ? ' active' : '';
-        html += '<a class="nav-item' + active + '" href="#/post/' + esc(p.slug) + '" title="' + esc(p.title) + '">' +
+        html += '<a class="nav-item' + active + '" href="#/post/' + esc(p.slug) + '" title="' + esc(postTitle(p)) + '">' +
           '<span class="idx">' + String(i + 1).padStart(2, '0') + '</span>' +
-          '<span>' + esc(p.title) + '</span></a>';
+          '<span>' + esc(postTitle(p)) + '</span></a>';
       });
       html += '</div></details></div>';
     });
@@ -278,7 +296,7 @@
     var items = top.map(function (p, i) {
       return '<a class="hot-item" href="#/post/' + esc(p.slug) + '">' +
         '<span class="hot-rank">' + medals[i] + '</span>' +
-        '<span class="hot-title">' + esc(p.title) + '</span>' +
+        '<span class="hot-title">' + esc(postTitle(p)) + '</span>' +
         '<span class="hot-count">👁 ' + VIEWS.fmt(viewsOf(p)) + '</span>' +
         '</a>';
     }).join('');
@@ -332,7 +350,9 @@
     if (state.major && majorOf(p) !== state.major) return false;
     var q = state.q.trim().toLowerCase();
     if (!q) return true;
-    return (p.title + ' ' + p.desc + ' ' + p.category + ' ' + p.tags.join(' ')).toLowerCase().indexOf(q) !== -1;
+    /* 搜索同时匹配中文与英文标题/摘要，保证英文模式下输入英文也能搜到 */
+    var hay = [p.title, p.desc, p.title_en || '', p.desc_en || '', p.category, p.tags.join(' ')].join(' ').toLowerCase();
+    return hay.indexOf(q) !== -1;
   }
 
   function renderHome(keepScroll) {
@@ -448,16 +468,16 @@
   function renderPostCard(p, featured) {
     var cls = 'post-card' + (featured ? ' post-card-featured' : '');
     var head = featured
-      ? '<span class="cat-badge">' + t('home.latest') + esc(majorLabel(majorOf(p))) + ' / ' + esc(p.category) + '</span>'
-      : '<span class="cat-badge">' + esc(majorLabel(majorOf(p))) + ' · ' + esc(p.category) + '</span>';
+      ? '<span class="cat-badge">' + t('home.latest') + esc(majorLabel(majorOf(p))) + ' / ' + esc(catLabel(p.category)) + '</span>'
+      : '<span class="cat-badge">' + esc(majorLabel(majorOf(p))) + ' · ' + esc(catLabel(p.category)) + '</span>';
     var tags = p.tags.slice(0, featured ? 3 : 2).map(function (tg) { return '#' + esc(tg); }).join(' ');
     var arrow = featured ? '<span class="arrow">' + t('home.readFull') + '</span>' : '<span class="arrow">→</span>';
     /* 取消首页快捷删除按钮：删除入口统一收归到「我的编辑」弹窗 */
     return '<div class="' + cls + '" data-slug="' + esc(p.slug) + '">' +
       '<div class="card-top">' + head +
       '<span class="card-meta">' + fmtDate(p.date) + (viewsOf(p) > 0 ? ' · 👁 ' + VIEWS.fmt(viewsOf(p)) : '') + '</span></div>' +
-      '<h3>' + esc(p.title) + '</h3>' +
-      '<p>' + esc(p.desc) + '</p>' +
+      '<h3>' + esc(postTitle(p)) + '</h3>' +
+      '<p>' + esc(postDesc(p)) + '</p>' +
       '<div class="card-foot"><span>' + tags + '</span>' + arrow + '</div>' +
       '</div>';
   }
@@ -568,10 +588,10 @@
     var html = '<div class="article-layout"><article>' +
       '<div class="breadcrumb"><a href="#/">' + t('art.breadcrumbHome') + '</a><span class="sep">/</span>' +
       '<a href="#/" data-cat="' + esc(majorOf(post)) + '">' + esc(majorLabel(majorOf(post))) + '</a>' +
-      '<span class="sep">/</span><span>' + esc(post.category) + '</span></div>' +
+      '<span class="sep">/</span><span>' + esc(catLabel(post.category)) + '</span></div>' +
       '<header class="article-head">' +
-      '<span class="cat-badge">' + esc(majorLabel(majorOf(post))) + ' · ' + esc(post.category) + '</span>' +
-      '<h1>' + esc(post.title) + '</h1>' +
+      '<span class="cat-badge">' + esc(majorLabel(majorOf(post))) + ' · ' + esc(catLabel(post.category)) + '</span>' +
+      '<h1>' + esc(postTitle(post)) + '</h1>' +
       '<div class="article-meta"><span>' + fmtDate(post.date) + '</span>' +
       '<span class="dot"></span><span>' + post.minutes + t('art.minutesRead') + '</span>' +
       '<span class="dot"></span><span class="view-count">👁 ' + viewCount + t('art.viewsCount') + '</span>' +
@@ -597,10 +617,10 @@
 
     html += '<nav class="pager">';
     html += prev
-      ? '<a href="#/post/' + esc(prev.slug) + '"><span class="dir">' + t('art.prev') + '</span><span class="ttl">' + esc(prev.title) + '</span></a>'
+      ? '<a href="#/post/' + esc(prev.slug) + '"><span class="dir">' + t('art.prev') + '</span><span class="ttl">' + esc(postTitle(prev)) + '</span></a>'
       : '<a href="#/"><span class="dir">' + t('art.back') + '</span><span class="ttl">' + t('art.homeDir') + '</span></a>';
     html += next
-      ? '<a class="next" href="#/post/' + esc(next.slug) + '"><span class="dir">' + t('art.next') + '</span><span class="ttl">' + esc(next.title) + '</span></a>'
+      ? '<a class="next" href="#/post/' + esc(next.slug) + '"><span class="dir">' + t('art.next') + '</span><span class="ttl">' + esc(postTitle(next)) + '</span></a>'
       : '<a class="next" href="#/"><span class="dir">' + t('art.backDir') + '</span><span class="ttl">' + t('art.homeDir') + '</span></a>';
     html += '</nav>';
 
@@ -629,7 +649,7 @@
     var prose = document.getElementById('prose');
     if (prose) enhanceCode(prose);
     buildToc(prose);
-    document.title = t('art.docTitle', { title: post.title });
+    document.title = t('art.docTitle', { title: postTitle(post) });
     updateProgress();
 
     /* 初始化批注系统（钢笔 / 荧光笔 / 文字批注 / 临时笔记） */
@@ -788,8 +808,8 @@
         var delDate = p.deletedAt ? new Date(p.deletedAt).toLocaleString('zh-CN') : '';
         html += '<div class="trash-item">' +
           '<div class="trash-item-info">' +
-            '<div class="trash-item-title">' + esc(p.title) + '</div>' +
-            '<div class="trash-item-meta">' + t('trash.deletedAt', { t: delDate }) + ' · ' + esc(p.category || majorLabel(p.major) || '') + '</div>' +
+            '<div class="trash-item-title">' + esc(postTitle(p)) + '</div>' +
+            '<div class="trash-item-meta">' + t('trash.deletedAt', { t: delDate }) + ' · ' + esc(catLabel(p.category) || majorLabel(p.major) || '') + '</div>' +
           '</div>' +
           '<button class="trash-item-restore" type="button" title="' + t('trash.restoreTitle') + '" data-slug="' + esc(p.slug) + '">' + t('trash.restore') + '</button>' +
           '<button class="trash-item-del" type="button" title="' + t('trash.delTitle') + '" data-slug="' + esc(p.slug) + '">×</button>' +
@@ -958,6 +978,17 @@
     refreshAuthUI();
     var n = POSTS.length;
     el.footerBuild.textContent = '◇ v2.0 · ' + n + ' notes';
+    /* 若「我的编辑」或「个人中心」弹窗正打开，则按新语言重新渲染其内容，避免残留旧语言文案 */
+    var openMy = document.querySelector('.my-modal');
+    var openPf = document.querySelector('.auth-modal');
+    if (openMy || openPf) {
+      document.querySelectorAll('.ed-mask').forEach(function (m) { m.remove(); });
+      /* 延迟到当前同步渲染结束后再重开，避免与 route() 抢占 DOM */
+      setTimeout(function () {
+        if (openMy) openMyEditsModal();
+        else if (openPf) openProfileModal();
+      }, 0);
+    }
   });
 
   /* 回收站：顶栏垃圾桶按钮 → 跳转回收站视图 */
@@ -1072,8 +1103,8 @@
         var major = (MAJORS.indexOf(p.major) !== -1) ? majorLabel(p.major) : majorLabel('编程语言');
         return '<div class="my-item" data-idx="' + i + '">' +
           '  <div class="my-main">' +
-          '    <div class="my-title">' + esc(p.title || t('toast.untitled')) + '</div>' +
-          '    <div class="my-meta">' + esc(major) + ' · ' + esc(p.category || '原创') + ' · ' + esc(date) + '</div>' +
+          '    <div class="my-title">' + esc(postTitle(p) || t('toast.untitled')) + '</div>' +
+          '    <div class="my-meta">' + esc(major) + ' · ' + esc(catLabel(p.category || '原创')) + ' · ' + esc(date) + '</div>' +
           '  </div>' +
           '  <div class="my-actions">' +
           '    <button type="button" class="btn ghost sm" data-act="view">' + t('mine.view') + '</button>' +

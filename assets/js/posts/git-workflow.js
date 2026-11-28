@@ -4,7 +4,9 @@ window.POSTS.push(
 {
     slug: 'git-workflow',
     title: '团队 Git 工作流实践',
+    title_en: 'Practical Team Git Workflow',
     desc: '分支模型、提交规范、rebase 与 merge 的分工，以及一份合并前的检查清单。',
+    desc_en: 'Branch models, commit conventions, when to rebase vs merge, and a pre-merge checklist.',
     major: '编程语言',
     category: '工程化',
     tags: ['工程化', 'Git', '协作'],

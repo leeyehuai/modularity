@@ -57,6 +57,20 @@
       'major.shuxue': '数学',
       'major.bianchengyuyan': '编程语言',
 
+      /* 文章分类（category）映射 */
+      'cat.css': 'CSS',
+      'cat.javascript': 'JavaScript',
+      'cat.http': '网络',
+      'cat.typescript': 'TypeScript',
+      'cat.perf': '性能',
+      'cat.devops': '工程化',
+      'cat.kaoyan-english': '考研英语',
+      'cat.kaoyan-math': '考研数学',
+      'cat.gaodengshuxue': '高等数学',
+      'cat.dianli-dianzi': '电力电子',
+      'cat.dianli-xitong': '电力系统',
+      'cat.yuanchuang': '原创',
+
       /* 首页 */
       'home.heroTitle': '把笔记写成<br>可查的资产',
       'home.heroDesc': '这里记录了 CSS 布局、JavaScript 原理、HTTP 缓存、TypeScript 与工程化实践中的关键结论。每篇都尽量给出可运行的代码，而不是概念堆砌。',
@@ -278,6 +292,20 @@
       'major.yingyu': 'English',
       'major.shuxue': 'Mathematics',
       'major.bianchengyuyan': 'Programming',
+
+      /* Article category (category) mapping */
+      'cat.css': 'CSS',
+      'cat.javascript': 'JavaScript',
+      'cat.http': 'Networking',
+      'cat.typescript': 'TypeScript',
+      'cat.perf': 'Performance',
+      'cat.devops': 'Engineering',
+      'cat.kaoyan-english': 'Postgraduate English',
+      'cat.kaoyan-math': 'Postgraduate Math',
+      'cat.gaodengshuxue': 'Advanced Mathematics',
+      'cat.dianli-dianzi': 'Power Electronics',
+      'cat.dianli-xitong': 'Power Systems',
+      'cat.yuanchuang': 'Original',
 
       /* Home */
       'home.heroTitle': 'Turn notes into<br>a searchable asset',

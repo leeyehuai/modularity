@@ -4,7 +4,9 @@ window.POSTS.push(
 {
     slug: 'english-long-sentence-analysis',
     title: '考研英语长难句分析：真题篇章逐句拆解',
+    title_en: 'Postgraduate Entrance English Long & Complex Sentences: Sentence-by-Sentence Breakdown of Past Papers',
     desc: '精选 5 篇考研真题阅读篇章（Passage 22/23/30/41/55），逐句标注主谓宾定状与从句，附译文与核心词汇。',
+    desc_en: 'Five selected reading passages from past papers (Passage 22/23/30/41/55), annotated sentence by sentence with subject / predicate / object / modifiers / clauses, plus translations and core vocabulary.',
     major: '英语',
     category: '考研英语',
     tags: ['考研英语', '长难句', '真题精读'],

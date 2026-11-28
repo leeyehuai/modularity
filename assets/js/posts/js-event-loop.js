@@ -4,7 +4,9 @@ window.POSTS.push(
 {
     slug: 'js-event-loop',
     title: '彻底理解 JavaScript 事件循环',
+    title_en: 'Fully Understand the JavaScript Event Loop',
     desc: '从调用栈、宏任务、微任务到渲染时机，用一个可运行的例子把输出顺序彻底讲清楚。',
+    desc_en: 'From the call stack through macrotasks, microtasks to render timing — the output order explained with a runnable example.',
     major: '编程语言',
     category: 'JavaScript',
     tags: ['JavaScript', '原理', '异步'],

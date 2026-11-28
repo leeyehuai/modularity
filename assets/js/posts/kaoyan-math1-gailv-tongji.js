@@ -4,7 +4,9 @@ window.POSTS.push(
 {
     slug: 'kaoyan-math1-gailv-tongji',
     title: '考研数学一笔记·概率论与数理统计：考点、公式与题型速查',
+    title_en: 'Postgraduate Math (Band 1) · Probability & Statistics: Key Points, Formulas and Question Types',
     desc: '按数学一大纲系统梳理概率论八章核心考点（随机事件与概率、一维与多维随机变量及其分布、数字特征、大数定律与中心极限定理）与数理统计三章（抽样分布、参数估计、假设检验），附重要分布表、易错点、示意图、公式速查大表，以及选择8题、填空8题、判断6题、简答5题、计算8题共35道专项习题，适合强化与冲刺阶段速查。',
+    desc_en: 'Eight probability chapters (random events & probability, univariate and multivariate random variables & distributions, numerical characteristics, law of large numbers & CLT) plus three statistics chapters (sampling distributions, parameter estimation, hypothesis testing), aligned with the Band 1 syllabus — with a key distribution table, pitfalls, diagrams, a formula cheat-sheet and 35 practice problems across five types, built for the reinforcement and sprint stages.',
     major: '数学',
     category: '考研数学',
     tags: ['考研数学一', '概率论', '数理统计', '复习笔记'],

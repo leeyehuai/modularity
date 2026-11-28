@@ -4,7 +4,9 @@ window.POSTS.push(
 {
     slug: 'calculus-final-review',
     title: '高等数学期末复习笔记：极限、导数、积分全梳理与题型实战',
+    title_en: 'Calculus Final Review: Limits, Derivatives and Integrals — Full Walkthrough with Practice Problems',
     desc: '按同济版体系梳理「极限连续—一元微分—一元积分—多元微分—多元积分—微分方程」六大板块，含知识地图、7 张示意图、综合公式速查表、高频易错点与 36 道期末自测题（选择/填空/判断/简答/计算五类）。',
+    desc_en: 'Six blocks organized in the Tongji textbook order — limits & continuity, single-variable differentiation, single-variable integration, multivariable differentiation, multivariable integration, differential equations — with a knowledge map, 7 diagrams, a formula cheat-sheet, high-frequency pitfalls and 36 self-test problems across five types (multiple choice / fill-in-blank / true-false / short answer / calculation).',
     major: '数学',
     category: '高等数学',
     tags: ['高等数学', '期末复习', '微积分', '学习笔记'],

@@ -4,7 +4,9 @@ window.POSTS.push(
 {
     slug: 'power-electronics-review',
     title: '电力电子技术复习提纲：核心公式与常考点',
+    title_en: 'Power Electronics Review Outline: Core Formulas and Frequently-Tested Points',
     desc: '按「器件 → 整流 → 逆变 → 斩波 → PWM」的主线整理的计算公式、波形要点、答题步骤与易错清单，适合期末突击与考前速查。',
+    desc_en: 'Formulas, waveform key points, solution steps and common pitfalls organized along the thread "devices → rectification → inversion → choppers → PWM". Built for cramming before finals and last-minute review.',
     major: '工科',
     category: '电力电子',
     tags: ['电力电子', '复习提纲', '电气工程'],

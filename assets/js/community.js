@@ -828,6 +828,8 @@
       '      <input class="ed-input" id="edCat" maxlength="12" placeholder="原创"></div></div>' +
       '    <label class="ed-label">标题 *</label>' +
       '    <input class="ed-input" id="edTitle" maxlength="80" placeholder="给文章起个标题">' +
+      '    <label class="ed-label">英文标题 <span class="ed-hint">（可选，切到英文界面时显示）</span></label>' +
+      '    <input class="ed-input" id="edTitleEn" maxlength="120" placeholder="English title (optional)">' +
       '    <label class="ed-label">标签 <span class="ed-hint">（# 开头输入，回车 / 空格添加，最多 3 个）</span></label>' +
       '    <div class="ed-tag-input" id="edTagInput">' +
       '      <input class="ed-tag-field" id="edTagField" type="text" maxlength="16" placeholder="#标签" autocomplete="off">' +
@@ -848,12 +850,13 @@
     document.body.appendChild(mask);
 
     var $ = function (s) { return mask.querySelector(s); };
-    var nameI = $('#edName'), titleI = $('#edTitle'), catI = $('#edCat'), majorI = $('#edMajor'),
+    var nameI = $('#edName'), titleI = $('#edTitle'), titleEnI = $('#edTitleEn'), catI = $('#edCat'), majorI = $('#edMajor'),
         bodyI = $('#edBody'), fileI = $('#edFile'), listBox = $('#edFileList'), stateI = $('#edState');
 
     var attachments = [];
     if (existing) {
       titleI.value = existing.title || '';
+      if (titleEnI) titleEnI.value = existing.title_en || '';
       catI.value = existing.category || '';
       if (existing.major && majorI.querySelector('option[value="' + existing.major + '"]')) {
         majorI.value = existing.major;
@@ -988,6 +991,10 @@
 
       var post = existing || {};
       post.title = title;
+      /* 英文标题为可选字段：填了就存 title_en，清空则删除该字段（回退显示中文标题） */
+      var titleEn = titleEnI ? titleEnI.value.trim() : '';
+      if (titleEn) post.title_en = titleEn;
+      else delete post.title_en;
       post.major = majorI.value || '编程语言';
       post.category = catI.value.trim() || '原创';
       /* 标签：取用户选中的（最多 3 个）；若未选任何标签，则兜底用子分类 */

@@ -4,7 +4,9 @@ window.POSTS.push(
 {
     slug: 'typescript-generics',
     title: 'TypeScript 泛型：从入门到实用',
+    title_en: 'TypeScript Generics: From Basics to Practical Use',
     desc: '泛型约束、映射类型、条件类型与 infer，最后落到一个类型安全的请求函数上。',
+    desc_en: 'Generic constraints, mapped types, conditional types and infer — capped off with a type-safe request function.',
     major: '编程语言',
     category: 'TypeScript',
     tags: ['TypeScript', '类型系统'],

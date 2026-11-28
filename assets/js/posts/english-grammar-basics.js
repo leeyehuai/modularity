@@ -4,7 +4,9 @@ window.POSTS.push(
 {
     slug: 'english-grammar-basics',
     title: '考研英语语法基础：简单句、并列句、名词性从句与写作模板',
+    title_en: 'Postgraduate Entrance English Grammar: Simple & Coordinate Sentences, Nominal Clauses and Writing Templates',
     desc: '简单句谓语与非谓语、并列连词与逻辑关系词、名词性从句四类与引导词、it 形式主语高分句式、作文三段模板与必背短语。',
+    desc_en: 'Predicates and non-finite verbs in simple sentences, coordinate conjunctions and logical connectors, the four types of nominal clauses with their introducers, high-scoring "it" dummy-subject patterns, plus three-paragraph essay templates and must-memorize phrases.',
     major: '英语',
     category: '考研英语',
     tags: ['考研英语', '语法', '写作模板'],

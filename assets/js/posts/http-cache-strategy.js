@@ -4,7 +4,9 @@ window.POSTS.push(
 {
     slug: 'http-cache-strategy',
     title: 'HTTP 缓存策略完全指南',
+    title_en: 'The Complete Guide to HTTP Caching Strategy',
     desc: '强缓存、协商缓存、指纹文件名的配合方式，以及一份可以直接用的 Nginx 配置。',
+    desc_en: 'How strong caching, revalidation caching and fingerprinted filenames work together, plus a ready-to-use Nginx config.',
     major: '编程语言',
     category: '网络',
     tags: ['网络', '性能', 'HTTP'],

@@ -4,7 +4,9 @@ window.POSTS.push(
 {
     slug: 'css-layout-modern',
     title: '现代 CSS 布局：Grid 与 Flexbox 的取舍',
+    title_en: 'Modern CSS Layout: Grid vs Flexbox Trade-offs',
     desc: '很多人把 Grid 和 Flexbox 当成二选一的竞争关系，其实它们解决的是不同维度的问题。这篇笔记给出一套稳定的判断标准与常见组合。',
+    desc_en: 'Many treat Grid and Flexbox as an either-or choice, but they solve different dimensions of layout. This note gives a stable decision rule and common combinations.',
     major: '编程语言',
     category: 'CSS',
     tags: ['CSS', '布局', '响应式'],

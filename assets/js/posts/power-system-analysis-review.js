@@ -4,7 +4,9 @@ window.POSTS.push(
 {
     slug: 'power-system-analysis-review',
     title: '电力系统分析考研笔记：全书重点、公式与题型速查',
+    title_en: 'Power System Analysis: Key Points, Formulas and Question Types for the Postgraduate Exam',
     desc: '按「基本概念 → 元件与标幺制 → 潮流 → 调压调频 → 短路 → 稳定」梳理全书主线，含 8 张示意图、核心公式表、五类常考题型与 5 道计算题完整解答。',
+    desc_en: 'The whole book organized as "basic concepts → components & per-unit system → power flow → voltage / frequency control → short circuits → stability", with 8 diagrams, a core formula sheet, five common question types and fully solved calculation problems.',
     major: '工科',
     category: '电力系统',
     tags: ['电力系统分析', '考研', '电气工程', '复习提纲'],
