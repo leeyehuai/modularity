@@ -16,6 +16,7 @@
 | 搜索 | 顶栏搜索框，按标题、摘要、分类、标签实时过滤（快捷键 `/`） |
 | 代码块 | 内置语法高亮（JS / TS / CSS / HTML / Bash / JSON）与一键复制 |
 | 主题 | 浅色 / 深色切换，选择持久化到 localStorage |
+| 双语界面 | 中英切换（zh-CN / en），按浏览器语言自动判断，顶栏可手动切换并记忆选择 |
 | 响应式 | ≤1024px 侧边栏转为抽屉导航，≤720px 单列布局 |
 | 路由 | 基于 `location.hash`，刷新与分享链接均可直接打开 |
 
@@ -64,12 +65,14 @@ window.POSTS = window.POSTS || [];
 window.POSTS.push({
   slug: 'my-note',            // URL 片段，需唯一
   title: '文章标题',
+  title_en: 'English Title',  // 可选：英文模式下显示的标题（不填回退中文）
   desc: '列表页展示的摘要',
+  desc_en: 'English summary', // 可选：英文摘要（同上规则）
   category: '分类名',
   tags: ['标签1', '标签2'],
   date: '2026-12-01',         // YYYY-MM-DD，列表按此倒序
   minutes: 6,                 // 阅读时长
-  content: `<p>正文 HTML</p>
+  content: `<p>正文 HTML（保持中文原文，不翻译）</p>
 <h2>小节标题</h2>
 <pre><code class="language-js">console.log('hi');</code></pre>`
 });
