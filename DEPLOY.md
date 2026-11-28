@@ -121,6 +121,26 @@
 2. Workers & Pages → `notes-api` → `Edit code`
 3. 改完点 `Deploy`
 
+### 新增 RSS / Sitemap 路由（2026-11-28）
+
+文件：[worker/feeds.js](worker/feeds.js)。把它接入现有 `notes-api` Worker：
+
+1. 在 Worker 代码开头加 `import { feedsRouter } from './feeds.js';`
+2. 在 `fetch` 处理最前面加：
+   ```js
+   const resp = await feedsRouter(request, env);
+   if (resp) return resp;
+   ```
+3. Deploy 后即可访问：
+   | 路由 | 作用 |
+   |---|---|
+   | `GET /feed` | RSS 2.0 订阅源（含云端用户文章） |
+   | `GET /sitemap.xml` | 静态站点地图 |
+   | `GET /robots.txt` | 引用 sitemap |
+   | `GET /feed.json` | JSON Feed（可选） |
+
+> 新增内置文章时，记得同步 [worker/feeds.js](worker/feeds.js) 里的 `BUILTIN_POSTS` 列表。
+
 ### 环境变量（不要泄露）
 
 | 变量 | 说明 |

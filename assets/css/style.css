@@ -287,6 +287,39 @@ html[data-theme="dark"] .brand-mark img {
 }
 .sidebar a.nav-item.active .idx { color: var(--accent); }
 
+/* 门类折叠：默认只显示门类标题（隐藏文章列表），点击标题才展开 */
+.sidebar-group .major-details { display: block; }
+.sidebar-group .major-details > .major-toggle {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  cursor: pointer;
+  user-select: none;
+}
+.sidebar-group .major-details > .major-toggle::-webkit-details-marker { display: none; }
+.sidebar-title.major-toggle:hover { color: var(--text); }
+.sidebar-title.major-toggle .major-count {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  background: var(--bg-soft);
+  border-radius: 99px;
+  padding: 1px 7px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.sidebar-title.major-toggle .major-arrow {
+  margin-left: auto;
+  font-size: 10px;
+  transition: transform 0.2s;
+}
+.sidebar-group .major-details[open] > .major-toggle .major-arrow { transform: rotate(180deg); }
+.sidebar-group .major-list { display: none; }
+.sidebar-group .major-details[open] .major-list { display: block; }
+.sidebar-group .major-details[open] > .major-toggle { color: var(--text); }
+
 .sidebar-foot {
   margin-top: 26px;
   padding: 12px 10px;
@@ -1538,6 +1571,16 @@ html[data-theme="dark"] .tok-at  { color: #ffab70; }
 .anno-toolbar.anno-dragging {
   user-select: none;
   box-shadow: 0 18px 50px -12px rgba(16, 24, 40, 0.35);
+}
+/* 收起状态：底部居中的小胶囊，不遮挡正文 */
+.anno-toolbar.minimized {
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 20px -6px rgba(16, 24, 40, 0.25);
+}
+.anno-toolbar.minimized .anno-tb-head {
+  margin-bottom: 0;
 }
 .anno-tb-head {
   cursor: grab;

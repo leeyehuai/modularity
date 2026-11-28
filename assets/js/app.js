@@ -89,6 +89,18 @@
   var headings = [];
   var ticking = false;
 
+  /* 侧边栏门类折叠状态：默认收起，只显示门类标题；点击门类才展开文章列表。
+     状态存 sessionStorage，刷新不丢；正在阅读的文章所在门类自动展开。 */
+  function loadMajorOpen() {
+    try {
+      var obj = JSON.parse(sessionStorage.getItem('fn-major-open') || '{}');
+      return (obj && typeof obj === 'object') ? obj : {};
+    } catch (e) { return {}; }
+  }
+  function saveMajorOpen(obj) {
+    try { sessionStorage.setItem('fn-major-open', JSON.stringify(obj)); } catch (e) {}
+  }
+
   /* ---------------- utils ---------------- */
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
@@ -185,6 +197,7 @@
       '<a class="nav-item' + (activeSlug === '__about' ? ' active' : '') + '" href="#/about">' +
       '<span class="idx">?</span>关于本站</a></div>';
 
+    var majorOpen = loadMajorOpen();
     MAJORS.forEach(function (m) {
       var list = groups[m] || [];
       if (!list.length) {
@@ -193,18 +206,50 @@
           '<div class="sidebar-empty">暂无笔记</div></div>';
         return;
       }
-      html += '<div class="sidebar-group"><div class="sidebar-title">' + esc(m) + '</div>';
+      /* 折叠/展开：默认收起，只显示门类标题（隐藏的具体文章由 <details> 折叠）；
+         当前在读文章所在门类自动展开 */
+      var isOpen = !!majorOpen[m] || list.some(function (p) { return p.slug === activeSlug; });
+      html += '<div class="sidebar-group' + (isOpen ? ' open' : '') + '">' +
+        '<details class="major-details"' + (isOpen ? ' open' : '') + '>' +
+        '<summary class="sidebar-title major-toggle" data-major="' + esc(m) + '">' +
+        '<span>' + esc(m) + '</span>' +
+        '<span class="major-count">' + list.length + '</span>' +
+        '<span class="major-arrow" aria-hidden="true">▾</span></summary>' +
+        '<div class="major-list">';
       list.forEach(function (p, i) {
         var active = p.slug === activeSlug ? ' active' : '';
         html += '<a class="nav-item' + active + '" href="#/post/' + esc(p.slug) + '" title="' + esc(p.title) + '">' +
           '<span class="idx">' + String(i + 1).padStart(2, '0') + '</span>' +
           '<span>' + esc(p.title) + '</span></a>';
       });
-      html += '</div>';
+      html += '</div></details></div>';
     });
 
     el.nav.innerHTML = html;
     el.postCount.textContent = String(POSTS.length);
+
+    /* 点击门类标题：折叠/展开该门类的文章列表；手风琴模式（只展开一个） */
+    el.nav.querySelectorAll('.major-details').forEach(function (details) {
+      details.addEventListener('toggle', function () {
+        var m = details.querySelector('.major-toggle').getAttribute('data-major');
+        var open = details.open;
+        if (open) {
+          /* 收起其它已展开的门类 */
+          el.nav.querySelectorAll('.major-details[open]').forEach(function (other) {
+            if (other !== details) other.open = false;
+            var om = other.querySelector('.major-toggle').getAttribute('data-major');
+            var st = loadMajorOpen();
+            st[om] = false;
+            saveMajorOpen(st);
+            other.parentNode.classList.remove('open');
+          });
+        }
+        var st = loadMajorOpen();
+        st[m] = open;
+        saveMajorOpen(st);
+        details.parentNode.classList.toggle('open', open);
+      });
+    });
   }
 
   /* 阅读数：views.js 提供 fn-views 计数表，缺失时兜底为 0 */

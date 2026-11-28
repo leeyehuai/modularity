@@ -236,7 +236,7 @@
   /* ---------------- 工具栏 ---------------- */
   function buildToolbar() {
     var bar = document.createElement('div');
-    bar.className = 'anno-toolbar';
+    bar.className = 'anno-toolbar minimized';
     bar.id = 'annoToolbar';
     bar.innerHTML =
       '<div class="anno-tb-head">' +
@@ -306,7 +306,11 @@
       }
 
       var btn = e.target.closest('[data-tool]');
-      if (!btn) return;
+      if (!btn) {
+        /* 点在标题栏空白处：展开/收起 */
+        if (e.target.closest('.anno-tb-head')) toggleMinimize();
+        return;
+      }
       var tool = btn.getAttribute('data-tool');
 
       if (tool === 'clearall') {
@@ -413,6 +417,7 @@
     if (!state.toolbar) return;
     var body = state.toolbar.querySelector('.anno-tb-body');
     var minBtn = state.toolbar.querySelector('.anno-min-btn');
+    state.toolbar.classList.toggle('minimized', state.minimized);
     if (state.minimized) {
       if (body) body.style.display = 'none';
       if (minBtn) minBtn.textContent = '▢';
@@ -760,6 +765,15 @@
 
     renderAll();
     buildToolbar();
+
+    /* 初始默认：收起在底部居中，只显示标题栏；用户点标题栏或最小化按钮展开 */
+    state.minimized = true;
+    if (state.toolbar) {
+      var body0 = state.toolbar.querySelector('.anno-tb-body');
+      var minBtn0 = state.toolbar.querySelector('.anno-min-btn');
+      if (body0) body0.style.display = 'none';
+      if (minBtn0) minBtn0.textContent = '▢';
+    }
 
     /* 绑定指针事件 */
     proseEl.addEventListener('pointerdown', onPointerDown);
