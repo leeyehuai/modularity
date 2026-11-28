@@ -65,16 +65,8 @@
     }).join('') + '</div>';
   }
 
-  /* 渲染单条评论 */
+  /* 渲染单条评论（删除后已物理消失，这里只渲染有效评论） */
   function renderItem(c, currentName) {
-    /* 已删除占位：不显示原文，只显示「该评论已删除」 */
-    if (c.deleted) {
-      return '<div class="cmt-item cmt-item-deleted">' +
-        '  <div class="cmt-head"><span class="cmt-user">💬 ' + esc(c.user || '匿名') + '</span>' +
-        '    <span class="cmt-time">' + esc(relTime(c.at)) + '</span></div>' +
-        '  <div class="cmt-text cmt-deleted-hint">该评论已被作者删除</div>' +
-        '</div>';
-    }
     var mine = currentName && c.user === currentName;
     return '<div class="cmt-item">' +
       '  <div class="cmt-head">' +

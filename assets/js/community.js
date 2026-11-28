@@ -584,17 +584,13 @@
       return data;
     }
 
-    /* 本机降级：从数组里软标记为已删除 */
+    /* 本机降级：从数组里物理移除 */
     var list = loadLocalComments(key);
     var idx = list.findIndex(function (c) { return String(c.id) === String(commentId); });
     if (idx === -1) throw new Error('评论不存在');
-    var c = list[idx];
     /* 仅本人可删：按本机 user 字段判断 */
-    if (c.user !== state.name) throw new Error('只能删除自己发布的评论');
-    c.deleted = true;
-    c.text = '';
-    c.images = [];
-    list[idx] = c;
+    if (list[idx].user !== state.name) throw new Error('只能删除自己发布的评论');
+    list.splice(idx, 1);
     saveLocalComments(key, list);
     return { ok: true };
   }
