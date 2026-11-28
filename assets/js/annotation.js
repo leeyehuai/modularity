@@ -332,43 +332,47 @@
       setActiveTool(tool);
     });
 
-    /* ---------------- 批注栏拖拽（左键长按任意位置均可拖动） ---------------- */
+    /* ---------------- 批注栏拖拽（区分点击和拖拽，避免一点就跑） ---------------- */
     (function enableDrag() {
       var dragging = false;
       var startX = 0, startY = 0;
       var baseLeft = 0, baseTop = 0;
-      var moved = false;
+      var hasMoved = false;  /* 是否真正拖动过（超过阈值） */
+      var isDragging = false; /* 是否已进入拖拽模式 */
 
       bar.addEventListener('pointerdown', function (e) {
-        /* 仅左键触发；点在按钮/输入控件上不启动拖拽，避免干扰工具操作 */
         if (e.button !== 0) return;
         if (e.target.closest('button, input, textarea, a')) return;
         dragging = true;
-        moved = false;
-        bar.classList.add('anno-dragging');
-        bar.setPointerCapture(e.pointerId);
-        /* 记录当前视口坐标：若已被拖离默认位，读取当前 left/top；否则用默认居中底位 */
-        var rect = bar.getBoundingClientRect();
+        hasMoved = false;
+        isDragging = false;
         startX = e.clientX;
         startY = e.clientY;
+        /* 记录当前视口位置 */
+        var rect = bar.getBoundingClientRect();
         baseLeft = rect.left;
         baseTop = rect.top;
-        /* 取消默认 transform 居中定位，改为绝对坐标 */
-        bar.style.transform = 'none';
-        bar.style.left = baseLeft + 'px';
-        bar.style.top = baseTop + 'px';
-        bar.style.bottom = 'auto';
-        e.preventDefault();
       });
 
       bar.addEventListener('pointermove', function (e) {
         if (!dragging) return;
         var dx = e.clientX - startX;
         var dy = e.clientY - startY;
-        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+        /* 超过 5px 才进入拖拽模式，避免误触 */
+        if (!isDragging && Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
+        if (!isDragging) {
+          isDragging = true;
+          hasMoved = true;
+          bar.classList.add('anno-dragging');
+          bar.setPointerCapture(e.pointerId);
+          /* 切换到绝对定位：当前可视位置就是新的 left/top，避免跳变 */
+          bar.style.transform = 'none';
+          bar.style.bottom = 'auto';
+          bar.style.left = baseLeft + 'px';
+          bar.style.top = baseTop + 'px';
+        }
         var newLeft = baseLeft + dx;
         var newTop = baseTop + dy;
-        /* 边界约束：不允许拖出视口 */
         var bw = bar.offsetWidth, bh = bar.offsetHeight;
         newLeft = Math.min(Math.max(newLeft, 0), window.innerWidth - bw);
         newTop = Math.min(Math.max(newTop, 0), window.innerHeight - bh);
@@ -379,8 +383,14 @@
       function endDrag(e) {
         if (!dragging) return;
         dragging = false;
-        bar.classList.remove('anno-dragging');
-        try { bar.releasePointerCapture(e.pointerId); } catch (err) {}
+        if (isDragging) {
+          bar.classList.remove('anno-dragging');
+          try { bar.releasePointerCapture(e.pointerId); } catch (err) {}
+        }
+        /* 如果没有真正拖动过，视为点击 → 触发展开/收起 */
+        if (!hasMoved && e.target.closest('.anno-tb-head')) {
+          toggleMinimize();
+        }
       }
       bar.addEventListener('pointerup', endDrag);
       bar.addEventListener('pointercancel', endDrag);
@@ -769,6 +779,11 @@
     /* 初始默认：收起在底部居中，只显示标题栏；用户点标题栏或最小化按钮展开 */
     state.minimized = true;
     if (state.toolbar) {
+      /* 强制重置内联样式，回到 CSS 默认的视口底部居中 */
+      state.toolbar.style.left = '';
+      state.toolbar.style.top = '';
+      state.toolbar.style.bottom = '';
+      state.toolbar.style.transform = '';
       var body0 = state.toolbar.querySelector('.anno-tb-body');
       var minBtn0 = state.toolbar.querySelector('.anno-min-btn');
       if (body0) body0.style.display = 'none';
