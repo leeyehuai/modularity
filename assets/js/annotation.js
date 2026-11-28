@@ -348,7 +348,6 @@
         isDragging = false;
         startX = e.clientX;
         startY = e.clientY;
-        /* 记录当前视口位置 */
         var rect = bar.getBoundingClientRect();
         baseLeft = rect.left;
         baseTop = rect.top;
@@ -358,14 +357,12 @@
         if (!dragging) return;
         var dx = e.clientX - startX;
         var dy = e.clientY - startY;
-        /* 超过 5px 才进入拖拽模式，避免误触 */
         if (!isDragging && Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
         if (!isDragging) {
           isDragging = true;
           hasMoved = true;
           bar.classList.add('anno-dragging');
           bar.setPointerCapture(e.pointerId);
-          /* 切换到绝对定位：当前可视位置就是新的 left/top，避免跳变 */
           bar.style.transform = 'none';
           bar.style.bottom = 'auto';
           bar.style.left = baseLeft + 'px';
@@ -387,13 +384,18 @@
           bar.classList.remove('anno-dragging');
           try { bar.releasePointerCapture(e.pointerId); } catch (err) {}
         }
-        /* 如果没有真正拖动过，视为点击 → 触发展开/收起 */
-        if (!hasMoved && e.target.closest('.anno-tb-head')) {
-          toggleMinimize();
-        }
       }
       bar.addEventListener('pointerup', endDrag);
       bar.addEventListener('pointercancel', endDrag);
+
+      /* 拖拽结束后如果真正移动过，阻止随后的 click 事件误触发 toggle */
+      bar.addEventListener('click', function (e) {
+        if (hasMoved) {
+          e.stopPropagation();
+          e.preventDefault();
+          hasMoved = false;
+        }
+      }, true);
     })();
   }
 
