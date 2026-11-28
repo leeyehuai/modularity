@@ -2039,3 +2039,178 @@ html[data-theme="dark"] .atp-input {
 }
 .tr-placeholder { color: var(--text-2); opacity: .75; }
 
+
+/* ==========================================================================
+   评论模块 comments-block（2026-11-28 新增）
+   ========================================================================== */
+.comments-block {
+  margin: 32px 0 8px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border, rgba(0,0,0,.08));
+}
+.cmt-title {
+  margin: 0 0 16px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+}
+.cmt-count { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 4px; }
+
+.cmt-composer {
+  background: var(--bg-soft);
+  border-radius: var(--radius);
+  padding: 14px;
+  margin-bottom: 16px;
+}
+.cmt-composer-locked { padding: 16px 18px; }
+.cmt-composer-locked p { margin: 0; color: var(--muted); font-size: 14px; }
+.cmt-composer-locked a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.cmt-composer-locked a:hover { text-decoration: underline; }
+
+.cmt-input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--border, rgba(0,0,0,.1));
+  border-radius: 10px;
+  background: var(--bg-elev);
+  color: var(--text);
+  padding: 10px 12px;
+  font-size: 14px;
+  font-family: inherit;
+  resize: vertical;
+}
+.cmt-input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+
+.cmt-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-top: 10px; gap: 10px; flex-wrap: wrap;
+}
+.cmt-hint { font-size: 12px; color: var(--muted); }
+
+.cmt-state { font-size: 13px; margin-top: 8px; color: var(--muted); min-height: 18px; }
+.cmt-state.ok { color: #2f9e44; }
+.cmt-state.err { color: #e03131; }
+
+.cmt-list { display: flex; flex-direction: column; gap: 12px; }
+.cmt-loading, .cmt-empty {
+  padding: 20px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+  background: var(--bg-soft);
+  border-radius: var(--radius);
+}
+.cmt-item {
+  padding: 12px 14px;
+  background: var(--bg-soft);
+  border-radius: var(--radius);
+}
+.cmt-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 6px;
+}
+.cmt-user { font-size: 13px; font-weight: 600; color: var(--text); }
+.cmt-time { font-size: 12px; color: var(--muted); }
+.cmt-text {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ---------- 评论模块 v2：图片 / 附件 / 上传按钮（2026-11-28 新增） ---------- */
+.cmt-attach-row {
+  display: flex; align-items: center; gap: 10px;
+  margin-top: 8px; flex-wrap: wrap;
+}
+.cmt-attach-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+.cmt-attach-btn:hover { background: rgba(59,91,219,.15); }
+
+.cmt-preview {
+  display: flex; flex-wrap: wrap; gap: 8px;
+  margin-top: 10px;
+}
+.cmt-prev {
+  position: relative;
+  display: inline-flex; align-items: center;
+  padding: 4px 24px 4px 6px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border, rgba(0,0,0,.08));
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+  max-width: 200px;
+}
+.cmt-prev img {
+  width: 48px; height: 48px; object-fit: cover;
+  border-radius: 4px; margin-right: 6px;
+}
+.cmt-prev-file { padding: 6px 24px 6px 8px; }
+.cmt-prev-rm {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  width: 16px; height: 16px;
+  border: none; background: transparent;
+  color: var(--muted); cursor: pointer;
+  font-size: 14px; line-height: 16px; padding: 0;
+}
+.cmt-prev-rm:hover { color: #e03131; }
+
+.cmt-images {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  margin-top: 8px;
+}
+.cmt-img img {
+  width: 120px; height: 120px; object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border, rgba(0,0,0,.08));
+  cursor: zoom-in;
+  transition: transform .15s ease;
+}
+.cmt-img img:hover { transform: scale(1.03); }
+
+.cmt-files {
+  display: flex; flex-direction: column; gap: 4px;
+  margin-top: 8px;
+}
+.cmt-file {
+  display: inline-block;
+  padding: 6px 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 6px;
+  font-size: 13px;
+  text-decoration: none;
+  width: fit-content;
+}
+.cmt-file:hover { text-decoration: underline; }
+
+.cmt-text a {
+  color: var(--accent);
+  word-break: break-all;
+}
+
+/* ---------- 评论删除（2026-11-28 新增） ---------- */
+.cmt-head-right {
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.cmt-del-btn {
+  border: none; background: transparent;
+  color: #e03131; cursor: pointer;
+  font-size: 12px; padding: 2px 6px;
+  border-radius: 4px;
+}
+.cmt-del-btn:hover { background: rgba(224,49,49,.1); }
+.cmt-item-deleted { opacity: .55; }
+.cmt-deleted-hint {
+  color: var(--muted); font-style: italic; font-size: 13px;
+}

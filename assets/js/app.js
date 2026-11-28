@@ -589,7 +589,12 @@
     html += next
       ? '<a class="next" href="#/post/' + esc(next.slug) + '"><span class="dir">下一篇 →</span><span class="ttl">' + esc(next.title) + '</span></a>'
       : '<a class="next" href="#/"><span class="dir">目录 →</span><span class="ttl">浏览全部笔记</span></a>';
-    html += '</nav></article><aside class="toc" id="toc" aria-label="本页目录"></aside></div>';
+    html += '</nav>';
+
+    /* 评论区：挂在文章正文底部、上下篇导航之上 */
+    html += '<div id="commentsAnchor"></div>';
+
+    html += '</article><aside class="toc" id="toc" aria-label="本页目录"></aside></div>';
 
     el.view.innerHTML = html;
 
@@ -617,6 +622,12 @@
     /* 初始化批注系统（钢笔 / 荧光笔 / 文字批注 / 临时笔记） */
     if (window.Annotation) {
       window.Annotation.attach(slug, prose);
+    }
+
+    /* 挂载评论区（一篇文章一个评论区，按 issueNumber 隔离） */
+    if (window.Comments) {
+      var anchor = document.getElementById('commentsAnchor');
+      if (anchor) window.Comments.mount(anchor, post);
     }
   }
 

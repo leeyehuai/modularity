@@ -488,6 +488,117 @@
     deleteLocal(post.slug);
   }
 
+  /* ====================================================================
+   * 评论模块：一篇文章一个评论区
+   * --------------------------------------------------------------------
+   * 远端模式：调 Worker /api/posts/:issueNumber/comments
+   *   - GET 公开拉取评论列表（游客也能看）
+   *   - POST 需登录，Worker 侧 IP 双重限流（每分钟3条/每天30条）
+   * 降级模式：Worker 不可达时，落到本机 localStorage（仅本人可见）
+   * ==================================================================== */
+  var LS_COMMENTS = 'fn-local-comments';   /* 降级模式评论库 { [issueNumber]: [...] } */
+
+  function loadLocalComments(issueNumber) {
+    try {
+      var all = JSON.parse(localStorage.getItem(LS_COMMENTS) || '{}');
+      return Array.isArray(all[issueNumber]) ? all[issueNumber] : [];
+    } catch (e) { return []; }
+  }
+  function saveLocalComments(issueNumber, list) {
+    try {
+      var all = {};
+      try { all = JSON.parse(localStorage.getItem(LS_COMMENTS) || '{}'); } catch (e) {}
+      all[issueNumber] = list;
+      localStorage.setItem(LS_COMMENTS, JSON.stringify(all));
+    } catch (e) {}
+  }
+
+  /* 拉取某文章的评论列表。
+   *  - 远端有 issueNumber → 走 Worker
+   *  - 内置笔记（无 issueNumber）→ 走本机 localStorage（仅本人可见）
+   */
+  async function fetchComments(post) {
+    var num = post && post.issueNumber;
+    if (num && state.usingRemote) {
+      try {
+        var data = await api('/api/posts/' + num + '/comments');
+        return data.comments || [];
+      } catch (e) {
+        if (!(e && e.network)) throw e;
+        /* 远端挂了：远端有 issueNumber 的文章也降级到本机 */
+        return loadLocalComments(num || post.slug);
+      }
+    }
+    /* 内置笔记 / 降级模式：本机存储 */
+    return loadLocalComments(num || post.slug);
+  }
+
+  /* 发表评论。
+   *  - 游客/未登录时抛错，由调用方弹登录框
+   *  - 远端 Worker 负责双重限流，前端只做体验层防抖（60s 内同文重复点提示）
+   *  - images: 已压缩的 dataURL 数组（≤3 张，≤400KB/张）
+   */
+  async function postComment(post, text, images) {
+    var key = post && (post.issueNumber || post.slug);
+    if (!key) throw new Error('无法定位文章');
+    var clean = String(text == null ? '' : text).trim();
+    var safeImages = Array.isArray(images) ? images.filter(function (s) {
+      return typeof s === 'string' && s.indexOf('data:image/') === 0 && s.length <= 400 * 1024 / 0.75;
+    }).slice(0, 3) : [];
+    if (!clean && safeImages.length === 0) throw new Error('评论需要文字或至少一张图片');
+    if (clean.length > 500) throw new Error('评论不能超过 500 字');
+
+    /* 远端有 issueNumber → 走 Worker */
+    if (post.issueNumber && state.usingRemote) {
+      if (!state.token) throw new Error('need-login');
+      var data = await api('/api/posts/' + post.issueNumber + '/comments', {
+        method: 'POST', body: { text: clean, images: safeImages }
+      });
+      return data;
+    }
+    /* 降级：写本机（内置笔记走这里） */
+    var list = loadLocalComments(key);
+    list.unshift({
+      id: 'local-' + Date.now(),
+      user: state.name || '我',
+      text: clean,
+      images: safeImages,
+      at: Date.now(),
+      createdAt: new Date().toISOString()
+    });
+    saveLocalComments(key, list);
+    return { ok: true };
+  }
+
+  /* 删除评论：仅本人可删（Worker 服务端从 token 校验身份）
+   *  - 远端有 issueNumber + 已登录 → 走 Worker DELETE
+   *  - 本机降级（内置笔记）→ 直接从 localStorage 数组移除
+   */
+  async function deleteComment(post, commentId) {
+    var key = post && (post.issueNumber || post.slug);
+    if (!key) throw new Error('无法定位文章');
+
+    /* 远端：有 issueNumber 且已登录 → 走 Worker */
+    if (post.issueNumber && state.usingRemote && state.token) {
+      var data = await api('/api/posts/' + post.issueNumber + '/comments/' + commentId, { method: 'DELETE' });
+      return data;
+    }
+
+    /* 本机降级：从数组里软标记为已删除 */
+    var list = loadLocalComments(key);
+    var idx = list.findIndex(function (c) { return String(c.id) === String(commentId); });
+    if (idx === -1) throw new Error('评论不存在');
+    var c = list[idx];
+    /* 仅本人可删：按本机 user 字段判断 */
+    if (c.user !== state.name) throw new Error('只能删除自己发布的评论');
+    c.deleted = true;
+    c.text = '';
+    c.images = [];
+    list[idx] = c;
+    saveLocalComments(key, list);
+    return { ok: true };
+  }
+
   /* ---------------- 编辑器弹窗（含登录/注册） ---------------- */
   var EMAIL_RE = /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/;
 
@@ -942,6 +1053,10 @@
     getProfileData: getProfileData,
     saveProfileData: saveProfileData,
     changeNickname: changeNickname,
-    changePassword: changePassword
+    changePassword: changePassword,
+    /* 评论模块 */
+    fetchComments: fetchComments,
+    postComment: postComment,
+    deleteComment: deleteComment
   };
 })();
