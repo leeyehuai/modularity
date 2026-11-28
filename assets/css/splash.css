@@ -8,11 +8,16 @@ body:has(.splash) { background: #f7f1e6; }
 html[data-skip-splash="1"] .splash { display: none; }
 
 html[data-soft-enter="1"] body {
-  animation: softEnter .75s cubic-bezier(.22,.8,.3,1) both;
+  animation: softEnter .75s cubic-bezier(.22,.8,.3,1) backwards;
 }
 @keyframes softEnter {
   from { opacity: 0; transform: translateY(14px) scale(.995); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+/* 动画结束后清除 transform，避免创建 containing block 导致 position:fixed 失效 */
+html[data-soft-enter="1"] body.soft-enter-done {
+  animation: none;
+  transform: none;
 }
 
 .splash {

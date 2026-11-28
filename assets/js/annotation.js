@@ -760,6 +760,12 @@
     /* prose 需要相对定位，批注层才能对齐 */
     proseEl.style.position = 'relative';
 
+    /* 关键修复：body 上的 softEnter 动画会留下 transform，破坏 position:fixed。
+       强制清除 body 的 transform，让批注栏能正确相对视口定位。 */
+    if (document.body.style.transform || getComputedStyle(document.body).transform !== 'none') {
+      document.body.style.transform = 'none';
+    }
+
     /* 创建批注层：荧光笔在正文下方，钢笔+文字在上方 */
     var layer = document.createElement('div');
     layer.className = 'anno-layer';
