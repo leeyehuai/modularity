@@ -217,6 +217,17 @@ html[data-theme="dark"] .brand-mark img {
 /* 主题按钮的三个图标（太阳/月亮/眼睛）默认都隐藏，由 JS updateThemeBtn() 按当前主题显示 */
 .icon-btn .i-sun, .icon-btn .i-moon, .icon-btn .i-eye { display: none; }
 
+/* 语言切换按钮：显示当前语言（中 / EN），点击在中英间切换 */
+.lang-btn {
+  width: auto;
+  min-width: 36px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  font-family: ui-sans-serif, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
 .menu-btn { display: none; }
 
 .gh-link {

@@ -5,6 +5,18 @@
   var FN = window.FNCommunity || null;
   var VIEWS = window.FNViews || null;
 
+  /* ---------------- 语言包 ---------------- */
+  /* t() 为动态渲染文案提供翻译入口；未加载语言包时回退中文原文 */
+  function t(key, params) {
+    return window.FNI18N ? window.FNI18N.t(key, params) : key;
+  }
+  /* 门类（major）存储用中文原值，展示时按当前语言映射成英文 */
+  var MAJOR_KEY = { '工科': 'major.gongke', '英语': 'major.yingyu', '数学': 'major.shuxue', '编程语言': 'major.bianchengyuyan' };
+  function majorLabel(m) {
+    var k = MAJOR_KEY[m];
+    return k ? t(k) : m;
+  }
+
   /* 合并内置文章 + 本机用户文章（用户文章按更新时间优先） */
   function buildPosts() {
     var builtin = (window.POSTS || []).slice();
@@ -150,7 +162,7 @@
   /* ---------------- theme ---------------- */
   /* 三态循环：日间(light) → 夜间(dark) → 护眼(eye) → 日间(light) */
   var THEME_ORDER = ['light', 'dark', 'eye'];
-  var THEME_LABEL = { light: '日间模式', dark: '夜间模式', eye: '护眼模式' };
+  var THEME_KEY = { light: 'theme.light', dark: 'theme.dark', eye: 'theme.eye' };
 
   function setTheme(mode) {
     document.documentElement.setAttribute('data-theme', mode);
@@ -161,8 +173,9 @@
   function updateThemeBtn() {
     var mode = document.documentElement.getAttribute('data-theme') || 'light';
     if (!el.themeBtn) return;
-    el.themeBtn.title = THEME_LABEL[mode] || mode;
-    el.themeBtn.setAttribute('aria-label', '当前：' + (THEME_LABEL[mode] || mode) + '，点击切换');
+    var label = t(THEME_KEY[mode] || mode);
+    el.themeBtn.title = label;
+    el.themeBtn.setAttribute('aria-label', t('theme.current', { n: label }));
     /* 图标：日间显示太阳 / 夜间显示月亮 / 护眼显示眼睛（CSS 默认全部隐藏，这里用内联 display 强制显示当前一个） */
     var sun = el.themeBtn.querySelector('.i-sun');
     var moon = el.themeBtn.querySelector('.i-moon');
@@ -175,7 +188,7 @@
   function initTheme() {
     var saved = null;
     try { saved = localStorage.getItem('fn-theme'); } catch (e) {}
-    if (saved && THEME_LABEL[saved]) { setTheme(saved); return; }
+    if (saved && THEME_KEY[saved]) { setTheme(saved); return; }
     var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     setTheme(prefersDark ? 'dark' : 'light');
   }
@@ -191,19 +204,19 @@
       groups[m].push(p);
     });
 
-    var html = '<div class="sidebar-group"><div class="sidebar-title">导航</div>' +
+    var html = '<div class="sidebar-group"><div class="sidebar-title">' + t('side.nav') + '</div>' +
       '<a class="nav-item' + (!activeSlug ? ' active' : '') + '" href="#/">' +
-      '<span class="idx">§</span>文章首页</a>' +
+      '<span class="idx">§</span>' + t('side.home') + '</a>' +
       '<a class="nav-item' + (activeSlug === '__about' ? ' active' : '') + '" href="#/about">' +
-      '<span class="idx">?</span>关于本站</a></div>';
+      '<span class="idx">?</span>' + t('side.about') + '</a></div>';
 
     var majorOpen = loadMajorOpen();
     MAJORS.forEach(function (m) {
       var list = groups[m] || [];
       if (!list.length) {
         /* 空门类仍保留入口，便于后续新增 */
-        html += '<div class="sidebar-group"><div class="sidebar-title">' + esc(m) + '</div>' +
-          '<div class="sidebar-empty">暂无笔记</div></div>';
+        html += '<div class="sidebar-group"><div class="sidebar-title">' + esc(majorLabel(m)) + '</div>' +
+          '<div class="sidebar-empty">' + t('side.empty') + '</div></div>';
         return;
       }
       /* 折叠/展开：默认收起，只显示门类标题（隐藏的具体文章由 <details> 折叠）；
@@ -212,7 +225,7 @@
       html += '<div class="sidebar-group' + (isOpen ? ' open' : '') + '">' +
         '<details class="major-details"' + (isOpen ? ' open' : '') + '>' +
         '<summary class="sidebar-title major-toggle" data-major="' + esc(m) + '">' +
-        '<span>' + esc(m) + '</span>' +
+        '<span>' + esc(majorLabel(m)) + '</span>' +
         '<span class="major-count">' + list.length + '</span>' +
         '<span class="major-arrow" aria-hidden="true">▾</span></summary>' +
         '<div class="major-list">';
@@ -270,7 +283,7 @@
         '</a>';
     }).join('');
     return '<section class="hot-block" id="hotBlock">' +
-      '<div class="hot-head"><h2>🔥 热门笔记</h2><span class="hint">阅读量排行</span></div>' +
+      '<div class="hot-head"><h2>' + t('home.hotTitle') + '</h2><span class="hint">' + t('home.hotHint') + '</span></div>' +
       '<div class="hot-list">' + items + '</div></section>';
   }
 
@@ -337,12 +350,12 @@
     html += '<section class="hero hero-split">' +
       '<div class="hero-text">' +
       '<span class="hero-eyebrow">MODULARITY</span>' +
-      '<h1>把笔记写成<br>可查的资产</h1>' +
-      '<p>这里记录了 CSS 布局、JavaScript 原理、HTTP 缓存、TypeScript 与工程化实践中的关键结论。每篇都尽量给出可运行的代码，而不是概念堆砌。</p>' +
+      '<h1>' + t('home.heroTitle') + '</h1>' +
+      '<p>' + t('home.heroDesc') + '</p>' +
       '<div class="hero-stats">' +
-      '<div><b>' + (state.major ? list.length : POSTS.length) + '</b><span>篇笔记</span></div>' +
-      '<div><b>' + scopedTags.length + '</b><span>个标签</span></div>' +
-      '<div><b>' + POSTS.reduce(function (n, p) { return n + p.minutes; }, 0) + '</b><span>分钟阅读量</span></div>' +
+      '<div><b>' + (state.major ? list.length : POSTS.length) + '</b><span>' + t('home.notesUnit') + '</span></div>' +
+      '<div><b>' + scopedTags.length + '</b><span>' + t('home.tagsUnit') + '</span></div>' +
+      '<div><b>' + POSTS.reduce(function (n, p) { return n + p.minutes; }, 0) + '</b><span>' + t('home.readingUnit') + '</span></div>' +
       '</div></div>' +
       '<div class="hero-code" aria-hidden="true">' +
       '<div class="code-window">' +
@@ -352,7 +365,7 @@
       '  <span class="cw-p">grid-template</span>: <span class="cw-v">1fr auto</span>;' + '\n' +
       '  <span class="cw-p">gap</span>: <span class="cw-v">24px</span>;' + '\n' +
       '}' + '\n' +
-      '<span class="cw-c">/* 踩过的坑，写成手记 */</span><span class="cw-caret">▍</span></code></pre>' +
+      '<span class="cw-c">' + t('home.codeComment') + '</span><span class="cw-caret">▍</span></code></pre>' +
       '</div>' +
       '</div></section>';
 
@@ -362,27 +375,27 @@
       var n = POSTS.filter(function (p) { return majorOf(p) === c; }).length;
       return '<button class="cat-tile' + (state.major === c ? ' on' : '') + '" type="button" data-cattile="' + esc(c) + '">' +
         '<span class="cat-idx">0' + (i + 1) + '</span>' +
-        '<b>' + esc(c) + '</b><span>' + n + ' 篇笔记</span></button>';
+        '<b>' + esc(majorLabel(c)) + '</b><span>' + n + t('home.catNotes') + '</span></button>';
     }).join('') + '</div>';
 
-    var sectionTitle = state.q ? '搜索结果'
-      : (state.major ? (state.major + ' · ' + (state.tag === '全部' ? '全部文章' : '#' + state.tag))
-                     : (state.tag === '全部' ? '全部文章' : '#' + state.tag));
+    var sectionTitle = state.q ? t('home.searchResult')
+      : (state.major ? (majorLabel(state.major) + ' · ' + (state.tag === '全部' ? t('home.allArticles') : '#' + state.tag))
+                     : (state.tag === '全部' ? t('home.allArticles') : '#' + state.tag));
     html += '<div class="section-head"><h2>' + sectionTitle + '</h2>' +
-      '<span class="hint">' + list.length + ' / ' + (state.major ? POSTS.filter(function (p){return majorOf(p)===state.major;}).length : POSTS.length) + ' 篇</span></div>';
+      '<span class="hint">' + list.length + ' / ' + (state.major ? POSTS.filter(function (p){return majorOf(p)===state.major;}).length : POSTS.length) + ' ' + t('home.articlesCount', { n: '' }).trim() + '</span></div>';
 
     /* 标签筛选栏：仅在选定门类（点过分类）或按标签筛选时出现；
        回到分类前的默认视图（无门类、无标签）时不显示标签 */
     if (state.major || state.tag !== '全部') {
-      html += '<div class="filters">' + tags.map(function (t) {
-        var on = state.tag === t ? ' on' : '';
-        var label = t === '全部' ? '全部' : '#' + t;
-        return '<button class="chip' + on + '" type="button" data-tag="' + esc(t) + '">' + esc(label) + '</button>';
+      html += '<div class="filters">' + tags.map(function (tg) {
+        var on = state.tag === tg ? ' on' : '';
+        var label = tg === '全部' ? t('home.chipAll') : '#' + tg;
+        return '<button class="chip' + on + '" type="button" data-tag="' + esc(tg) + '">' + esc(label) + '</button>';
       }).join('') + '</div>';
     }
 
     if (!list.length) {
-      html += '<div class="empty">没有找到匹配的文章。<br><b>试试换个关键词，或点击「全部」重置筛选。</b></div>';
+      html += '<div class="empty">' + t('home.emptyTitle') + '<br><b>' + t('home.emptyHint') + '</b></div>';
     } else {
       /* 第一篇：头条大图卡（仅在无筛选时突出） */
       if (!state.q && state.tag === '全部' && !state.major && featured) {
@@ -427,7 +440,7 @@
     });
     bindQuickDeleteGestures();
     observeEntries();
-    document.title = 'MODULARITY · 模块笔记';
+    document.title = t('home.docTitle');
     if (!keepScroll) resetScroll();
   }
 
@@ -435,10 +448,10 @@
   function renderPostCard(p, featured) {
     var cls = 'post-card' + (featured ? ' post-card-featured' : '');
     var head = featured
-      ? '<span class="cat-badge">★ 最新发布 · ' + esc(majorOf(p)) + ' / ' + esc(p.category) + '</span>'
-      : '<span class="cat-badge">' + esc(majorOf(p)) + ' · ' + esc(p.category) + '</span>';
-    var tags = p.tags.slice(0, featured ? 3 : 2).map(function (t) { return '#' + esc(t); }).join(' ');
-    var arrow = featured ? '<span class="arrow">阅读全文 →</span>' : '<span class="arrow">→</span>';
+      ? '<span class="cat-badge">' + t('home.latest') + esc(majorLabel(majorOf(p))) + ' / ' + esc(p.category) + '</span>'
+      : '<span class="cat-badge">' + esc(majorLabel(majorOf(p))) + ' · ' + esc(p.category) + '</span>';
+    var tags = p.tags.slice(0, featured ? 3 : 2).map(function (tg) { return '#' + esc(tg); }).join(' ');
+    var arrow = featured ? '<span class="arrow">' + t('home.readFull') + '</span>' : '<span class="arrow">→</span>';
     /* 取消首页快捷删除按钮：删除入口统一收归到「我的编辑」弹窗 */
     return '<div class="' + cls + '" data-slug="' + esc(p.slug) + '">' +
       '<div class="card-top">' + head +
@@ -465,7 +478,7 @@
         POSTS = buildPosts();
         refreshPosts();
         renderHome(true);
-        showSyncToast('已移入回收站，可在顶部垃圾桶中恢复或永久删除', '查看回收站', function () {
+        showSyncToast(t('trash.inToast'), t('trash.openToast'), function () {
           location.hash = '#/trash';
         });
       });
@@ -553,28 +566,28 @@
     var next = POSTS[idx - 1] || null;
 
     var html = '<div class="article-layout"><article>' +
-      '<div class="breadcrumb"><a href="#/">首页</a><span class="sep">/</span>' +
-      '<a href="#/" data-cat="' + esc(majorOf(post)) + '">' + esc(majorOf(post)) + '</a>' +
+      '<div class="breadcrumb"><a href="#/">' + t('art.breadcrumbHome') + '</a><span class="sep">/</span>' +
+      '<a href="#/" data-cat="' + esc(majorOf(post)) + '">' + esc(majorLabel(majorOf(post))) + '</a>' +
       '<span class="sep">/</span><span>' + esc(post.category) + '</span></div>' +
       '<header class="article-head">' +
-      '<span class="cat-badge">' + esc(majorOf(post)) + ' · ' + esc(post.category) + '</span>' +
+      '<span class="cat-badge">' + esc(majorLabel(majorOf(post))) + ' · ' + esc(post.category) + '</span>' +
       '<h1>' + esc(post.title) + '</h1>' +
       '<div class="article-meta"><span>' + fmtDate(post.date) + '</span>' +
-      '<span class="dot"></span><span>' + post.minutes + ' 分钟阅读</span>' +
-      '<span class="dot"></span><span class="view-count">👁 ' + viewCount + ' 次阅读</span>' +
-      (post.author ? '<span class="dot"></span><span class="author-chip">✍ ' + esc(post.author) + (isMine(post) ? '（我）' : '') + '</span>' : '') +
+      '<span class="dot"></span><span>' + post.minutes + t('art.minutesRead') + '</span>' +
+      '<span class="dot"></span><span class="view-count">👁 ' + viewCount + t('art.viewsCount') + '</span>' +
+      (post.author ? '<span class="dot"></span><span class="author-chip">✍ ' + esc(post.author) + (isMine(post) ? t('art.me') : '') + '</span>' : '') +
       '</div>' +
-      '<div class="tag-row">' + post.tags.map(function (t) {
-        return '<a class="tag" href="#/" data-taglink="' + esc(t) + '">#' + esc(t) + '</a>';
+      '<div class="tag-row">' + post.tags.map(function (tg) {
+        return '<a class="tag" href="#/" data-taglink="' + esc(tg) + '">#' + esc(tg) + '</a>';
       }).join('') + '</div>' +
       (isMine(post)
-        ? '<div class="owner-bar"><span class="owner-note">本文由你发布，可随时继续编辑并自动保存更新</span>' +
-          '<button type="button" class="btn primary sm" id="editMine">编辑我的文章</button></div>'
-        : (post.isUserPost ? '<div class="owner-bar readonly"><span class="owner-note">本站既定内容只读，仅作者本人可修改</span></div>' : '')) +
+        ? '<div class="owner-bar"><span class="owner-note">' + t('art.ownerNote') + '</span>' +
+          '<button type="button" class="btn primary sm" id="editMine">' + t('art.editMine') + '</button></div>'
+        : (post.isUserPost ? '<div class="owner-bar readonly"><span class="owner-note">' + t('art.ownerReadOnly') + '</span></div>' : '')) +
       '</header>' +
       '<div class="prose" id="prose">' + post.content + '</div>' +
       (post.attachments && post.attachments.length
-        ? '<div class="attach-block"><h3>附件下载（' + post.attachments.length + '）</h3><div class="attach-list">' +
+        ? '<div class="attach-block"><h3>' + t('art.attachments', { n: post.attachments.length }) + '</h3><div class="attach-list">' +
           post.attachments.map(function (f) {
             return '<a class="attach-item" href="' + f.dataUrl + '" download="' + esc(f.name) + '">' +
               '<span class="attach-name">' + esc(f.name) + '</span>' +
@@ -584,11 +597,11 @@
 
     html += '<nav class="pager">';
     html += prev
-      ? '<a href="#/post/' + esc(prev.slug) + '"><span class="dir">← 上一篇</span><span class="ttl">' + esc(prev.title) + '</span></a>'
-      : '<a href="#/"><span class="dir">← 返回</span><span class="ttl">文章首页</span></a>';
+      ? '<a href="#/post/' + esc(prev.slug) + '"><span class="dir">' + t('art.prev') + '</span><span class="ttl">' + esc(prev.title) + '</span></a>'
+      : '<a href="#/"><span class="dir">' + t('art.back') + '</span><span class="ttl">' + t('art.homeDir') + '</span></a>';
     html += next
-      ? '<a class="next" href="#/post/' + esc(next.slug) + '"><span class="dir">下一篇 →</span><span class="ttl">' + esc(next.title) + '</span></a>'
-      : '<a class="next" href="#/"><span class="dir">目录 →</span><span class="ttl">浏览全部笔记</span></a>';
+      ? '<a class="next" href="#/post/' + esc(next.slug) + '"><span class="dir">' + t('art.next') + '</span><span class="ttl">' + esc(next.title) + '</span></a>'
+      : '<a class="next" href="#/"><span class="dir">' + t('art.backDir') + '</span><span class="ttl">' + t('art.homeDir') + '</span></a>';
     html += '</nav>';
 
     /* 评论区：挂在文章正文底部、上下篇导航之上 */
@@ -616,7 +629,7 @@
     var prose = document.getElementById('prose');
     if (prose) enhanceCode(prose);
     buildToc(prose);
-    document.title = post.title + ' · 模块笔记';
+    document.title = t('art.docTitle', { title: post.title });
     updateProgress();
 
     /* 初始化批注系统（钢笔 / 荧光笔 / 文字批注 / 临时笔记） */
@@ -636,7 +649,7 @@
     var list = prose.querySelectorAll('h2, h3');
     if (!list.length) { if (toc) toc.remove(); return; }
 
-    var html = '<div class="toc-title">本页目录</div>';
+    var html = '<div class="toc-title">' + t('art.toc') + '</div>';
     headings = [];
     tocLinks = [];
     Array.prototype.forEach.call(list, function (h, i) {
@@ -698,12 +711,12 @@
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'copy-btn';
-      btn.textContent = '复制';
+      btn.textContent = t('art.copyCode');
       btn.addEventListener('click', function () {
         var done = function () {
-          btn.textContent = '已复制';
+          btn.textContent = t('art.copied');
           btn.classList.add('done');
-          setTimeout(function () { btn.textContent = '复制'; btn.classList.remove('done'); }, 1500);
+          setTimeout(function () { btn.textContent = t('art.copyCode'); btn.classList.remove('done'); }, 1500);
         };
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(raw).then(done, done);
@@ -728,31 +741,31 @@
   function renderAbout() {
     renderSidebar('__about');
     var html = '<div class="article-layout"><article>' +
-      '<div class="breadcrumb"><a href="#/">首页</a><span class="sep">/</span><span>关于本站</span></div>' +
+      '<div class="breadcrumb"><a href="#/">' + t('art.breadcrumbHome') + '</a><span class="sep">/</span><span>' + t('about.breadcrumb') + '</span></div>' +
       '<header class="article-head"><span class="cat-badge">About</span>' +
-      '<h1>关于「模块笔记」</h1>' +
-      '<div class="article-meta"><span>一个纯静态的写作站点</span><span class="dot"></span>' +
-      '<span>' + POSTS.length + ' 篇笔记</span></div></header>' +
+      '<h1>' + t('about.title') + '</h1>' +
+      '<div class="article-meta"><span>' + t('about.subtitle') + '</span><span class="dot"></span>' +
+      '<span>' + POSTS.length + t('about.notesCount') + '</span></div></header>' +
       '<div class="prose">' +
-      '<p>这是一个不依赖任何框架与构建工具的静态站点：HTML 负责骨架，CSS 负责版式，原生 JavaScript 负责路由与渲染。全部逻辑都在浏览器里完成，部署时只需要上传静态文件。</p>' +
-      '<h2>技术实现</h2>' +
+      '<p>' + t('about.p1') + '</p>' +
+      '<h2>' + t('about.h2Tech') + '</h2>' +
       '<ul>' +
-      '<li><strong>路由</strong>：基于 location.hash 的前端路由，刷新与直接分享链接都能正确打开；</li>' +
-      '<li><strong>渲染</strong>：文章按「一篇一模块」存放于 assets/js/posts/，进入详情页时动态生成目录与代码高亮；</li>' +
-      '<li><strong>高亮</strong>：内置轻量语法着色器，支持 JS / TS / CSS / HTML / Bash，无需外部 CDN；</li>' +
-      '<li><strong>主题</strong>：浅色与深色主题一键切换，选择结果保存在本地。</li>' +
+      '<li>' + t('about.liRoute') + '</li>' +
+      '<li>' + t('about.liRender') + '</li>' +
+      '<li>' + t('about.liHighlight') + '</li>' +
+      '<li>' + t('about.liTheme') + '</li>' +
       '</ul>' +
-      '<h2>目录结构</h2>' +
+      '<h2>' + t('about.h2Tree') + '</h2>' +
       '<pre><code class="language-bash">site/\n├── index.html\n├── 404.html\n└── assets/\n    ├── css/style.css\n    └── js/\n        ├── posts.js          # 注册入口\n        ├── posts/            # 每篇文章一个模块\n        │   ├── power-system-analysis-review.js\n        │   ├── power-electronics-review.js\n        │   └── ...\n        ├── highlight.js      # 语法高亮\n        └── app.js            # 路由与渲染</code></pre>' +
-      '<h2>怎么写新文章</h2>' +
-      '<p>在 assets/js/posts/ 下新建一个模块，用 <code>window.POSTS.push({ ... })</code> 注册文章，并在 index.html 中引入该脚本。每篇文章独立成文件，便于单独检查与修改。代码块使用 <code>&lt;pre&gt;&lt;code class="language-xx"&gt;</code> 包裹，页面会自动生成语法高亮与复制按钮。</p>' +
-      '<h2>关于内容</h2>' +
-      '<p>所有笔记都来自实际项目中的问题记录，结论力求可验证。如果某篇内容与你的实践不一致，欢迎以代码和现象为准。</p>' +
-      '<blockquote><p>写文档最好的时机，是刚把一个坑填完的时候。</p></blockquote>' +
+      '<h2>' + t('about.h2HowTo') + '</h2>' +
+      '<p>' + t('about.howToP') + '</p>' +
+      '<h2>' + t('about.h2Content') + '</h2>' +
+      '<p>' + t('about.contentP') + '</p>' +
+      '<blockquote><p>' + t('about.quote') + '</p></blockquote>' +
       '</div></article><aside class="toc"></aside></div>';
     el.view.innerHTML = html;
     enhanceCode(el.view.querySelector('.prose'));
-    document.title = '关于本站 · 模块笔记';
+    document.title = t('about.docTitle');
     resetScroll();
   }
 
@@ -761,31 +774,31 @@
     renderSidebar(null);
     var trash = loadTrash();
     var html = '<div class="article-layout"><article>' +
-      '<div class="breadcrumb"><a href="#/">首页</a><span class="sep">/</span><span>回收站</span></div>' +
+      '<div class="breadcrumb"><a href="#/">' + t('art.breadcrumbHome') + '</a><span class="sep">/</span><span>' + t('trash.breadcrumb') + '</span></div>' +
       '<header class="article-head"><span class="cat-badge">Trash</span>' +
-      '<h1>回收站</h1>' +
-      '<div class="article-meta"><span>存放已删除的文章</span><span class="dot"></span>' +
-      '<span>' + trash.length + ' 篇</span></div></header>' +
+      '<h1>' + t('trash.title') + '</h1>' +
+      '<div class="article-meta"><span>' + t('trash.subtitle') + '</span><span class="dot"></span>' +
+      '<span>' + trash.length + t('trash.count') + '</span></div></header>' +
       '<div class="prose">';
     if (trash.length === 0) {
-      html += '<div class="trash-empty">回收站是空的。<br>删除的文章会先到这里，点右侧 × 才会永久删除。</div>';
+      html += '<div class="trash-empty">' + t('trash.empty') + '</div>';
     } else {
-      html += '<p style="color:var(--muted);font-size:13px;margin:0 0 16px">删除的文章会先移入这里，不会立即消失。<b>恢复</b> = 放回原位置；点 <b>×</b> 弹确认框，<b>确认</b> = 永久删除不可恢复，<b>取消</b> = 暂时保留在回收站。</p>';
+      html += '<p style="color:var(--muted);font-size:13px;margin:0 0 16px">' + t('trash.hint') + '</p>';
       trash.forEach(function (p) {
         var delDate = p.deletedAt ? new Date(p.deletedAt).toLocaleString('zh-CN') : '';
         html += '<div class="trash-item">' +
           '<div class="trash-item-info">' +
             '<div class="trash-item-title">' + esc(p.title) + '</div>' +
-            '<div class="trash-item-meta">删除于 ' + delDate + ' · ' + esc(p.category || p.major || '') + '</div>' +
+            '<div class="trash-item-meta">' + t('trash.deletedAt', { t: delDate }) + ' · ' + esc(p.category || majorLabel(p.major) || '') + '</div>' +
           '</div>' +
-          '<button class="trash-item-restore" type="button" title="恢复到原位置" data-slug="' + esc(p.slug) + '">↩ 恢复</button>' +
-          '<button class="trash-item-del" type="button" title="永久删除，不可恢复" data-slug="' + esc(p.slug) + '">×</button>' +
+          '<button class="trash-item-restore" type="button" title="' + t('trash.restoreTitle') + '" data-slug="' + esc(p.slug) + '">' + t('trash.restore') + '</button>' +
+          '<button class="trash-item-del" type="button" title="' + t('trash.delTitle') + '" data-slug="' + esc(p.slug) + '">×</button>' +
         '</div>';
       });
     }
     html += '</div></article><aside class="toc"></aside></div>';
     el.view.innerHTML = html;
-    document.title = '回收站 · 模块笔记';
+    document.title = t('trash.docTitle');
     resetScroll();
 
     /* 绑定「恢复」按钮：从回收站移除 → 文章回原列表 */
@@ -796,7 +809,7 @@
         POSTS = buildPosts();
         refreshPosts();
         renderHome(true);
-        showSyncToast('已恢复文章到原位置', '查看', function () {
+        showSyncToast(t('trash.restoredToast'), t('trash.view'), function () {
           location.hash = '#/post/' + encodeURIComponent(slug);
         });
       });
@@ -819,9 +832,9 @@
         var bar = document.createElement('div');
         bar.className = 'trash-confirm';
         bar.innerHTML =
-          '<span class="trash-confirm-text">确定永久删除《' + esc(title) + '》？此操作不可恢复。</span>' +
-          '<button type="button" class="trash-confirm-yes">确认删除</button>' +
-          '<button type="button" class="trash-confirm-no">取消</button>';
+          '<span class="trash-confirm-text">' + t('trash.confirm', { title: title }) + '</span>' +
+          '<button type="button" class="trash-confirm-yes">' + t('trash.confirmYes') + '</button>' +
+          '<button type="button" class="trash-confirm-no">' + t('trash.confirmNo') + '</button>';
         itemEl.appendChild(bar);
 
         /* 取消：收起确认条，文章保留 */
@@ -846,8 +859,8 @@
     renderSidebar(null);
     el.view.innerHTML = '<div class="empty" style="margin-top:24px">' +
       '<div style="font-size:44px;font-weight:800;letter-spacing:-.04em;color:var(--text);margin-bottom:6px">404</div>' +
-      '页面不存在或已被移动。<br><b><a href="#/">返回文章首页</a></b></div>';
-    document.title = '404 · 模块笔记';
+      t('nf.message') + '<br><b><a href="#/">' + t('nf.backHome') + '</a></b></div>';
+    document.title = t('nf.docTitle');
     resetScroll();
   }
 
@@ -923,6 +936,30 @@
     transBtn.addEventListener('click', function () { window.FNTranslator.open(); });
   }
 
+  /* 语言切换：顶栏「中 / EN」按钮 → 中英界面互切，选择存 localStorage */
+  var langBtn = document.getElementById('langBtn');
+  function syncLangBtn() {
+    if (!langBtn) return;
+    var cur = window.FNI18N ? window.FNI18N.getLang() : 'zh-CN';
+    langBtn.querySelector('.lang-current').textContent = cur === 'en' ? 'EN' : '中';
+  }
+  if (langBtn && window.FNI18N) {
+    syncLangBtn();
+    langBtn.addEventListener('click', function () {
+      var cur = window.FNI18N.getLang();
+      window.FNI18N.setLang(cur === 'en' ? 'zh-CN' : 'en');
+    });
+  }
+  /* 语言切换后：重渲染当前视图 + 刷新主题/认证按钮，让弹窗外的动态文案立即生效 */
+  window.addEventListener('fn-langchange', function () {
+    syncLangBtn();
+    updateThemeBtn();
+    route();
+    refreshAuthUI();
+    var n = POSTS.length;
+    el.footerBuild.textContent = '◇ v2.0 · ' + n + ' notes';
+  });
+
   /* 回收站：顶栏垃圾桶按钮 → 跳转回收站视图 */
   var trashBtn = document.getElementById('trashBtn');
   if (trashBtn) {
@@ -954,7 +991,7 @@
   /* 游客模式：URL 带 ?guest=1，只允许浏览，不能编辑 */
   function isGuest() { return /[?&]guest=1/.test(location.search); }
   function guestBlockToast() {
-    showSyncToast('游客模式：只能浏览，登录后才能发文、编辑或管理内容。', '去登录', function () {
+    showSyncToast(t('toast.guestBlock'), t('toast.guestLogin'), function () {
       window.location.href = 'auth.html';
     });
   }
@@ -1027,21 +1064,21 @@
       var bodyBox = mask.querySelector('#myBody');
       if (!bodyBox) return;
       if (!list.length) {
-        bodyBox.innerHTML = '<div class="my-empty">还没有你发布的文章。<br><b>点击顶栏「＋ 写文章」即可创建第一篇。</b></div>';
+        bodyBox.innerHTML = '<div class="my-empty">' + t('mine.empty') + '</div>';
         return;
       }
       bodyBox.innerHTML = '<div class="my-list">' + list.map(function (p, i) {
         var date = p.date || (p.updatedAt ? new Date(p.updatedAt).toLocaleDateString('zh-CN') : '');
-        var major = (MAJORS.indexOf(p.major) !== -1) ? p.major : '编程语言';
+        var major = (MAJORS.indexOf(p.major) !== -1) ? majorLabel(p.major) : majorLabel('编程语言');
         return '<div class="my-item" data-idx="' + i + '">' +
           '  <div class="my-main">' +
-          '    <div class="my-title">' + esc(p.title || '(未命名)') + '</div>' +
+          '    <div class="my-title">' + esc(p.title || t('toast.untitled')) + '</div>' +
           '    <div class="my-meta">' + esc(major) + ' · ' + esc(p.category || '原创') + ' · ' + esc(date) + '</div>' +
           '  </div>' +
           '  <div class="my-actions">' +
-          '    <button type="button" class="btn ghost sm" data-act="view">查看</button>' +
-          '    <button type="button" class="btn ghost sm" data-act="edit">编辑/保存</button>' +
-          '    <button type="button" class="btn ghost danger sm" data-act="del">删除</button>' +
+          '    <button type="button" class="btn ghost sm" data-act="view">' + t('mine.view') + '</button>' +
+          '    <button type="button" class="btn ghost sm" data-act="edit">' + t('mine.edit') + '</button>' +
+          '    <button type="button" class="btn ghost danger sm" data-act="del">' + t('mine.del') + '</button>' +
           '  </div>' +
           '</div>';
       }).join('') + '</div>';
@@ -1049,14 +1086,14 @@
 
     mask.innerHTML =
       '<div class="ed-modal my-modal">' +
-      '  <div class="ed-head"><b>我的编辑</b>' +
+      '  <div class="ed-head"><b>' + t('mine.title') + '</b>' +
       '    <button type="button" class="ed-x">×</button></div>' +
       '  <div class="ed-body" id="myBody">' +
       '  </div>' +
       '  <div class="ed-foot"><span class="ed-save-state" id="myState">' +
-      '    共 ' + list.length + ' 篇 · 保存或删除后列表自动刷新</span>' +
-      '  <span class="ed-actions"><button type="button" class="btn ghost" id="myClose">关闭</button>' +
-      '  <button type="button" class="btn primary" id="myNew">＋ 新建一篇</button>' +
+      '    ' + t('mine.footerCount', { n: list.length }) + '</span>' +
+      '  <span class="ed-actions"><button type="button" class="btn ghost" id="myClose">' + t('mine.close') + '</button>' +
+      '  <button type="button" class="btn primary" id="myNew">' + t('mine.new') + '</button>' +
       '  </span></div></div>';
 
     document.body.appendChild(mask);
@@ -1101,7 +1138,7 @@
         renderList();
         route();
         var stateI = mask.querySelector('#myState');
-        if (stateI) stateI.textContent = '已移入回收站 · 剩余 ' + myPosts().length + ' 篇';
+        if (stateI) stateI.textContent = t('mine.inTrashState', { n: myPosts().length });
       }
     });
 
@@ -1210,7 +1247,7 @@
         openUserMenu(e.clientX, e.clientY);
       };
     } else {
-      btn.innerHTML = '登录 / 注册';
+      btn.innerHTML = t('topbar.auth');
       /* 登录/注册改为独立页面 auth.html（弹窗保留给「发文前未登录」等场景做兜底） */
       btn.onclick = function () {
         window.location.href = 'auth.html';
@@ -1232,8 +1269,8 @@
     var menu = document.createElement('div');
     menu.className = 'user-menu';
     menu.innerHTML =
-      '<button type="button" data-act="settings">⚙ 设置</button>' +
-      '<button type="button" data-act="logout">↪ 退出登录</button>';
+      '<button type="button" data-act="settings">' + t('user.menuSettings') + '</button>' +
+      '<button type="button" data-act="logout">' + t('user.menuLogout') + '</button>';
     menu.style.left = Math.min(x, window.innerWidth - 180) + 'px';
     menu.style.top = Math.min(y, window.innerHeight - 110) + 'px';
     document.body.appendChild(menu);
@@ -1269,40 +1306,44 @@
       });
     }
 
+    var genderOpts = [
+      ['男', 'user.genderMale'], ['女', 'user.genderFemale'], ['保密', 'user.genderSecret']
+    ].map(function (g) {
+      return '<option value="' + g[0] + '"' + (data.gender === g[0] ? ' selected' : '') + '>' + t(g[1]) + '</option>';
+    }).join('');
+
     mask.innerHTML =
       '<div class="ed-modal auth-modal">' +
-      '  <div class="ed-head"><b>个人中心</b><button type="button" class="ed-x">×</button></div>' +
+      '  <div class="ed-head"><b>' + t('user.profileTitle') + '</b><button type="button" class="ed-x">×</button></div>' +
       '  <div class="ed-body">' +
-      '    <div class="pf-row"><span class="pf-label">邮箱（保密）</span><span class="pf-value">' + esc(email) + '</span></div>' +
-      '    <div class="pf-row"><span class="pf-label">当前昵称</span><span class="pf-value" id="pfCurNick">' + esc(nick) + '</span></div>' +
-      '    <label class="ed-label">性别</label>' +
+      '    <div class="pf-row"><span class="pf-label">' + t('user.pfEmail') + '</span><span class="pf-value">' + esc(email) + '</span></div>' +
+      '    <div class="pf-row"><span class="pf-label">' + t('user.pfNick') + '</span><span class="pf-value" id="pfCurNick">' + esc(nick) + '</span></div>' +
+      '    <label class="ed-label">' + t('user.pfGender') + '</label>' +
       '    <select class="ed-input" id="pfGender">' +
-      '      <option value="">未设置</option>' +
-      '      <option value="男"' + (data.gender === '男' ? ' selected' : '') + '>男</option>' +
-      '      <option value="女"' + (data.gender === '女' ? ' selected' : '') + '>女</option>' +
-      '      <option value="保密"' + (data.gender === '保密' ? ' selected' : '') + '>保密</option>' +
+      '      <option value="">' + t('user.genderUnset') + '</option>' +
+           genderOpts +
       '    </select>' +
-      '    <label class="ed-label">星座</label>' +
+      '    <label class="ed-label">' + t('user.pfZodiac') + '</label>' +
       '    <select class="ed-input" id="pfZodiac">' +
-      '      <option value="">未设置</option>' +
+      '      <option value="">' + t('user.genderUnset') + '</option>' +
       ['白羊座','金牛座','双子座','巨蟹座','狮子座','处女座','天秤座','天蝎座','射手座','摩羯座','水瓶座','双鱼座'].map(function (z) {
         return '<option value="' + z + '"' + (data.zodiac === z ? ' selected' : '') + '>' + z + '</option>';
       }).join('') +
       '    </select>' +
-      '    <label class="ed-label">偏好 <span class="ed-hint">（喜欢的技术方向，如 CSS / JS / 网络）</span></label>' +
-      '    <input class="ed-input" id="pfPref" maxlength="30" placeholder="选填" value="' + esc(data.preference || '') + '">' +
+      '    <label class="ed-label">' + t('user.pfPref') + ' <span class="ed-hint">' + t('user.pfPrefHint') + '</span></label>' +
+      '    <input class="ed-input" id="pfPref" maxlength="30" placeholder="' + t('user.pfPrefPlaceholder') + '" value="' + esc(data.preference || '') + '">' +
       '    <hr class="pf-divider">' +
-      '    <label class="ed-label">修改昵称</label>' +
-      '    <input class="ed-input" id="pfNewNick" maxlength="24" placeholder="输入新昵称（2-24 位）">' +
-      '    <label class="ed-label">修改密码 <span class="ed-hint">（先填旧密码）</span></label>' +
-      '    <input class="ed-input" id="pfOldPwd" type="password" maxlength="64" placeholder="当前密码" autocomplete="current-password">' +
-      '    <input class="ed-input" id="pfNewPwd" type="password" maxlength="64" placeholder="新密码（至少 6 位）" autocomplete="new-password">' +
-      '    <input class="ed-input" id="pfNewPwd2" type="password" maxlength="64" placeholder="确认新密码" autocomplete="new-password">' +
+      '    <label class="ed-label">' + t('user.pfNewNick') + '</label>' +
+      '    <input class="ed-input" id="pfNewNick" maxlength="24" placeholder="' + t('user.pfNewNickPlaceholder') + '">' +
+      '    <label class="ed-label">' + t('user.pfChangePwd') + ' <span class="ed-hint">' + t('user.pfChangePwdHint') + '</span></label>' +
+      '    <input class="ed-input" id="pfOldPwd" type="password" maxlength="64" placeholder="' + t('user.pfOldPwdPlaceholder') + '" autocomplete="current-password">' +
+      '    <input class="ed-input" id="pfNewPwd" type="password" maxlength="64" placeholder="' + t('user.pfNewPwdPlaceholder') + '" autocomplete="new-password">' +
+      '    <input class="ed-input" id="pfNewPwd2" type="password" maxlength="64" placeholder="' + t('user.pfNewPwd2Placeholder') + '" autocomplete="new-password">' +
       '    <div class="ed-save-state" id="pfState"></div>' +
       '  </div>' +
       '  <div class="ed-foot"><span></span><span class="ed-actions">' +
-      '    <button type="button" class="btn ghost" id="pfClose">关闭</button>' +
-      '    <button type="button" class="btn primary" id="pfSave">确认并保存</button>' +
+      '    <button type="button" class="btn ghost" id="pfClose">' + t('user.pfClose') + '</button>' +
+      '    <button type="button" class="btn primary" id="pfSave">' + t('user.pfSave') + '</button>' +
       '  </span></div></div>';
 
     document.body.appendChild(mask);
@@ -1333,12 +1374,12 @@
         var newPwd = $('#pfNewPwd').value;
         var newPwd2 = $('#pfNewPwd2').value;
         if (oldPwd || newPwd || newPwd2) {
-          if (!oldPwd) throw new Error('请输入当前密码');
-          if (newPwd.length < 6) throw new Error('新密码至少 6 位');
-          if (newPwd !== newPwd2) throw new Error('两次输入的新密码不一致');
+          if (!oldPwd) throw new Error(t('user.pfNeedOldPwd'));
+          if (newPwd.length < 6) throw new Error(t('user.pfNewPwdTooShort'));
+          if (newPwd !== newPwd2) throw new Error(t('user.pfPwdMismatch'));
           await FN.changePassword(oldPwd, newPwd);
         }
-        stateI.textContent = '✓ 已保存，点击 × 关闭';
+        stateI.textContent = t('user.pfSaved');
       } catch (e) {
         stateI.textContent = '⚠ ' + e.message;
       }
@@ -1389,7 +1430,7 @@
         FN.pollVersion({
           interval: 30,
           onStaticChange: function () {
-            showSyncToast('网站内容已在其他设备/渠道更新，是否加载最新版本？', '立即刷新', function () {
+            showSyncToast(t('toast.staticUpdate'), t('toast.reloadNow'), function () {
               /* 加时间戳绕开 CDN 缓存，确保抓到最新 commit 对应的资源 */
               location.replace(location.pathname + '?v=' + Date.now());
             });
@@ -1399,7 +1440,7 @@
               refreshPosts();
               route();
               refreshAuthUI();
-              showSyncToast('检测到新发布的文章，已为你同步最新内容。', null, null);
+              showSyncToast(t('toast.postsSync'), null, null);
             });
           }
         });

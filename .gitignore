@@ -3,9 +3,12 @@ worker/
 
 # ---- 本地工具 / 临时文件（不公开） ----
 _preview_server.js
+_preview_server.ps1
+_preview_i18n.ps1
 _server_tmp.js
 .trae-html-share-packages/
 .screenshots/
+assets/video/splash_backup.local.mp4
 
 # ---- 系统 ----
 .DS_Store

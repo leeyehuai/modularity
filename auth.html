@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>登录 / 注册 · 模块学习</title>
 <link rel="icon" href="assets/images/logo.png">
-<link rel="stylesheet" href="assets/css/style.css?v=16">
+<link rel="stylesheet" href="assets/css/style.css?v=26">
 <style>
   /* 独立登录页：复用主站 style.css 的变量 / 按钮 / 输入框样式 */
   html, body { height: 100%; }
@@ -122,6 +122,19 @@
     text-decoration: none;
   }
   .auth-back:hover { color: var(--accent); }
+  .auth-lang {
+    position: fixed;
+    top: 16px; right: 16px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg-soft);
+    color: var(--text-2);
+    width: 36px; height: 36px;
+    font-size: 13px; font-weight: 650;
+    cursor: pointer;
+    transition: color .18s, border-color .18s;
+  }
+  .auth-lang:hover { color: var(--accent); border-color: var(--accent); }
 
   /* 登录/注册成功 → 整页柔和淡出转场，再跳主界面 */
   body.auth-leaving { transition: opacity .45s ease; opacity: 0; }
@@ -132,17 +145,18 @@
 </style>
 </head>
 <body>
+<button class="auth-lang" id="authLangBtn" type="button" title="界面语言 / Interface language"><span class="lang-current">中</span></button>
 <div class="auth-wrap">
   <div class="auth-card">
     <div class="auth-brand">
-      <img src="assets/images/logo.png" alt="模块学习 logo">
-      <b>模块学习</b><em>MODULARITY</em>
+      <img src="assets/images/logo.png" alt="MODULARITY logo">
+      <b data-i18n="auth.brand">模块学习</b><em>MODULARITY</em>
     </div>
-    <p class="auth-sub">登录后即可浏览全部笔记、发布与管理自己的学习内容。</p>
+    <p class="auth-sub" data-i18n="auth.sub">登录后即可浏览全部笔记、发布与管理自己的学习内容。</p>
 
     <div class="auth-tabs" role="tablist">
-      <button type="button" data-mode="login" class="active">登录</button>
-      <button type="button" data-mode="register">注册新账号</button>
+      <button type="button" data-mode="login" class="active" data-i18n="auth.tabLogin">登录</button>
+      <button type="button" data-mode="register" data-i18n="auth.tabRegister">注册新账号</button>
     </div>
 
     <h2 id="authTitle">登录</h2>
@@ -152,15 +166,21 @@
       <div class="ed-save-state" id="authState"></div>
       <div class="auth-switch" id="authSwitch"></div>
     </form>
-    <a class="auth-back" href="./?guest=1">← 暂不登录，先逛逛主站（只读模式）</a>
+    <a class="auth-back" href="./?guest=1" data-i18n="auth.backGuest">← 暂不登录，先逛逛主站（只读模式）</a>
   </div>
 </div>
 
 <!-- 复用 community.js：只取其登录/注册/远端降级逻辑，不引入 app.js（避免整站启动） -->
+<script src="assets/js/i18n.js?v=2"></script>
 <script src="assets/js/community.js?v=18"></script>
 <script>
 (function () {
   'use strict';
+
+  /* 语言包入口：未加载时回退中文原文 */
+  function t(key, params) {
+    return window.FNI18N ? window.FNI18N.t(key, params) : key;
+  }
 
   /* 已登录 → 直接回主界面 */
   if (window.FNCommunity && FNCommunity.isLoggedIn()) {
@@ -181,6 +201,7 @@
   var okBtn = $('#authOk');
   var stateI = $('#authState');
   var switchI = $('#authSwitch');
+  var langBtn = $('#authLangBtn');
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
@@ -188,37 +209,56 @@
     });
   }
 
+  /* 语言切换按钮：与主站共用 localStorage('fn-lang')，中英互切后重绘表单 */
+  function syncLangBtn() {
+    if (!langBtn) return;
+    var cur = window.FNI18N ? window.FNI18N.getLang() : 'zh-CN';
+    langBtn.querySelector('.lang-current').textContent = cur === 'en' ? 'EN' : '中';
+    document.title = t('auth.title');
+  }
+  if (langBtn && window.FNI18N) {
+    syncLangBtn();
+    langBtn.addEventListener('click', function () {
+      var cur = window.FNI18N.getLang();
+      window.FNI18N.setLang(cur === 'en' ? 'zh-CN' : 'en');
+    });
+  }
+  window.addEventListener('fn-langchange', function () {
+    syncLangBtn();
+    render(mode);
+  });
+
   function captchaRowHtml() {
     return '' +
-      '<label class="ed-label">人机验证 * <span style="font-weight:400;color:var(--text-2)">（输入右图数字，点击图片刷新）</span></label>' +
+      '<label class="ed-label">' + t('auth.captchaLabel') + ' <span style="font-weight:400;color:var(--text-2)">' + t('auth.captchaHint') + '</span></label>' +
       '<div class="cap-row">' +
-      '  <input class="ed-input cap-input" name="cap" inputmode="numeric" maxlength="4" placeholder="4 位数字" autocomplete="off">' +
-      '  <img class="cap-img" id="capImg" title="点击刷新" alt="验证码" style="width:100px;height:40px;border-radius:8px;cursor:pointer;background:rgba(111,135,245,.08)">' +
+      '  <input class="ed-input cap-input" name="cap" inputmode="numeric" maxlength="4" placeholder="' + t('auth.captchaPlaceholder') + '" autocomplete="off">' +
+      '  <img class="cap-img" id="capImg" title="' + t('auth.captchaTitle') + '" alt="' + t('auth.captchaAlt') + '" style="width:100px;height:40px;border-radius:8px;cursor:pointer;background:rgba(111,135,245,.08)">' +
       '</div>';
   }
 
   function bodyHtml(innerMode) {
     if (innerMode === 'register') {
       return '' +
-        '<label class="ed-label">邮箱 *</label>' +
-        '<input class="ed-input" name="email" type="email" maxlength="64" placeholder="用于登录，保密不公开" autocomplete="email">' +
-        '<label class="ed-label">昵称 *</label>' +
-        '<input class="ed-input" name="nick" maxlength="24" placeholder="2-24 位中英文/数字">' +
-        '<label class="ed-label">密码 *</label>' +
-        '<input class="ed-input" name="pwd" type="password" maxlength="64" placeholder="至少 6 位" autocomplete="new-password">' +
-        '<label class="ed-label">确认密码 *</label>' +
-        '<input class="ed-input" name="pwd2" type="password" maxlength="64" placeholder="再次输入密码" autocomplete="new-password">' +
+        '<label class="ed-label">' + t('auth.emailLabel') + '</label>' +
+        '<input class="ed-input" name="email" type="email" maxlength="64" placeholder="' + t('auth.emailPlaceholder') + '" autocomplete="email">' +
+        '<label class="ed-label">' + t('auth.nickLabel') + '</label>' +
+        '<input class="ed-input" name="nick" maxlength="24" placeholder="' + t('auth.nickPlaceholder') + '">' +
+        '<label class="ed-label">' + t('auth.pwdLabel') + '</label>' +
+        '<input class="ed-input" name="pwd" type="password" maxlength="64" placeholder="' + t('auth.pwdPlaceholder') + '" autocomplete="new-password">' +
+        '<label class="ed-label">' + t('auth.pwd2Label') + '</label>' +
+        '<input class="ed-input" name="pwd2" type="password" maxlength="64" placeholder="' + t('auth.pwd2Placeholder') + '" autocomplete="new-password">' +
         captchaRowHtml() +
-        '<label class="cap-check"><input type="checkbox" name="remember"> 自动登录（下次进入网站免输入）</label>';
+        '<label class="cap-check"><input type="checkbox" name="remember"> ' + t('auth.remember') + '</label>';
     }
     /* login */
     return '' +
-      '<label class="ed-label">账号 * <span style="font-weight:400;color:var(--text-2)">（邮箱或昵称）</span></label>' +
-      '<input class="ed-input" name="account" maxlength="64" placeholder="输入邮箱或昵称" autocomplete="username">' +
-      '<label class="ed-label">密码 *</label>' +
-      '<input class="ed-input" name="pwd" type="password" maxlength="64" placeholder="输入密码" autocomplete="current-password">' +
+      '<label class="ed-label">' + t('auth.accountLabel') + ' <span style="font-weight:400;color:var(--text-2)">' + t('auth.accountHint') + '</span></label>' +
+      '<input class="ed-input" name="account" maxlength="64" placeholder="' + t('auth.accountPlaceholder') + '" autocomplete="username">' +
+      '<label class="ed-label">' + t('auth.pwdLabel') + '</label>' +
+      '<input class="ed-input" name="pwd" type="password" maxlength="64" placeholder="' + t('auth.pwdLoginPlaceholder') + '" autocomplete="current-password">' +
       captchaRowHtml() +
-      '<label class="cap-check"><input type="checkbox" name="remember" checked> 自动登录（下次进入网站免输入）</label>';
+      '<label class="cap-check"><input type="checkbox" name="remember" checked> ' + t('auth.remember') + '</label>';
   }
 
   /* 从 Worker 拉验证码图 */
@@ -241,13 +281,13 @@
     document.querySelectorAll('.auth-tabs button').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-mode') === innerMode);
     });
-    title.textContent = innerMode === 'register' ? '注册新账号' : '登录';
-    okBtn.textContent = innerMode === 'register' ? '注册并登录' : '登录';
+    title.textContent = innerMode === 'register' ? t('auth.tabRegister') : t('auth.tabLogin');
+    okBtn.textContent = innerMode === 'register' ? t('auth.registerOk') : t('auth.loginOk');
     stateI.textContent = '';
     body.innerHTML = bodyHtml(innerMode);
     switchI.innerHTML = innerMode === 'register'
       ? ''
-      : '还没有账号？<a href="javascript:;" id="goReg">立即注册</a>';
+      : t('auth.noAccount') + '<a href="javascript:;" id="goReg">' + t('auth.goRegister') + '</a>';
     var goReg = document.getElementById('goReg');
     if (goReg) goReg.addEventListener('click', function () { render('register'); });
     var capImg = document.getElementById('capImg');
@@ -272,28 +312,28 @@
         var pwd = String(fd.get('pwd') || '');
         var pwd2 = String(fd.get('pwd2') || '');
         var cap = String(fd.get('cap') || '').trim();
-        if (!EMAIL_RE.test(email)) { stateI.textContent = '⚠ 请输入正确的邮箱地址'; return; }
-        if (nick.length < 2 || nick.length > 24) { stateI.textContent = '⚠ 昵称需为 2-24 位'; return; }
-        if (pwd.length < 6) { stateI.textContent = '⚠ 密码至少 6 位'; return; }
-        if (pwd !== pwd2) { stateI.textContent = '⚠ 两次输入的密码不一致'; return; }
-        if (!cap) { stateI.textContent = '⚠ 请输入右侧验证码'; return; }
-        stateI.textContent = '注册中…';
+        if (!EMAIL_RE.test(email)) { stateI.textContent = t('auth.errEmail'); return; }
+        if (nick.length < 2 || nick.length > 24) { stateI.textContent = t('auth.errNick'); return; }
+        if (pwd.length < 6) { stateI.textContent = t('auth.errPwdShort'); return; }
+        if (pwd !== pwd2) { stateI.textContent = t('auth.errPwdMismatch'); return; }
+        if (!cap) { stateI.textContent = t('auth.errCaptcha'); return; }
+        stateI.textContent = t('auth.registering');
         await FNCommunity.register(nick, email, pwd, !!fd.get('remember'), { id: captchaId, code: cap });
       } else {
         var account = String(fd.get('account') || '').trim();
         var pwdL = String(fd.get('pwd') || '');
         var capL = String(fd.get('cap') || '').trim();
-        if (!account) { stateI.textContent = '⚠ 请输入邮箱或昵称'; return; }
-        if (!pwdL) { stateI.textContent = '⚠ 请输入密码'; return; }
-        if (!capL) { stateI.textContent = '⚠ 请输入右侧验证码'; return; }
+        if (!account) { stateI.textContent = t('auth.errAccount'); return; }
+        if (!pwdL) { stateI.textContent = t('auth.errPwd'); return; }
+        if (!capL) { stateI.textContent = t('auth.errCaptcha'); return; }
         /* 关键安全校验：captchaId 必须已从 Worker 拉到，
            为空说明验证码图未加载完成，此时提交会被远端 400 拒绝，
            更不能让前端降级到本地登录——直接刷新验证码并中止 */
-        if (!captchaId) { stateI.textContent = '⚠ 验证码未加载完成，请点击图片刷新后重试'; refreshCaptcha(); return; }
-        stateI.textContent = '登录中…';
+        if (!captchaId) { stateI.textContent = t('auth.errCaptchaLoad'); refreshCaptcha(); return; }
+        stateI.textContent = t('auth.logging');
         await FNCommunity.login(account, pwdL, !!fd.get('remember'), { id: captchaId, code: capL });
       }
-      stateI.textContent = '✓ 成功，正在进入主界面…';
+      stateI.textContent = t('auth.success');
       /* 触发整页淡出转场（约 450ms）后再跳主界面；
          带 ?from=auth 让 splash 跳过完整动画、直接淡出进主界面 */
       document.body.classList.add('auth-leaving');
