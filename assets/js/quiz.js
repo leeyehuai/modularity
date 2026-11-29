@@ -1,0 +1,366 @@
+/* =====================================================================
+ * 题库与自动测评 —— 前端渲染与判卷（window.FNQuiz）
+ * ---------------------------------------------------------------------
+ * 功能：
+ *   1. 科目卡片总览（每科题数、章节数、错题数）
+ *   2. 在线刷题：逐题渲染单选 / 多选 / 判断
+ *   3. 提交后自动判卷（Worker 优先，降级为本地比对）→ 即时显示解析
+ *   4. 错题本：答错的题自动收集到 localStorage，支持「只刷错题」模式
+ *
+ * 判卷策略：
+ *   - 有 Worker 且配置了 QUIZ_API  →  POST /api/quiz/grade（标准答案不出前端）
+ *   - 否则前端本地比对（demo 模式，题库内置答案）
+ * ===================================================================== */
+(function () {
+  'use strict';
+
+  var LS_WRONG = 'fn-quiz-wrong';        // 错题本：{ [qid]: { bankId, stem, ...首次错时快照 } }
+  var LS_STATS = 'fn-quiz-stats';         // 累计练习统计：{ done, correct, lastScore }
+
+  /* ---------------- 工具 ---------------- */
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+  function loadWrong() {
+    try { var o = JSON.parse(localStorage.getItem(LS_WRONG) || '{}'); return (o && typeof o === 'object') ? o : {}; }
+    catch (e) { return {}; }
+  }
+  function saveWrong(o) { try { localStorage.setItem(LS_WRONG, JSON.stringify(o)); } catch (e) {} }
+
+  function loadStats() {
+    try {
+      var o = JSON.parse(localStorage.getItem(LS_STATS) || '{}');
+      if (o && typeof o === 'object' && typeof o.done === 'number' && typeof o.correct === 'number') return o;
+    } catch (e) {}
+    return { done: 0, correct: 0 };
+  }
+  function saveStats(o) { try { localStorage.setItem(LS_STATS, JSON.stringify(o)); } catch (e) {} }
+
+  function allQuestions() {
+    var out = [];
+    (window.QUIZ_BANKS || []).forEach(function (b) {
+      (b.questions || []).forEach(function (q) { out.push(q); });
+    });
+    return out;
+  }
+  function findQ(qid) {
+    for (var i = 0; i < allQuestions().length; i++) if (allQuestions()[i].id === qid) return allQuestions()[i];
+    return null;
+  }
+
+  /* 本地判卷（降级用）：多选需完全一致才判对 */
+  function localGrade(q, picked) {
+    var a = (q.answer || []).slice().sort().join(',');
+    var p = (picked || []).slice().sort().join(',');
+    return a !== '' && a === p;
+  }
+
+  /* Worker 判卷：失败时静默降级到本地判卷 */
+  var API_BASE = window.FN_API_BASE || 'https://notes-api.3229573185.workers.dev';
+  function gradeViaWorker(payload) {
+    var url = API_BASE.replace(/\/$/, '');
+    if (!window.fetch) return Promise.resolve(null);
+    return fetch(url + '/api/quiz/grade', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { return (d && Array.isArray(d.results)) ? d : null; })
+      .catch(function () { return null; });
+  }
+
+  /* ---------------- 状态 ---------------- */
+  var session = null;
+  /* session = {
+   *   bankId: 'circuit' | 'wrong' | 'all',
+   *   list: [q, …],           // 本次刷题题目
+   *   picks: { [qid]: [字母…] },
+   *   results: { [qid]: bool|null },
+   *   idx: 0
+   * } */
+
+  function typeLabel(t) {
+    return t === 'single' ? '单选' : (t === 'multi' ? '多选' : '判断');
+  }
+
+  /* =====================================================================
+   * 总览页
+   * ===================================================================== */
+  function renderHome(view) {
+    var wrong = loadWrong();
+    var stats = loadStats();
+    var totalQ = allQuestions().length;
+    var totalWrong = Object.keys(wrong).length;
+    var acc = stats.done > 0 ? Math.round(stats.correct * 100 / stats.done) : 0;
+
+    var html = '<div class="quiz-page">' +
+      '<div class="quiz-hero">' +
+      '  <span class="quiz-eyebrow">QUIZ · AUTO-GRADING</span>' +
+      '  <h1>题库与自动测评</h1>' +
+      '  <p class="quiz-sub">电气专业刷题神器 · 单选 / 多选 / 判断，提交即判卷、即时出解析</p>' +
+      '  <div class="quiz-hero-stats">' +
+      '    <div><b>' + totalQ + '</b><span>道题</span></div>' +
+      '    <div><b>' + (window.QUIZ_BANKS || []).length + '</b><span>个科目</span></div>' +
+      '    <div><b>' + totalWrong + '</b><span>道错题</span></div>' +
+      '    <div><b>' + acc + '%</b><span>累计正确率</span></div>' +
+      '  </div>' +
+      '</div>';
+
+    /* 科目卡片 */
+    html += '<div class="quiz-bank-grid">';
+    (window.QUIZ_BANKS || []).forEach(function (b) {
+      var wrongN = (b.questions || []).filter(function (q) { return wrong[q.id]; }).length;
+      html += '<button class="quiz-bank-card" type="button" data-bank="' + esc(b.id) + '">' +
+        '<div class="qb-icon">' + esc(b.icon) + '</div>' +
+        '<b>' + esc(b.name) + '</b>' +
+        '<p>' + esc(b.desc) + '</p>' +
+        '<div class="qb-meta"><span>' + (b.questions || []).length + ' 题</span>' +
+        (wrongN ? '<span class="qb-wrong">错 ' + wrongN + '</span>' : '<span>—</span>') + '</div>' +
+        '</button>';
+    });
+    html += '</div>';
+
+    /* 错题本入口 */
+    html += '<div class="quiz-wrong-band">';
+    if (totalWrong > 0) {
+      html += '<div class="qw-info"><b>📕 错题本</b><span>' + totalWrong + ' 道错题待攻克</span></div>' +
+        '<button class="btn primary" type="button" id="quizWrongStart">只刷错题 →</button>';
+    } else {
+      html += '<div class="qw-info"><b>📕 错题本</b><span>暂无错题，做错的题会自动收集到这里</span></div>';
+    }
+    html += '</div>';
+
+    view.innerHTML = html;
+
+    /* 绑定科目卡片 → 进入刷题 */
+    $all('[data-bank]', view).forEach(function (card) {
+      card.addEventListener('click', function () {
+        startSession(card.getAttribute('data-bank'), false);
+      });
+    });
+    var wBtn = $('#quizWrongStart', view);
+    if (wBtn) wBtn.addEventListener('click', function () { startSession('wrong', true); });
+
+    document.title = '题库与自动测评 · MODULARITY';
+    window.scrollTo(0, 0);
+  }
+
+  /* =====================================================================
+   * 开始一次刷题会话
+   * ===================================================================== */
+  function startSession(bankId, onlyWrong) {
+    var list;
+    if (bankId === 'wrong') {
+      var wrong = loadWrong();
+      list = allQuestions().filter(function (q) { return wrong[q.id]; });
+      if (!list.length) { alert('错题本为空'); return; }
+    } else {
+      var bank = (window.QUIZ_BANKS || []).filter(function (b) { return b.id === bankId; })[0];
+      list = bank ? (bank.questions || []).slice() : [];
+    }
+    if (!list.length) { alert('该题库暂无题目'); return; }
+
+    session = { bankId: bankId, list: list, picks: {}, results: {}, idx: 0 };
+    renderQuestion();
+  }
+
+  /* =====================================================================
+   * 逐题渲染
+   * ===================================================================== */
+  function renderQuestion() {
+    var view = document.getElementById('view');
+    var s = session;
+    if (!s) { renderHome(view); return; }
+
+    /* 全部作答完毕 → 出成绩单 */
+    if (s.idx >= s.list.length) return renderResult(view);
+
+    var q = s.list[s.idx];
+    var picked = s.picks[q.id] || [];
+    var done = s.results[q.id] != null;
+
+    var optsHtml = '';
+    if (q.type === 'judge') {
+      optsHtml =
+        '<label class="quiz-opt' + (picked.indexOf('T') !== -1 ? ' picked' : '') + '">' +
+        '<input type="radio" name="opt-' + esc(q.id) + '" value="T"' + (picked.indexOf('T') !== -1 ? ' checked' : '') + '> ' +
+        '<span class="opt-tag">√</span> 正确</label>' +
+        '<label class="quiz-opt' + (picked.indexOf('F') !== -1 ? ' picked' : '') + '">' +
+        '<input type="radio" name="opt-' + esc(q.id) + '" value="F"' + (picked.indexOf('F') !== -1 ? ' checked' : '') + '> ' +
+        '<span class="opt-tag">×</span> 错误</label>';
+    } else {
+      var isMulti = q.type === 'multi';
+      optsHtml = (q.options || []).map(function (op, i) {
+        var letter = String.fromCharCode(65 + i);
+        var on = picked.indexOf(letter) !== -1;
+        return '<label class="quiz-opt' + (on ? ' picked' : '') + '">' +
+          '<input type="' + (isMulti ? 'checkbox' : 'radio') + '" name="opt-' + esc(q.id) + '" value="' + letter + '"' + (on ? ' checked' : '') + '>' +
+          '<span class="opt-tag">' + letter + '</span> ' + esc(op.replace(/^[A-D][.、]\s*/, '')) +
+          '</label>';
+      }).join('');
+    }
+
+    /* 判卷后显示解析 */
+    var ansHtml = '';
+    if (done) {
+      var ok = s.results[q.id];
+      ansHtml =
+        '<div class="quiz-analysis ' + (ok ? 'ok' : 'bad') + '">' +
+        '<b>' + (ok ? '✔ 回答正确' : '✘ 回答错误') + '</b>' +
+        '<p><b>正确答案：</b>' + (q.answer || []).join('、') + '</p>' +
+        '<p><b>解析：</b>' + esc(q.analysis || '暂无解析') + '</p>' +
+        '</div>';
+    }
+
+    var html = '<div class="quiz-page quiz-practice">' +
+      '<div class="quiz-bar">' +
+      '  <button class="quiz-back" type="button" id="quizBack">← 返回题库</button>' +
+      '  <span class="quiz-progress-text">第 <b>' + (s.idx + 1) + '</b> / ' + s.list.length + ' 题</span>' +
+      '</div>' +
+      '<div class="quiz-progress"><div class="qp-inner" style="width:' + Math.round(s.idx * 100 / s.list.length) + '%"></div></div>' +
+      '<article class="quiz-card">' +
+      '  <div class="quiz-tags">' +
+      '    <span class="quiz-type">' + typeLabel(q.type) + '</span>' +
+      '    <span class="quiz-chapter">' + esc(q.chapter || '') + '</span>' +
+      '  </div>' +
+      '  <h2 class="quiz-stem">' + esc(q.stem) + '</h2>' +
+      '  <div class="quiz-opts">' + optsHtml + '</div>' +
+      ansHtml +
+      '  <div class="quiz-actions">' +
+      (done
+        ? '<button class="btn primary" type="button" id="quizNext">' + (s.idx + 1 >= s.list.length ? '查看成绩 →' : '下一题 →') + '</button>'
+        : '<button class="btn ghost" type="button" id="quizSkip">跳过</button>' +
+          '<button class="btn primary" type="button" id="quizSubmit">提交本题</button>') +
+      '  </div>' +
+      '</article></div>';
+
+    view.innerHTML = html;
+    window.scrollTo(0, 0);
+
+    /* 返回 */
+    $('#quizBack', view).addEventListener('click', function () { session = null; renderHome(view); });
+
+    /* 选项勾选：单选即时记录；多选勾选即记录 */
+    $all('.quiz-opt input', view).forEach(function (inp) {
+      inp.addEventListener('change', function () {
+        var name = inp.getAttribute('name');
+        s.picks[q.id] = $all('input[name="' + name + '"]:checked', view).map(function (c) { return c.value; });
+        $all('.quiz-opt', view).forEach(function (lab) {
+          var ipt = lab.querySelector('input');
+          lab.classList.toggle('picked', ipt.checked);
+        });
+      });
+    });
+
+    /* 提交判卷 */
+    var submitBtn = $('#quizSubmit', view);
+    if (submitBtn) submitBtn.addEventListener('click', function () { submitQuestion(q, view); });
+
+    /* 跳过 */
+    var skipBtn = $('#quizSkip', view);
+    if (skipBtn) skipBtn.addEventListener('click', function () {
+      s.results[q.id] = false;      // 未作答也算错，进错题本
+      addWrong(q);
+      s.idx++;
+      renderQuestion();
+    });
+
+    /* 下一题 */
+    var nextBtn = $('#quizNext', view);
+    if (nextBtn) nextBtn.addEventListener('click', function () {
+      s.idx++;
+      renderQuestion();
+    });
+  }
+
+  /* 提交判卷：Worker 优先，降级本地比对 */
+  function submitQuestion(q, view) {
+    var picked = session.picks[q.id] || [];
+    if (!picked.length) { alert(q.type === 'judge' ? '请先选择 正确 / 错误' : '请先选择答案'); return; }
+
+    submitBtnBusy(true);
+
+    gradeViaWorker({ items: [{ qid: q.id, picked: picked }] }).then(function (remote) {
+      var correct;
+      if (remote && remote.results && remote.results[0]) {
+        correct = !!remote.results[0].correct;
+      } else {
+        correct = localGrade(q, picked);
+      }
+      /* 记录结果 + 累计统计 + 错题本 */
+      session.results[q.id] = correct;
+      var st = loadStats();
+      st.done = (st.done || 0) + 1;
+      if (correct) st.correct = (st.correct || 0) + 1;
+      saveStats(st);
+      if (!correct) addWrong(q); else removeWrong(q.id);
+
+      submitBtnBusy(false);
+      renderQuestion();
+    });
+
+    function submitBtnBusy(b) {
+      var b2 = $('#quizSubmit', view);
+      if (!b2) return;
+      b2.disabled = b;
+      b2.textContent = b ? '判卷中…' : '提交本题';
+    }
+  }
+
+  function addWrong(q) {
+    var w = loadWrong();
+    if (!w[q.id]) {
+      w[q.id] = { bankId: session ? session.bankId : '', stem: q.stem, at: Date.now() };
+      saveWrong(w);
+    }
+  }
+  function removeWrong(qid) {
+    var w = loadWrong();
+    if (w[qid]) { delete w[qid]; saveWrong(w); }
+  }
+
+  /* =====================================================================
+   * 成绩单
+   * ===================================================================== */
+  function renderResult(view) {
+    var s = session;
+    var total = s.list.length;
+    var right = s.list.filter(function (q) { return s.results[q.id] === true; }).length;
+    var pct = Math.round(right * 100 / total);
+    var msg = pct >= 90 ? '🎉 优秀！' : (pct >= 60 ? '👍 及格，继续巩固错题' : '💪 别灰心，刷一遍错题再来');
+
+    /* 本次仍错的题 → 已自动进错题本，提示可「只刷错题」 */
+    var stillWrong = s.list.filter(function (q) { return s.results[q.id] === false; });
+
+    var html = '<div class="quiz-page quiz-result">' +
+      '<div class="result-circle' + (pct >= 60 ? ' pass' : '') + '"><b>' + pct + '%</b></div>' +
+      '<h1>' + msg + '</h1>' +
+      '<p class="result-detail">答对 ' + right + ' / ' + total + ' 题</p>' +
+      '<div class="result-actions">' +
+      '  <button class="btn primary" type="button" id="quizRetry">再练一次</button>' +
+      '  <button class="btn ghost" type="button" id="quizHome">返回题库</button>' +
+      '</div>';
+
+    if (stillWrong.length) {
+      html += '<div class="result-wrong-tip">' + stillWrong.length + ' 道错题已自动收入错题本，可返回后「只刷错题」。</div>';
+    }
+    html += '</div>';
+
+    view.innerHTML = html;
+    window.scrollTo(0, 0);
+
+    $('#quizRetry', view).addEventListener('click', function () { startSession(s.bankId, s.bankId === 'wrong'); });
+    $('#quizHome', view).addEventListener('click', function () { session = null; renderHome(view); });
+  }
+
+  /* 暴露给 app.js 路由 */
+  window.FNQuiz = {
+    mount: function (view) { renderHome(view); },
+    wrongCount: function () { return Object.keys(loadWrong()).length; }
+  };
+})();

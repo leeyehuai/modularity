@@ -47,6 +47,7 @@
       /* 侧边栏 */
       'side.nav': '导航',
       'side.home': '文章首页',
+      'side.quiz': '题库与测评',
       'side.about': '关于本站',
       'side.empty': '暂无笔记',
       'side.count': '篇 · 持续更新',
@@ -329,6 +330,7 @@
       /* Sidebar */
       'side.nav': 'Navigation',
       'side.home': 'All notes',
+      'side.quiz': 'Quiz & Auto-Grading',
       'side.about': 'About this site',
       'side.empty': 'No notes yet',
       'side.count': 'notes · updated regularly',

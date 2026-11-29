@@ -257,6 +257,8 @@
     var html = '<div class="sidebar-group"><div class="sidebar-title">' + t('side.nav') + '</div>' +
       '<a class="nav-item' + (!activeSlug ? ' active' : '') + '" href="#/">' +
       '<span class="idx">§</span>' + t('side.home') + '</a>' +
+      '<a class="nav-item' + (activeSlug === '__quiz' ? ' active' : '') + '" href="#/quiz">' +
+      '<span class="idx">✎</span>' + t('side.quiz') + '</a>' +
       '<a class="nav-item' + (activeSlug === '__about' ? ' active' : '') + '" href="#/about">' +
       '<span class="idx">?</span>' + t('side.about') + '</a></div>';
 
@@ -429,6 +431,15 @@
         '<span class="cat-idx">0' + (i + 1) + '</span>' +
         '<b>' + esc(majorLabel(c)) + '</b><span>' + n + t('home.catNotes') + '</span></button>';
     }).join('') + '</div>';
+
+    /* 题库与自动测评入口（仅在默认视图显示） */
+    if (!state.major && state.tag === '全部' && !state.q && window.QUIZ_BANKS) {
+      var qTotal = window.QUIZ_BANKS.reduce(function (n, b) { return n + (b.questions || []).length; }, 0);
+      html += '<a class="quiz-entry-banner" href="#/quiz">' +
+        '<span class="qeb-icon">✎</span>' +
+        '<span class="qeb-text"><b>题库与自动测评</b><em>' + window.QUIZ_BANKS.length + ' 个科目 · ' + qTotal + ' 道题 · 提交即判卷</em></span>' +
+        '<span class="qeb-arrow">→</span></a>';
+    }
 
     var sectionTitle = state.q ? t('home.searchResult')
       : (state.major ? (majorLabel(state.major) + ' · ' + (state.tag === '全部' ? t('home.allArticles') : '#' + state.tag))
@@ -949,6 +960,16 @@
     fab.classList.toggle('show', window.pageYOffset > 240);
   }
 
+  /* ---------------- quiz（题库与自动测评） ---------------- */
+  function renderQuiz() {
+    renderSidebar('__quiz');
+    if (window.FNQuiz) {
+      window.FNQuiz.mount(el.view);
+    } else {
+      el.view.innerHTML = '<div class="empty" style="margin-top:24px">题库模块加载中…<br><b><a href="#/">' + t('nf.backHome') + '</a></b></div>';
+    }
+  }
+
   /* ---------------- about ---------------- */
   function renderAbout() {
     renderSidebar('__about');
@@ -1114,6 +1135,7 @@
     closeMenu();
     if (hash === '/' || hash === '') return renderHome();
     if (hash === '/about') return renderAbout();
+    if (hash === '/quiz') return renderQuiz();
     if (hash === '/trash') return renderTrash();
     var m = hash.match(/^\/post\/(.+)$/);
     if (m) return renderArticle(decodeURIComponent(m[1]));
