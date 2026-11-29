@@ -639,6 +639,7 @@
       '</header>' +
       buildFontSizeCtrl() +
       '<div class="prose" id="prose">' + post.content + '</div>' +
+      '<div id="aiBar"></div>' +
       (post.attachments && post.attachments.length
         ? '<div class="attach-block"><h3>' + t('art.attachments', { n: post.attachments.length }) + '</h3><div class="attach-list">' +
           post.attachments.map(function (f) {
@@ -695,6 +696,11 @@
     /* 初始化批注系统（钢笔 / 荧光笔 / 文字批注 / 临时笔记） */
     if (window.Annotation) {
       window.Annotation.attach(slug, prose);
+    }
+
+    /* 挂载 AI 智能辅助：文章页 AI 摘要按钮 + 选区「AI 讲解」 */
+    if (window.FNAI) {
+      window.FNAI.mountArticle(post);
     }
 
     /* 挂载评论区（一篇文章一个评论区，按 issueNumber 隔离） */

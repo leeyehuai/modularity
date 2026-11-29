@@ -1137,6 +1137,7 @@
     openEditor: openEditor,
     openAuthModal: openAuthModal,
     setApiBase: function (url) { API_BASE = url || ''; },
+    authHeaders: authHeaders,
     fetchVersion: fetchVersion,
     pollVersion: pollVersion,
     stopPollVersion: stopPollVersion,
