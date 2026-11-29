@@ -515,10 +515,15 @@
       : '<span class="cat-badge">' + esc(majorLabel(majorOf(p))) + ' · ' + esc(catLabel(p.category)) + '</span>';
     var tags = p.tags.slice(0, featured ? 3 : 2).map(function (tg) { return '#' + esc(tg); }).join(' ');
     var arrow = featured ? '<span class="arrow">' + t('home.readFull') + '</span>' : '<span class="arrow">→</span>';
+    /* 计数：阅读数 / 点赞 / 收藏（远端文章自带 likes/collects；内置笔记兜底 0） */
+    var viewsMeta = (viewsOf(p) > 0) ? ' · 👁 ' + VIEWS.fmt(viewsOf(p)) : '';
+    var reactMeta = '';
+    if (Number(p.likes) > 0) reactMeta += ' · 👍 ' + Number(p.likes);
+    if (Number(p.collects) > 0) reactMeta += ' · ⭐ ' + Number(p.collects);
     /* 取消首页快捷删除按钮：删除入口统一收归到「我的编辑」弹窗 */
     return '<div class="' + cls + '" data-slug="' + esc(p.slug) + '">' +
       '<div class="card-top">' + head +
-      '<span class="card-meta">' + fmtDate(p.date) + (viewsOf(p) > 0 ? ' · 👁 ' + VIEWS.fmt(viewsOf(p)) : '') + '</span></div>' +
+      '<span class="card-meta">' + fmtDate(p.date) + viewsMeta + reactMeta + '</span></div>' +
       '<h3>' + esc(postTitle(p)) + '</h3>' +
       '<p>' + esc(postDesc(p)) + '</p>' +
       '<div class="card-foot"><span>' + tags + '</span>' + arrow + '</div>' +
@@ -640,6 +645,15 @@
       '<span class="dot"></span><span class="view-count">👁 ' + viewCount + t('art.viewsCount') + '</span>' +
       (post.author ? '<span class="dot"></span><span class="author-chip">✍ ' + esc(post.author) + (isMine(post) ? t('art.me') : '') + '</span>' : '') +
       '</div>' +
+      '<div class="reaction-row" id="reactionRow">' +
+      '  <button type="button" class="react-btn react-like' + (post.liked ? ' on' : '') + '" id="btnLike" data-kind="like">' +
+      '    <span class="react-icon">👍</span><span class="react-label">' + t('art.like') + '</span><span class="react-count" id="likeCount">' + (post.likes || 0) + '</span>' +
+      '  </button>' +
+      '  <button type="button" class="react-btn react-collect' + (post.collected ? ' on' : '') + '" id="btnCollect" data-kind="collect">' +
+      '    <span class="react-icon">⭐</span><span class="react-label">' + t('art.collect') + '</span><span class="react-count" id="collectCount">' + (post.collects || 0) + '</span>' +
+      '  </button>' +
+      '  <span class="react-state" id="reactionState"></span>' +
+      '</div>' +
       '<div class="tag-row">' + post.tags.map(function (tg) {
         return '<a class="tag" href="#/" data-taglink="' + esc(tg) + '">#' + esc(tg) + '</a>';
       }).join('') + '</div>' +
@@ -689,6 +703,71 @@
         });
       });
     }
+
+    /* 点赞 / 收藏：初次拉真实状态（覆盖列表注入的快照），再绑按钮 */
+    if (FN && FN.fetchReactions) {
+      FN.fetchReactions(post).then(function (r) {
+        if (!r) return;
+        post.likes = r.likes || 0;
+        post.collects = r.collects || 0;
+        post.liked = !!r.liked;
+        post.collected = !!r.collected;
+        var lc = document.getElementById('likeCount');
+        var cc = document.getElementById('collectCount');
+        var lb = document.getElementById('btnLike');
+        var cb = document.getElementById('btnCollect');
+        if (lc) lc.textContent = String(post.likes);
+        if (cc) cc.textContent = String(post.collects);
+        if (lb) lb.classList.toggle('on', post.liked);
+        if (cb) cb.classList.toggle('on', post.collected);
+      }).catch(function () {});
+    }
+    var reactStateBox = document.getElementById('reactionState');
+    function bindReaction(btnId, kind, post) {
+      var btn = document.getElementById(btnId);
+      if (!btn) return;
+      btn.addEventListener('click', async function () {
+        if (!FN) return;
+        if (isGuest()) { guestBlockToast(); return; }
+        if (!FN.isLoggedIn()) {
+          if (FN.openAuthModal) {
+            FN.openAuthModal('login', function () { route(); });
+          } else {
+            window.location.href = 'auth.html';
+          }
+          return;
+        }
+        btn.disabled = true;
+        try {
+          var data = await FN.toggleReaction(post, kind);
+          /* 用后端返回的最新状态刷新 UI */
+          if (kind === 'like') {
+            post.liked = !!data.liked;
+            if (typeof data.likes === 'number') post.likes = data.likes;
+            else post.likes = Math.max(0, (post.likes || 0) + (post.liked ? 1 : -1));
+            var lc2 = document.getElementById('likeCount');
+            if (lc2) lc2.textContent = String(post.likes);
+            btn.classList.toggle('on', post.liked);
+          } else {
+            post.collected = !!data.collected;
+            if (typeof data.collects === 'number') post.collects = data.collects;
+            else post.collects = Math.max(0, (post.collects || 0) + (post.collected ? 1 : -1));
+            var cc2 = document.getElementById('collectCount');
+            if (cc2) cc2.textContent = String(post.collects);
+            btn.classList.toggle('on', post.collected);
+          }
+          if (reactStateBox) reactStateBox.textContent = kind === 'like'
+            ? (post.liked ? t('art.likedTip') : t('art.unlikedTip'))
+            : (post.collected ? t('art.collectedTip') : t('art.uncollectedTip'));
+        } catch (err) {
+          if (reactStateBox) reactStateBox.textContent = '⚠ ' + (err && err.message ? err.message : '失败');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
+    bindReaction('btnLike', 'like', post);
+    bindReaction('btnCollect', 'collect', post);
 
     resetScroll();
     var prose = document.getElementById('prose');
@@ -1608,6 +1687,13 @@
       '    <input class="ed-input" id="pfNewPwd" type="password" maxlength="64" placeholder="' + t('user.pfNewPwdPlaceholder') + '" autocomplete="new-password">' +
       '    <input class="ed-input" id="pfNewPwd2" type="password" maxlength="64" placeholder="' + t('user.pfNewPwd2Placeholder') + '" autocomplete="new-password">' +
       '    <div class="ed-save-state" id="pfState"></div>' +
+      '    <hr class="pf-divider">' +
+      '    <div class="pf-react-block">' +
+      '      <div class="pf-react-title">' + t('user.pfLikes') + ' <span class="ed-hint" id="pfLikeCount"></span></div>' +
+      '      <div class="pf-react-list" id="pfLikesBox"><div class="pf-react-loading">' + t('user.pfLoading') + '</div></div>' +
+      '      <div class="pf-react-title" style="margin-top:12px">' + t('user.pfCollects') + ' <span class="ed-hint" id="pfCollectCount"></span></div>' +
+      '      <div class="pf-react-list" id="pfCollectsBox"><div class="pf-react-loading">' + t('user.pfLoading') + '</div></div>' +
+      '    </div>' +
       '  </div>' +
       '  <div class="ed-foot"><span></span><span class="ed-actions">' +
       '    <button type="button" class="btn ghost" id="pfClose">' + t('user.pfClose') + '</button>' +
@@ -1703,6 +1789,46 @@
 
     $('.ed-x').addEventListener('click', close);
     $('#pfClose').addEventListener('click', close);
+
+    /* 拉当前用户「我点赞过的 / 我收藏的」文章列表，渲染到个人中心 */
+    (async function loadMyReactions() {
+      var likesBox = mask.querySelector('#pfLikesBox');
+      var collectsBox = mask.querySelector('#pfCollectsBox');
+      var likesCnt = mask.querySelector('#pfLikeCount');
+      var collectsCnt = mask.querySelector('#pfCollectCount');
+      if (!FN || !FN.fetchMyReactions) {
+        if (likesBox) likesBox.innerHTML = '';
+        if (collectsBox) collectsBox.innerHTML = '';
+        return;
+      }
+      try {
+        var data = await FN.fetchMyReactions();
+        var liked = data.liked || [];
+        var collected = data.collected || [];
+        if (likesCnt) likesCnt.textContent = '（' + liked.length + '）';
+        if (collectsCnt) collectsCnt.textContent = '（' + collected.length + '）';
+        function renderRows(list) {
+          if (!list.length) return '<div class="pf-react-empty">' + t('user.pfReactEmpty') + '</div>';
+          return list.map(function (item) {
+            var slug = item.slug || (item.issueNumber ? ('issue-' + item.issueNumber) : '');
+            var title = item.title || slug;
+            var date = item.date ? ' · ' + esc(item.date) : '';
+            return '<a class="pf-react-item" href="#/post/' + encodeURIComponent(slug) + '" data-close-mask="1">' +
+              '<span class="pf-react-title">' + esc(title) + '</span>' +
+              '<span class="pf-react-date">' + date + '</span></a>';
+          }).join('');
+        }
+        if (likesBox) likesBox.innerHTML = renderRows(liked);
+        if (collectsBox) collectsBox.innerHTML = renderRows(collected);
+        /* 点击列表项：先关掉弹窗再跳路由 */
+        mask.querySelectorAll('.pf-react-item').forEach(function (a) {
+          a.addEventListener('click', function () { close(); });
+        });
+      } catch (e) {
+        if (likesBox) likesBox.innerHTML = '';
+        if (collectsBox) collectsBox.innerHTML = '';
+      }
+    })();
     $('#pfSave').addEventListener('click', async function () {
       try {
         /* 1. 保存个人信息 */

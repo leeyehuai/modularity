@@ -163,7 +163,7 @@
       try { state.comments = await FN.fetchAdminComments(); }
       catch (e) { /* 忽略 */ }
     }
-    var s = state.stats || { postCount: 0, commentCount: 0, userCount: 0 };
+    var s = state.stats || { postCount: 0, commentCount: 0, userCount: 0, totalLikes: 0, totalCollects: 0 };
     var recent = state.comments.slice(0, 5);
 
     body.innerHTML =
@@ -171,6 +171,8 @@
       '  <div class="admin-stat-card"><div class="admin-stat-num">' + (s.postCount || 0) + '</div><div class="admin-stat-label">' + esc(t('admin.statPosts')) + '</div></div>' +
       '  <div class="admin-stat-card"><div class="admin-stat-num">' + (s.commentCount || 0) + '</div><div class="admin-stat-label">' + esc(t('admin.statComments')) + '</div></div>' +
       '  <div class="admin-stat-card"><div class="admin-stat-num">' + (s.userCount || 0) + '</div><div class="admin-stat-label">' + esc(t('admin.statUsers')) + '</div></div>' +
+      '  <div class="admin-stat-card"><div class="admin-stat-num">👍 ' + (s.totalLikes || 0) + '</div><div class="admin-stat-label">' + esc(t('admin.statLikes')) + '</div></div>' +
+      '  <div class="admin-stat-card"><div class="admin-stat-num">⭐ ' + (s.totalCollects || 0) + '</div><div class="admin-stat-label">' + esc(t('admin.statCollects')) + '</div></div>' +
       '  <div class="admin-stat-card"><div class="admin-stat-num">' + state.builtinCount + '</div><div class="admin-stat-label">' + esc(t('admin.postsBuiltin')) + '</div></div>' +
       '</div>' +
       '<div class="admin-section-head"><div class="admin-section-title">' + esc(t('admin.statRecent')) + '</div></div>' +
@@ -212,10 +214,15 @@
     /* 云端文章列表 */
     var cloudHtml = state.cloudPosts.length
       ? state.cloudPosts.map(function (p, i) {
+          var likes = Number(p.likes) || 0;
+          var collects = Number(p.collects) || 0;
           return '<div class="admin-item" data-idx="' + i + '">' +
             '  <div class="admin-item-main">' +
             '    <div class="admin-item-title">' + esc(p.title || '(无标题)') + '</div>' +
             '    <div class="admin-item-meta">' + esc(p.author || '') + ' · ' + esc(p.date || '') + ' · ' + esc(p.category || '原创') + '</div>' +
+            '    <div class="admin-item-meta" style="margin-top:4px;color:var(--text-3,var(--text-2))">' +
+            '      👍 ' + likes + ' · ⭐ ' + collects +
+            '    </div>' +
             '  </div>' +
             '  <span class="admin-badge cloud">' + esc(t('admin.postsCloud')) + '</span>' +
             '  <div class="admin-item-actions">' +

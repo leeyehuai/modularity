@@ -1114,6 +1114,131 @@
     await api('/api/admin/posts/' + issueNumber + '/comments/' + commentId, { method: 'DELETE' });
   }
 
+  /* ====================================================================
+   * 点赞 / 收藏
+   * --------------------------------------------------------------------
+   *  - 远端模式：调 Worker /api/posts/:issueNumber/{like|collect}
+   *  - 降级模式（Worker 不可达 / 文章无 issueNumber）：写本机 localStorage
+   *    仅当前账号可见，刷新不丢，但跨设备不同步
+   * ==================================================================== */
+  var LS_REACT = 'fn-local-reactions';
+  /* 形如 { [issueNumber]: { liked: bool, collected: bool, likes: number, collects: number } } */
+  function loadLocalReactions() {
+    try {
+      var obj = JSON.parse(localStorage.getItem(LS_REACT) || '{}');
+      return (obj && typeof obj === 'object') ? obj : {};
+    } catch (e) { return {}; }
+  }
+  function saveLocalReactions(obj) {
+    try { localStorage.setItem(LS_REACT, JSON.stringify(obj)); } catch (e) {}
+  }
+  function localKey(post) { return post && (post.issueNumber ? String(post.issueNumber) : post.slug); }
+
+  async function fetchReactions(post) {
+    if (!post) throw new Error('无法定位文章');
+    var num = post.issueNumber;
+    if (num && state.usingRemote) {
+      try {
+        var data = await api('/api/posts/' + num + '/reactions');
+        /* 同步到本地缓存（用于降级模式兜底） */
+        var obj = loadLocalReactions();
+        obj[localKey(post)] = {
+          liked: !!data.liked, collected: !!data.collected,
+          likes: Number(data.likes) || 0, collects: Number(data.collects) || 0
+        };
+        saveLocalReactions(obj);
+        return data;
+      } catch (e) {
+        if (!(e && e.network)) throw e;
+      }
+    }
+    /* 降级：返回本机快照（若没有就兜底 { likes: 0, collects: 0, liked: false, collected: false }） */
+    var snap = loadLocalReactions()[localKey(post)] || {};
+    return {
+      likes: snap.likes || 0,
+      collects: snap.collects || 0,
+      liked: !!snap.liked,
+      collected: !!snap.collected
+    };
+  }
+
+  async function toggleReaction(post, kind) {
+    if (!post) throw new Error('无法定位文章');
+    if (kind !== 'like' && kind !== 'collect') throw new Error('未知操作');
+    /* 远端模式且有 issueNumber：走 Worker */
+    if (post.issueNumber && state.usingRemote) {
+      if (!state.token) {
+        var needLogin = new Error('need-login');
+        throw needLogin;
+      }
+      var data = await api('/api/posts/' + post.issueNumber + '/' + kind, { method: 'POST' });
+      /* 同步远端结果到本地缓存 */
+      var obj = loadLocalReactions();
+      var k = localKey(post);
+      var prev = obj[k] || {};
+      obj[k] = {
+        liked: kind === 'like' ? !!data.liked : (prev.liked || false),
+        collected: kind === 'collect' ? !!data.collected : (prev.collected || false),
+        likes: typeof data.likes === 'number' ? data.likes : (prev.likes || 0),
+        collects: typeof data.collects === 'number' ? data.collects : (prev.collects || 0)
+      };
+      saveLocalReactions(obj);
+      return data;
+    }
+    /* 降级：本机 toggle */
+    if (!state.token) {
+      var nl = new Error('need-login');
+      throw nl;
+    }
+    var o2 = loadLocalReactions();
+    var key = localKey(post);
+    var cur = o2[key] || { likes: 0, collects: 0, liked: false, collected: false };
+    if (kind === 'like') {
+      cur.liked = !cur.liked;
+      cur.likes = Math.max(0, (cur.likes || 0) + (cur.liked ? 1 : -1));
+    } else {
+      cur.collected = !cur.collected;
+      cur.collects = Math.max(0, (cur.collects || 0) + (cur.collected ? 1 : -1));
+    }
+    o2[key] = cur;
+    saveLocalReactions(o2);
+    return cur;
+  }
+
+  /* 拉当前登录用户「我点赞过的 / 我收藏的」文章（个人主页用） */
+  async function fetchMyReactions() {
+    if (!state.token) throw new Error('need-login');
+    if (state.usingRemote) {
+      try {
+        var data = await api('/api/me/reactions');
+        return { liked: data.liked || [], collected: data.collected || [] };
+      } catch (e) {
+        if (!(e && e.network)) throw e;
+      }
+    }
+    /* 降级：扫本机 reactions，把 liked/collected 的 key 映射回 post 列表 */
+    var obj = loadLocalReactions();
+    var liked = [], collected = [];
+    for (var k in obj) {
+      var v = obj[k];
+      if (!v) continue;
+      var slug = k;
+      if (/^\d+$/.test(k)) slug = 'issue-' + k;
+      var title = '';
+      /* 尽量从本机文章列表反查标题 */
+      var localPosts = loadLocalPosts();
+      for (var i = 0; i < localPosts.length; i++) {
+        if (String(localPosts[i].issueNumber || '') === k || localPosts[i].slug === slug) {
+          title = localPosts[i].title || '';
+          break;
+        }
+      }
+      if (v.liked) liked.push({ issueNumber: /^\d+$/.test(k) ? Number(k) : null, slug: slug, title: title });
+      if (v.collected) collected.push({ issueNumber: /^\d+$/.test(k) ? Number(k) : null, slug: slug, title: title });
+    }
+    return { liked: liked, collected: collected };
+  }
+
   /* ---------------- 对外接口 ---------------- */
   window.FNCommunity = {
     getProfile: getProfile,
@@ -1152,6 +1277,10 @@
     fetchComments: fetchComments,
     postComment: postComment,
     deleteComment: deleteComment,
+    /* 点赞 / 收藏 */
+    fetchReactions: fetchReactions,
+    toggleReaction: toggleReaction,
+    fetchMyReactions: fetchMyReactions,
     /* 管理员后台 */
     fetchAdminMe: fetchAdminMe,
     fetchAdminComments: fetchAdminComments,

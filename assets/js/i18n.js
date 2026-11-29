@@ -191,6 +191,22 @@
       'user.pfNewPwdTooShort': '新密码至少 6 位',
       'user.pfPwdMismatch': '两次输入的新密码不一致',
       'user.pfSaved': '✓ 已保存，点击 × 关闭',
+      'user.pfLikes': '👍 我点赞过的',
+      'user.pfCollects': '⭐ 我收藏的',
+      'user.pfLoading': '加载中…',
+      'user.pfReactEmpty': '还没有数据，去文章页点赞 / 收藏后再回来看看。',
+
+      /* 文章页：点赞 / 收藏按钮 */
+      'art.like': '点赞',
+      'art.collect': '收藏',
+      'art.likedTip': '已点赞',
+      'art.unlikedTip': '已取消点赞',
+      'art.collectedTip': '已收藏',
+      'art.uncollectedTip': '已取消收藏',
+
+      /* 管理后台：反应统计 */
+      'admin.statLikes': '点赞总数',
+      'admin.statCollects': '收藏总数',
 
       /* 我的编辑弹窗 */
       'mine.title': '我的编辑',
@@ -474,6 +490,22 @@
       'user.pfNewPwdTooShort': 'New password must be at least 6 characters',
       'user.pfPwdMismatch': 'The two new passwords do not match',
       'user.pfSaved': '✓ Saved. Click × to close.',
+      'user.pfLikes': '👍 Liked by me',
+      'user.pfCollects': '⭐ Collected by me',
+      'user.pfLoading': 'Loading…',
+      'user.pfReactEmpty': 'Nothing yet — like or collect some notes first.',
+
+      /* Article page: like / collect buttons */
+      'art.like': 'Like',
+      'art.collect': 'Collect',
+      'art.likedTip': 'Liked',
+      'art.unlikedTip': 'Like removed',
+      'art.collectedTip': 'Collected',
+      'art.uncollectedTip': 'Collection removed',
+
+      /* Admin: reactions stats */
+      'admin.statLikes': 'Total likes',
+      'admin.statCollects': 'Total collects',
 
       /* My edits modal */
       'mine.title': 'My edits',

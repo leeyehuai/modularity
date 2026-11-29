@@ -1654,6 +1654,65 @@ pre code.hljs { display: block; overflow-x: auto; }
   margin: 14px 0 4px;
 }
 
+/* ---------- 文章页：点赞 / 收藏按钮 ---------- */
+.reaction-row {
+  display: flex; align-items: center; gap: 10px;
+  margin: 14px 0 10px;
+  flex-wrap: wrap;
+}
+.react-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 14px; border-radius: 999px;
+  border: 1px solid var(--line-soft);
+  background: var(--bg-soft); color: var(--text-2);
+  font-size: 14px; cursor: pointer;
+  transition: transform .12s ease, background .2s ease, color .2s ease;
+}
+.react-btn:hover { transform: translateY(-1px); }
+.react-btn[disabled] { opacity: .6; cursor: progress; }
+.react-btn.on {
+  background: var(--accent, #1f6feb);
+  color: #fff; border-color: transparent;
+}
+.react-btn.react-collect.on { background: #e6a023; }
+.react-icon { font-size: 15px; }
+.react-label { opacity: .9; }
+.react-count {
+  font-family: var(--mono); font-size: 13px;
+  background: rgba(0,0,0,.08);
+  padding: 1px 8px; border-radius: 999px;
+}
+.react-btn.on .react-count { background: rgba(255,255,255,.25); color: #fff; }
+.react-state { font-size: 13px; color: var(--muted); }
+
+/* ---------- 个人中心：我点赞 / 我收藏 ---------- */
+.pf-react-block { margin-top: 6px; }
+.pf-react-title {
+  font-size: 14px; font-weight: 600;
+  color: var(--text); margin-bottom: 6px;
+}
+.pf-react-list {
+  max-height: 200px; overflow-y: auto;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px; padding: 6px;
+  background: var(--bg-soft);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.pf-react-loading,
+.pf-react-empty {
+  padding: 12px; text-align: center;
+  color: var(--muted); font-size: 13px;
+}
+.pf-react-item {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 6px 10px; border-radius: 8px;
+  color: var(--text); text-decoration: none;
+  font-size: 13px;
+}
+.pf-react-item:hover { background: rgba(31,111,235,.08); }
+.pf-react-item .pf-react-title { font-weight: 500; }
+.pf-react-item .pf-react-date { color: var(--muted); font-size: 12px; }
+
 /* ---------- 个人中心：头像上传区 ---------- */
 .pf-avatar-row {
   display: flex; align-items: center; gap: 14px;
