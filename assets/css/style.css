@@ -1055,6 +1055,157 @@ html[data-theme="dark"] .tok-at  { color: #ffab70; }
 .toc a.lv3 { padding-left: 24px; font-size: 12.5px; }
 .toc a.active { color: var(--accent); border-left-color: var(--accent); font-weight: 600; }
 
+/* ---------- 字号调节 ---------- */
+.font-size-ctrl {
+  position: sticky;
+  top: 92px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 16px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-sm);
+}
+.font-size-ctrl button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  width: 28px;
+  height: 26px;
+  border-radius: 999px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.font-size-ctrl button:hover { color: var(--text); background: var(--bg-soft); }
+.font-size-ctrl button.on { color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+.font-size-ctrl .fs-label { font-size: 11px; color: var(--muted); padding: 0 6px 0 4px; }
+/* 三档字号：s=14.5 / m=15.5 / l=17.5 */
+html[data-fs="s"] .prose { font-size: 14.5px; }
+html[data-fs="m"] .prose { font-size: 15.5px; }
+html[data-fs="l"] .prose { font-size: 17.5px; }
+html[data-fs="l"] .prose h2 { font-size: 24px; }
+html[data-fs="s"] .prose h2 { font-size: 20px; }
+
+/* ---------- 阅读进度圆钮（右下角） ---------- */
+.progress-fab {
+  position: fixed;
+  right: 18px;
+  bottom: 26px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-md);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 85;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  font-family: var(--mono);
+}
+.progress-fab.show { display: flex; }
+.progress-fab svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.progress-fab circle.pf-track { stroke: var(--line); fill: none; stroke-width: 3; }
+.progress-fab circle.pf-bar { stroke: var(--accent); fill: none; stroke-width: 3; stroke-linecap: round; transition: stroke-dashoffset 0.1s linear; }
+
+/* ---------- 移动端浮动 TOC 按钮 ---------- */
+.toc-fab {
+  display: none;
+  position: fixed;
+  right: 18px;
+  bottom: 80px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-md);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 85;
+  color: var(--text);
+}
+@media (max-width: 1180px) {
+  .toc-fab.show { display: flex; }
+}
+.toc-drawer {
+  position: fixed;
+  inset: 0;
+  background: rgba(9, 12, 17, 0.45);
+  z-index: 95;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s;
+}
+.toc-drawer.show { opacity: 1; pointer-events: auto; }
+.toc-drawer .drawer-panel {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 300px;
+  max-width: 84vw;
+  background: var(--bg);
+  padding: 22px 18px 32px;
+  overflow-y: auto;
+  transform: translateX(100%);
+  transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.toc-drawer.show .drawer-panel { transform: none; }
+.toc-drawer .drawer-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  border: 0;
+  background: transparent;
+  font-size: 22px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+/* ---------- 代码块增强：行号 + 语言徽章 ---------- */
+.code-block.with-line-nums pre { position: relative; }
+.code-block.with-line-nums pre code {
+  counter-reset: line;
+  display: block;
+}
+.code-block.with-line-nums pre code .line {
+  display: block;          /* 每行独占一行（关键：原来是 inline 会全部挤一行） */
+  width: 100%;
+  counter-increment: line;
+  padding-left: 3.2em;     /* 给左侧行号留位 */
+  position: relative;
+  min-height: 1.6em;
+}
+/* 行号：用 CSS counter 渲染在左侧，不依赖额外 DOM */
+.code-block.with-line-nums pre code .line::before {
+  content: counter(line);
+  position: absolute;
+  left: 0;
+  width: 2.4em;
+  text-align: right;
+  color: var(--muted);
+  opacity: 0.6;
+  font-size: 11px;
+  line-height: 1.6em;
+  user-select: none;
+}
+/* highlight.js 主题微调（与本站配色协调） */
+.hljs { background: transparent !important; padding: 0 !important; }
+pre code.hljs { display: block; overflow-x: auto; }
+/* KaTeX 公式块在本站容器内的间距微调 */
+.prose .formula .katex-display { margin: 6px 0; }
+.prose .formula { font-family: var(--font); }
+
 /* pager */
 .pager {
   display: grid;

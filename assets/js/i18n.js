@@ -108,6 +108,8 @@
       'art.toc': '本页目录',
       'art.copyCode': '复制',
       'art.copied': '已复制',
+      'art.fontSize': '字号',
+      'art.backToTop': '回到顶部',
       'art.docTitle': '{title} · 模块笔记',
 
       /* 关于页 */
@@ -382,6 +384,8 @@
       'art.toc': 'On this page',
       'art.copyCode': 'Copy',
       'art.copied': 'Copied',
+      'art.fontSize': 'Font size',
+      'art.backToTop': 'Back to top',
       'art.docTitle': '{title} · Module Notes',
 
       /* About page */

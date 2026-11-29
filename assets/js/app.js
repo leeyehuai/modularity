@@ -211,6 +211,38 @@
     setTheme(prefersDark ? 'dark' : 'light');
   }
 
+  /* ---------------- 字号调节 ---------------- */
+  /* 三档：s（小）/ m（默认）/ l（大），存 localStorage，刷新不丢 */
+  var FS_LEVELS = ['s', 'm', 'l'];
+  var FS_LABEL = { s: 'A-', m: 'A', l: 'A+' };
+  function loadFs() {
+    try {
+      var v = localStorage.getItem('fn-fs');
+      if (FS_LEVELS.indexOf(v) !== -1) return v;
+    } catch (e) {}
+    return 'm';
+  }
+  function setFs(level) {
+    if (FS_LEVELS.indexOf(level) === -1) return;
+    document.documentElement.setAttribute('data-fs', level);
+    try { localStorage.setItem('fn-fs', level); } catch (e) {}
+    document.querySelectorAll('.font-size-ctrl button').forEach(function (b) {
+      b.classList.toggle('on', b.getAttribute('data-fs-level') === level);
+    });
+  }
+  function buildFontSizeCtrl() {
+    return '<div class="font-size-ctrl" role="group" aria-label="' + t('art.fontSize') + '">' +
+      '<span class="fs-label">' + t('art.fontSize') + '</span>' +
+      FS_LEVELS.map(function (lv) {
+        return '<button type="button" data-fs-level="' + lv + '" title="' + FS_LABEL[lv] + '">' + FS_LABEL[lv] + '</button>';
+      }).join('') + '</div>';
+  }
+  function bindFontSizeCtrl(root) {
+    (root || document).querySelectorAll('.font-size-ctrl button').forEach(function (b) {
+      b.addEventListener('click', function () { setFs(b.getAttribute('data-fs-level')); });
+    });
+  }
+
   /* ---------------- sidebar ---------------- */
   function renderSidebar(activeSlug) {
     /* 按门类（major）分组：工科 / 英语 / 数学 / 编程语言 */
@@ -605,6 +637,7 @@
           '<button type="button" class="btn primary sm" id="editMine">' + t('art.editMine') + '</button></div>'
         : (post.isUserPost ? '<div class="owner-bar readonly"><span class="owner-note">' + t('art.ownerReadOnly') + '</span></div>' : '')) +
       '</header>' +
+      buildFontSizeCtrl() +
       '<div class="prose" id="prose">' + post.content + '</div>' +
       (post.attachments && post.attachments.length
         ? '<div class="attach-block"><h3>' + t('art.attachments', { n: post.attachments.length }) + '</h3><div class="attach-list">' +
@@ -647,8 +680,15 @@
 
     resetScroll();
     var prose = document.getElementById('prose');
-    if (prose) enhanceCode(prose);
+    if (prose) {
+      enhanceCode(prose);
+      renderMath(prose);
+    }
     buildToc(prose);
+    bindFontSizeCtrl(el.view);
+    setFs(loadFs());
+    buildMobileTocFab();
+    buildProgressFab();
     document.title = t('art.docTitle', { title: postTitle(post) });
     updateProgress();
 
@@ -672,10 +712,18 @@
     var html = '<div class="toc-title">' + t('art.toc') + '</div>';
     headings = [];
     tocLinks = [];
+    /* 兼容性：同一文档内 heading id 必须唯一。
+       原文可能已自带 id（其它插件注入），所以用计数 + 原文 id 做组合，避免冲突。 */
+    var usedIds = {};
     Array.prototype.forEach.call(list, function (h, i) {
-      var id = 'sec-' + (i + 1);
+      var base = h.id || ('sec-' + (i + 1));
+      var id = base;
+      var n = 2;
+      while (usedIds[id]) id = base + '-' + (n++);
+      usedIds[id] = true;
       h.id = id;
       headings.push(h);
+      /* 标题转义：h.textContent 可能含 <>&，必须用 esc() 防注入 */
       html += '<a href="#/post/' + currentSlug() + '" data-target="' + id + '" class="' + (h.tagName === 'H3' ? 'lv3' : 'lv2') + '">' +
         esc(h.textContent) + '</a>';
     });
@@ -702,12 +750,18 @@
 
   function highlightToc() {
     if (!headings.length) return;
+    /* 兼容性：offsetTop 只对 offsetParent（最近的定位祖先）有效，
+       文章内 h2/h3 可能嵌套在 figure/div 里，offsetTop 会算错。
+       改用 getBoundingClientRect + pageYOffset 计算全局位置。 */
     var y = window.pageYOffset + 110;
     var active = headings[0];
     for (var i = 0; i < headings.length; i++) {
-      if (headings[i].offsetTop <= y) active = headings[i];
+      var h = headings[i];
+      var top = h.getBoundingClientRect().top + window.pageYOffset;
+      if (top <= y) active = h;
     }
-    tocLinks.forEach(function (a) {
+    /* 同时同步桌面侧栏 TOC + 移动端抽屉 TOC 的 active 态 */
+    document.querySelectorAll('.toc a[data-target], .toc-drawer a[data-target]').forEach(function (a) {
       a.classList.toggle('active', a.getAttribute('data-target') === active.id);
     });
   }
@@ -718,7 +772,6 @@
       var pre = code.parentNode;
       var lang = (code.className.match(/language-([\w-]+)/) || [])[1] || 'text';
       var raw = code.textContent;
-      code.innerHTML = window.highlightCode(raw, lang);
 
       var block = document.createElement('div');
       block.className = 'code-block';
@@ -754,7 +807,140 @@
       head.appendChild(btn);
       block.appendChild(head);
       block.appendChild(pre);
+
+      /* ---- 增强：行号 + 用 highlight.js 二次高亮（若 CDN 已加载） ----
+         兼容性关键：按"行"为单位做高亮，逐行生成 <span class="line">，
+         从根本上避免 split('\n') 切断 hljs 跨行标签（多行注释/模板串）的问题。 */
+      block.classList.add('with-line-nums');
+      wrapLinesWithHighlight(code, raw, lang);
     });
+  }
+
+  /* 行高亮 + 行号：把代码按 \n 切行，逐行做高亮输出，外层包 <span class="line">。
+     - 优先用 CDN hljs（若加载成功且识别出语言），否则回落自研 highlightCode
+     - 每行独立高亮 → 跨行标签被自然切断时，也不会破坏整体 HTML 结构
+     - 空行保留为占位空格，避免 collapse
+     - 兼容性：hljs.getLanguage 返回 false（语言未注册）时自动回落自研 */
+  function wrapLinesWithHighlight(codeEl, raw, lang) {
+    var lines = String(raw == null ? '' : raw).split('\n');
+    var hljsReady = !!(window.hljs && window.hljs.highlight && window.hljs.getLanguage);
+    var useHljs = hljsReady && lang && lang !== 'text' && window.hljs.getLanguage(lang);
+    if (useHljs) codeEl.classList.add('hljs');
+
+    var outHtml = lines.map(function (line) {
+      var body;
+      if (useHljs) {
+        try {
+          body = window.hljs.highlight(line, { language: lang, ignoreIllegals: true }).value;
+        } catch (e) {
+          body = window.highlightCode(line, lang);
+        }
+      } else {
+        body = window.highlightCode(line, lang);
+      }
+      return '<span class="line">' + (line === '' ? ' ' : body) + '</span>';
+    }).join('');
+    codeEl.innerHTML = outHtml;
+  }
+
+  /* KaTeX：自动渲染文章中 $$...$$ / $...$ / \(...\) / \[...\]
+     文章未使用这些写法时此函数无副作用，对纯 HTML 公式（.formula 块）也兼容 */
+  function renderMath(prose) {
+    if (!prose || !window.renderMathInElement) return;
+    try {
+      window.renderMathInElement(prose, {
+        delimiters: [
+          { left: '$$', right: '$$', display: true },
+          { left: '\\[', right: '\\]', display: true },
+          { left: '\\(', right: '\\)', display: false }
+        ],
+        throwOnError: false,
+        ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'option']
+      });
+    } catch (e) {}
+  }
+
+  /* 移动端（≤1180px，侧栏 TOC 隐藏）：右下角浮动按钮，点开侧抽屉式目录 */
+  function buildMobileTocFab() {
+    var old = document.getElementById('tocFab');
+    if (old) old.remove();
+    var oldDrawer = document.getElementById('tocDrawer');
+    if (oldDrawer) oldDrawer.remove();
+    if (!headings.length) return;
+
+    var fab = document.createElement('button');
+    fab.type = 'button';
+    fab.id = 'tocFab';
+    fab.className = 'toc-fab';
+    fab.setAttribute('aria-label', '目录');
+    fab.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>';
+
+    var drawer = document.createElement('div');
+    drawer.id = 'tocDrawer';
+    drawer.className = 'toc-drawer';
+    var linksHtml = tocLinks.map(function (a) {
+      var lv = a.classList.contains('lv3') ? 'lv3' : 'lv2';
+      return '<a href="#/post/' + currentSlug() + '" data-target="' + a.getAttribute('data-target') + '" class="' + lv + '">' + esc(a.textContent) + '</a>';
+    }).join('');
+    drawer.innerHTML = '<div class="drawer-panel">' +
+      '<button type="button" class="drawer-close" aria-label="关闭">×</button>' +
+      '<div class="toc-title">' + t('art.toc') + '</div>' + linksHtml + '</div>';
+
+    document.body.appendChild(fab);
+    document.body.appendChild(drawer);
+
+    function open() { drawer.classList.add('show'); }
+    function close() { drawer.classList.remove('show'); }
+    fab.addEventListener('click', open);
+    drawer.querySelector('.drawer-close').addEventListener('click', close);
+    drawer.addEventListener('click', function (e) { if (e.target === drawer) close(); });
+    drawer.querySelectorAll('a[data-target]').forEach(function (a) {
+      a.addEventListener('click', function (e) {
+        e.preventDefault();
+        var target = document.getElementById(a.getAttribute('data-target'));
+        close();
+        if (target) {
+          window.scrollTo({ top: target.getBoundingClientRect().top + window.pageYOffset - 82, behavior: 'smooth' });
+        }
+      });
+    });
+    /* 当前处于桌面宽屏时隐藏浮动按钮（CSS media query 已处理，这里再兜底） */
+    if (window.innerWidth > 1180) fab.classList.remove('show');
+    else fab.classList.add('show');
+  }
+
+  /* 阅读进度圆钮：右下角环形百分比，点击回顶 */
+  function buildProgressFab() {
+    var old = document.getElementById('progressFab');
+    if (old) old.remove();
+    var fab = document.createElement('div');
+    fab.id = 'progressFab';
+    fab.className = 'progress-fab';
+    fab.title = t('art.backToTop');
+    var r = 19;
+    var c = 2 * Math.PI * r;
+    fab.innerHTML =
+      '<svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">' +
+      '<circle class="pf-track" cx="22" cy="22" r="' + r + '"></circle>' +
+      '<circle class="pf-bar" cx="22" cy="22" r="' + r + '" stroke-dasharray="' + c.toFixed(2) + '" stroke-dashoffset="' + c.toFixed(2) + '"></circle>' +
+      '</svg><span class="pf-text">0%</span>';
+    fab.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    document.body.appendChild(fab);
+    updateProgressFab();
+  }
+  function updateProgressFab() {
+    var fab = document.getElementById('progressFab');
+    if (!fab) return;
+    var h = document.documentElement.scrollHeight - window.innerHeight;
+    var p = h > 0 ? window.pageYOffset / h : 0;
+    var pct = Math.max(0, Math.min(1, p));
+    var r = 19;
+    var c = 2 * Math.PI * r;
+    fab.querySelector('.pf-bar').style.strokeDashoffset = (c * (1 - pct)).toFixed(2);
+    var txt = fab.querySelector('.pf-text');
+    if (txt) txt.textContent = Math.round(pct * 100) + '%';
+    /* 滚动超过 240px 才显示，避免刚进文章页就占位 */
+    fab.classList.toggle('show', window.pageYOffset > 240);
   }
 
   /* ---------------- about ---------------- */
@@ -903,6 +1089,7 @@
     ticking = true;
     window.requestAnimationFrame(function () {
       updateProgress();
+      updateProgressFab();
       highlightToc();
       ticking = false;
     });
@@ -912,6 +1099,11 @@
   function route() {
     /* 离开文章页时卸载批注层，避免多个批注层叠 */
     if (window.Annotation) window.Annotation.detach();
+    /* 离开文章页时清理浮动按钮（进度圆钮、移动端 TOC FAB） */
+    ['progressFab', 'tocFab', 'tocDrawer'].forEach(function (id) {
+      var n = document.getElementById(id);
+      if (n) n.remove();
+    });
     var hash = location.hash.replace(/^#/, '') || '/';
     closeMenu();
     if (hash === '/' || hash === '') return renderHome();
@@ -1418,6 +1610,7 @@
   }
 
   initTheme();
+  setFs(loadFs());
   route();
 
   /* ---------------- 跨设备同步提示条 ---------------- */
