@@ -1,0 +1,359 @@
+/* =====================================================================
+ * /admin 管理后台（独立页面）
+ * ---------------------------------------------------------------------
+ * 启动流程：
+ *   1. 未登录 → 拦截页「请先登录管理员账号」→ 跳 auth.html
+ *   2. 已登录但 role !== admin → 拦截页「当前账号不是管理员」
+ *   3. 已登录且 isAdmin → 渲染工作台（3 个 Tab）
+ *
+ * Tab：
+ *   - 概览：统计卡片 + 最近动态
+ *   - 文章管理：内置笔记（只读提示）+ 云端文章（查看/编辑/删除）
+ *   - 评论管理：聚合所有云端文章的评论，可删任意人
+ * ===================================================================== */
+(function () {
+  'use strict';
+
+  var FN = window.FNCommunity;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  function t(key, params) {
+    if (!window.FNI18N) return key;
+    var raw = window.FNI18N.t(key, params);
+    /* 保留 HTML 占位（用于内嵌 <b> 等） */
+    return raw;
+  }
+
+  function relTime(ts) {
+    var t = Number(ts) || 0;
+    if (!t) return '';
+    var diff = Date.now() - t;
+    if (diff < 60 * 1000) return '刚刚';
+    if (diff < 60 * 60 * 1000) return Math.floor(diff / 60000) + ' 分钟前';
+    if (diff < 24 * 3600 * 1000) return Math.floor(diff / 3600000) + ' 小时前';
+    if (diff < 7 * 24 * 3600 * 1000) return Math.floor(diff / 86400000) + ' 天前';
+    var d = new Date(t);
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  }
+
+  var bodyBox = document.getElementById('adminBody');
+  var footBox = document.getElementById('adminFoot');
+  var footText = document.getElementById('adminFootText');
+
+  /* ---------------- 顶部按钮绑定 ---------------- */
+  var langBtn = document.getElementById('adminLangBtn');
+  if (langBtn && window.FNI18N) {
+    var syncLang = function () {
+      var cur = window.FNI18N.getLang();
+      langBtn.querySelector('.lang-current').textContent = cur === 'en' ? 'EN' : '中';
+      document.title = t('admin.title');
+    };
+    syncLang();
+    langBtn.addEventListener('click', function () {
+      var cur = window.FNI18N.getLang();
+      window.FNI18N.setLang(cur === 'en' ? 'zh-CN' : 'en');
+    });
+    window.addEventListener('fn-langchange', function () {
+      syncLang();
+      renderFoot();
+      /* 当前激活的 Tab 重新渲染 */
+      if (state.activeTab) renderTab(state.activeTab);
+    });
+  }
+
+  var logoutBtn = document.getElementById('adminLogoutBtn');
+  if (logoutBtn) {
+    logoutBtn.addEventListener('click', function () {
+      if (!window.confirm(t('admin.logoutTip'))) return;
+      FN.logout();
+      window.location.replace('auth.html');
+    });
+  }
+
+  /* ---------------- 状态 ---------------- */
+  var state = {
+    activeTab: '',       /* 'overview' | 'posts' | 'comments' */
+    me: null,            /* /api/admin/me 返回 */
+    stats: null,         /* /api/admin/stats 返回 */
+    comments: [],       /* /api/admin/comments 返回 */
+    cloudPosts: [],     /* Worker /api/posts 返回 */
+    builtinCount: 14    /* 内置笔记数量（posts/*.js），写死 */
+  };
+
+  /* ---------------- 拦截页（未登录 / 非管理员） ---------------- */
+  function renderBlock(kind) {
+    var msg = kind === 'need-login'
+      ? t('admin.guestBlock')
+      : t('admin.needAdmin');
+    bodyBox.innerHTML =
+      '<div class="admin-block">' +
+      '  <div class="admin-block-card">' +
+      '    <h2>⚠️ ' + (kind === 'need-login' ? '需要登录' : '权限不足') + '</h2>' +
+      '    <p>' + esc(msg) + '</p>' +
+      '    <button class="btn primary" id="goLoginBtn">' + esc(t('admin.goLogin')) + '</button>' +
+      '  </div>' +
+      '</div>';
+    footBox.hidden = true;
+    document.getElementById('goLoginBtn').addEventListener('click', function () {
+      window.location.href = 'auth.html';
+    });
+  }
+
+  /* ---------------- 底部状态 ---------------- */
+  function renderFoot() {
+    if (!state.me) { footBox.hidden = true; return; }
+    footBox.hidden = false;
+    var roleLabel = state.me.isAdmin ? t('admin.roleAdmin') : t('admin.roleUser');
+    var remoteLabel = FN.isRemote() ? t('admin.remoteOn') : t('admin.remoteOff');
+    footText.textContent = t('admin.footer', {
+      name: state.me.username,
+      role: roleLabel,
+      remote: remoteLabel
+    });
+  }
+
+  /* ---------------- 工作台主框架 ---------------- */
+  function renderShell() {
+    bodyBox.innerHTML =
+      '<div class="admin-tabs" id="adminTabs">' +
+      '  <button type="button" data-tab="overview" class="active">' + esc(t('admin.tabOverview')) + '</button>' +
+      '  <button type="button" data-tab="posts">' + esc(t('admin.tabPosts')) + '</button>' +
+      '  <button type="button" data-tab="comments">' + esc(t('admin.tabComments')) + '</button>' +
+      '</div>' +
+      '<div id="adminTabBody"></div>';
+
+    document.getElementById('adminTabs').addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('button[data-tab]') : null;
+      if (!btn) return;
+      var tab = btn.getAttribute('data-tab');
+      this.querySelectorAll('button').forEach(function (b) {
+        b.classList.toggle('active', b === btn);
+      });
+      renderTab(tab);
+    });
+
+    renderTab('overview');
+  }
+
+  /* ---------------- Tab 渲染分发 ---------------- */
+  function renderTab(tab) {
+    state.activeTab = tab;
+    var body = document.getElementById('adminTabBody');
+    if (!body) return;
+    body.innerHTML = '<div class="admin-loading">' + esc(t('admin.loading')) + '</div>';
+    if (tab === 'overview') renderOverview(body);
+    else if (tab === 'posts') renderPostsTab(body);
+    else if (tab === 'comments') renderCommentsTab(body);
+  }
+
+  /* ---------------- Tab 1: 概览 ---------------- */
+  async function renderOverview(body) {
+    /* 拉 stats（如果还没拉） */
+    if (!state.stats) {
+      try { state.stats = await FN.fetchAdminStats(); }
+      catch (e) { body.innerHTML = '<div class="admin-empty">⚠ ' + esc(e.message) + '</div>'; return; }
+    }
+    /* 拉最近 5 条评论 */
+    if (!state.comments.length) {
+      try { state.comments = await FN.fetchAdminComments(); }
+      catch (e) { /* 忽略 */ }
+    }
+    var s = state.stats || { postCount: 0, commentCount: 0, userCount: 0 };
+    var recent = state.comments.slice(0, 5);
+
+    body.innerHTML =
+      '<div class="admin-stats">' +
+      '  <div class="admin-stat-card"><div class="admin-stat-num">' + (s.postCount || 0) + '</div><div class="admin-stat-label">' + esc(t('admin.statPosts')) + '</div></div>' +
+      '  <div class="admin-stat-card"><div class="admin-stat-num">' + (s.commentCount || 0) + '</div><div class="admin-stat-label">' + esc(t('admin.statComments')) + '</div></div>' +
+      '  <div class="admin-stat-card"><div class="admin-stat-num">' + (s.userCount || 0) + '</div><div class="admin-stat-label">' + esc(t('admin.statUsers')) + '</div></div>' +
+      '  <div class="admin-stat-card"><div class="admin-stat-num">' + state.builtinCount + '</div><div class="admin-stat-label">' + esc(t('admin.postsBuiltin')) + '</div></div>' +
+      '</div>' +
+      '<div class="admin-section-head"><div class="admin-section-title">' + esc(t('admin.statRecent')) + '</div></div>' +
+      '<div class="admin-list">' +
+      (recent.length
+        ? recent.map(function (c) {
+            return '<div class="admin-item">' +
+              '  <div class="admin-item-main">' +
+              '    <div class="admin-item-title">💬 ' + esc(c.user) + '</div>' +
+              '    <div class="admin-item-meta">' + esc(t('admin.commentsFrom', { title: c.postTitle })) + ' · ' + esc(relTime(c.at)) + '</div>' +
+              '  </div>' +
+              '</div>';
+          }).join('')
+        : '<div class="admin-empty">' + esc(t('admin.commentsEmpty')) + '</div>') +
+      '</div>';
+  }
+
+  /* ---------------- Tab 2: 文章管理 ---------------- */
+  async function renderPostsTab(body) {
+    /* 拉云端文章列表 */
+    try {
+      await FN.refreshPosts();
+      state.cloudPosts = FN.loadPosts() || [];
+    } catch (e) {
+      body.innerHTML = '<div class="admin-empty">⚠ ' + esc(e.message) + '</div>';
+      return;
+    }
+
+    /* 内置笔记列表（只读展示） */
+    var builtinHtml =
+      '<div class="admin-item">' +
+      '  <div class="admin-item-main">' +
+      '    <div class="admin-item-title">📚 ' + esc(t('admin.postsBuiltin')) + '（' + state.builtinCount + '）</div>' +
+      '    <div class="admin-item-meta">' + esc(t('admin.postsBuiltinHint')) + '</div>' +
+      '  </div>' +
+      '  <span class="admin-badge builtin">' + esc(t('admin.postsBuiltin')) + '</span>' +
+      '</div>';
+
+    /* 云端文章列表 */
+    var cloudHtml = state.cloudPosts.length
+      ? state.cloudPosts.map(function (p, i) {
+          return '<div class="admin-item" data-idx="' + i + '">' +
+            '  <div class="admin-item-main">' +
+            '    <div class="admin-item-title">' + esc(p.title || '(无标题)') + '</div>' +
+            '    <div class="admin-item-meta">' + esc(p.author || '') + ' · ' + esc(p.date || '') + ' · ' + esc(p.category || '原创') + '</div>' +
+            '  </div>' +
+            '  <span class="admin-badge cloud">' + esc(t('admin.postsCloud')) + '</span>' +
+            '  <div class="admin-item-actions">' +
+            '    <button type="button" class="btn ghost sm" data-act="view">' + esc(t('admin.postsView')) + '</button>' +
+            '    <button type="button" class="btn ghost sm" data-act="edit">' + esc(t('admin.postsEdit')) + '</button>' +
+            '    <button type="button" class="btn ghost danger sm" data-act="del">' + esc(t('admin.postsDel')) + '</button>' +
+            '  </div>' +
+            '</div>';
+        }).join('')
+      : '<div class="admin-empty">' + esc(t('admin.postsEmpty')) + '</div>';
+
+    body.innerHTML =
+      '<div class="admin-section-head">' +
+      '  <div class="admin-section-title">' + esc(t('admin.postsTitle')) + '</div>' +
+      '  <button class="btn primary" id="adminNewPost">' + esc(t('admin.postsNew')) + '</button>' +
+      '</div>' +
+      '<div class="admin-list">' + builtinHtml + cloudHtml + '</div>';
+
+    /* 新建文章 */
+    document.getElementById('adminNewPost').addEventListener('click', function () {
+      FN.openEditor({
+        onSaved: function () { renderTab('posts'); }
+      });
+    });
+
+    /* 列表按钮事件 */
+    body.querySelector('.admin-list').addEventListener('click', async function (e) {
+      var btn = e.target.closest ? e.target.closest('button[data-act]') : null;
+      if (!btn) return;
+      var itemEl = e.target.closest('.admin-item');
+      if (!itemEl || !itemEl.hasAttribute('data-idx')) return;
+      var idx = Number(itemEl.getAttribute('data-idx'));
+      var post = state.cloudPosts[idx];
+      if (!post) return;
+      var act = btn.getAttribute('data-act');
+
+      if (act === 'view') {
+        window.open('./#/post/' + encodeURIComponent(post.slug), '_blank');
+      } else if (act === 'edit') {
+        FN.openEditor({
+          post: post,
+          onSaved: function (result) {
+            if (result === 'deleted') { renderTab('posts'); }
+            else renderTab('posts');
+          }
+        });
+      } else if (act === 'del') {
+        if (!window.confirm(t('admin.postsDelConfirm', { title: post.title || '' }))) return;
+        try {
+          await FN.adminDeletePost(post);
+          renderTab('posts');
+        } catch (err) {
+          alert(err && err.message ? err.message : '删除失败');
+        }
+      }
+    });
+  }
+
+  /* ---------------- Tab 3: 评论管理 ---------------- */
+  async function renderCommentsTab(body) {
+    var list;
+    try { list = await FN.fetchAdminComments(); }
+    catch (e) { body.innerHTML = '<div class="admin-empty">⚠ ' + esc(e.message) + '</div>'; return; }
+    state.comments = list;
+
+    var html = list.length
+      ? list.map(function (c, i) {
+          return '<div class="admin-item" data-idx="' + i + '">' +
+            '  <div class="admin-item-main">' +
+            '    <div class="admin-item-title">💬 ' + esc(c.user) + '</div>' +
+            '    <div class="admin-item-meta">' + esc(t('admin.commentsFrom', { title: c.postTitle })) + ' · ' + esc(relTime(c.at)) + '</div>' +
+            '    <div class="admin-item-meta" style="margin-top:6px;color:var(--text-3,var(--text-2));font-size:13px">' + esc(c.text || '(图片评论)') + '</div>' +
+            '  </div>' +
+            '  <div class="admin-item-actions">' +
+            '    <button type="button" class="btn ghost danger sm" data-act="del">' + esc(t('admin.commentsDel')) + '</button>' +
+            '  </div>' +
+            '</div>';
+        }).join('')
+      : '<div class="admin-empty">' + esc(t('admin.commentsEmpty')) + '</div>';
+
+    body.innerHTML =
+      '<div class="admin-section-head">' +
+      '  <div class="admin-section-title">' + esc(t('admin.commentsTitle')) + '（' + list.length + '）</div>' +
+      '  <button class="btn ghost" id="adminRefresh">' + esc(t('admin.refresh')) + '</button>' +
+      '</div>' +
+      '<div class="admin-list">' + html + '</div>';
+
+    document.getElementById('adminRefresh').addEventListener('click', function () {
+      state.comments = [];
+      renderTab('comments');
+    });
+
+    body.querySelector('.admin-list').addEventListener('click', async function (e) {
+      var btn = e.target.closest ? e.target.closest('button[data-act="del"]') : null;
+      if (!btn) return;
+      var itemEl = e.target.closest('.admin-item');
+      if (!itemEl || !itemEl.hasAttribute('data-idx')) return;
+      var idx = Number(itemEl.getAttribute('data-idx'));
+      var c = state.comments[idx];
+      if (!c) return;
+      if (!window.confirm(t('admin.commentsDelConfirm'))) return;
+      btn.disabled = true;
+      btn.textContent = '…';
+      try {
+        await FN.adminDeleteComment(c.issueNumber, c.commentId);
+        renderTab('comments');
+      } catch (err) {
+        alert(err && err.message ? err.message : '删除失败');
+        btn.disabled = false;
+        btn.textContent = t('admin.commentsDel');
+      }
+    });
+  }
+
+  /* ---------------- 启动流程 ---------------- */
+  async function bootstrap() {
+    /* 未登录 → 拦截 */
+    if (!FN.isLoggedIn()) {
+      renderBlock('need-login');
+      return;
+    }
+    /* 拉当前用户身份（含 role 判断） */
+    try {
+      state.me = await FN.fetchAdminMe();
+    } catch (e) {
+      /* 401 / 网络错误 → 视为需要登录 */
+      renderBlock('need-login');
+      return;
+    }
+    /* 非管理员 → 拦截 */
+    if (!state.me || !state.me.isAdmin) {
+      renderBlock('need-admin');
+      return;
+    }
+    /* 通过校验 → 渲染工作台 */
+    renderFoot();
+    renderShell();
+  }
+
+  bootstrap();
+})();

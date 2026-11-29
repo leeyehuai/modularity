@@ -22,11 +22,13 @@
   var LS_REMEMBER = 'fn-remember';        /* 自动登录（记住邮箱） */
   var LS_AUTO = 'fn-auto-login';          /* 是否已勾选自动登录 */
   var LS_PROFILE = 'fn-profile-data';      /* 个人信息：性别/星座/偏好 */
+  var LS_ROLE = 'fn-role';                /* 当前会话角色（admin/user），Worker 返回 */
 
   var state = {
     token: localStorage.getItem(LS_TOKEN) || '',
     name: localStorage.getItem(LS_NAME) || '',
     email: localStorage.getItem(LS_REMEMBER) || '',
+    role: localStorage.getItem(LS_ROLE) || '',
     remotePosts: [],       /* 从 Worker 拉来的文章 */
     usingRemote: false
   };
@@ -68,8 +70,10 @@
     state.token = '';
     state.name = '';
     state.email = '';
+    state.role = '';
     localStorage.removeItem(LS_TOKEN);
     localStorage.removeItem(LS_NAME);
+    localStorage.removeItem(LS_ROLE);
     localStorage.removeItem('fn-profile');
     localStorage.removeItem(LS_REMEMBER);
     localStorage.removeItem(LS_AUTO);
@@ -212,12 +216,14 @@
   }
 
   /* 统一落库：登录/注册成功后调用 */
-  function applySession(name, email, token, remember) {
+  function applySession(name, email, token, remember, role) {
     state.token = token;
     state.name = name;
     state.email = (email || '').toLowerCase();
+    state.role = role || 'user';
     localStorage.setItem(LS_TOKEN, token);
     localStorage.setItem(LS_NAME, name);
+    localStorage.setItem(LS_ROLE, state.role);
     setProfile(name);
     if (remember) {
       localStorage.setItem(LS_REMEMBER, state.email);
@@ -265,7 +271,7 @@
       var data = await api('/api/register', { method: 'POST', body: body });
       /* 远端注册成功 → 顺手把本地账号表也写一份做离线兜底 */
       try { await localRegister(email, password, name); } catch (e) {}
-      applySession(data.username, email, data.token, remember);
+      applySession(data.username, email, data.token, remember, data.role);
       return data;
     } catch (e) {
       /* 只有「Worker 真的连不上」（no-api / network-error）才允许本地降级注册；
@@ -279,7 +285,7 @@
     /* 远端不可达：本地落库 */
     await localRegister(email, password, name);
     var hit = await localLogin(email, password);
-    applySession(hit.nickname, hit.email, 'local-' + Date.now(), remember);
+    applySession(hit.nickname, hit.email, 'local-' + Date.now(), remember, 'user');
     return { username: state.name };
   }
 
@@ -320,7 +326,7 @@
           saveLocalAccounts(arr);
         }
       } catch (e) {}
-      applySession(data.username, acc, data.token, remember);
+      applySession(data.username, acc, data.token, remember, data.role);
       return data;
     } catch (e) {
       /* 只有「Worker 真的连不上」（no-api / network-error）才允许降级到本地登录；
@@ -334,7 +340,7 @@
     /* 远端不可达或临时网络错：回退到本地账号表 */
     console.warn('[login] 走本地降级登录路径');
     var hit = await localLogin(acc, password);
-    applySession(hit.nickname, hit.email, 'local-' + Date.now(), remember);
+    applySession(hit.nickname, hit.email, 'local-' + Date.now(), remember, 'user');
     return { username: hit.nickname };
   }
 
@@ -1028,6 +1034,54 @@
     titleI.focus();
   }
 
+  /* ---------------- 管理员后台接口（仅 role=admin 用户可调用） ----------------
+   * 这些接口在 Worker 侧会再校验一次 ADMIN_USERNAMES 白名单，
+   * 前端只是体验层封装，不能替代服务端鉴权。
+   * ------------------------------------------------------------------------- */
+
+  /* 启动校验：当前 token 是否有效 + 是不是管理员 */
+  async function fetchAdminMe() {
+    if (!API_BASE || !state.token) throw new Error('need-login');
+    var data = await api('/api/admin/me');
+    /* 同步更新本地 role（防止旧 session 里 role 过期） */
+    if (data && typeof data.isAdmin === 'boolean') {
+      state.role = data.isAdmin ? 'admin' : 'user';
+      localStorage.setItem(LS_ROLE, state.role);
+    }
+    return data;
+  }
+
+  /* 拉所有云端文章的评论聚合列表 */
+  async function fetchAdminComments() {
+    if (!API_BASE || !state.token) throw new Error('need-login');
+    var data = await api('/api/admin/comments');
+    return data.comments || [];
+  }
+
+  /* 拉数据概览统计 */
+  async function fetchAdminStats() {
+    if (!API_BASE || !state.token) throw new Error('need-login');
+    return await api('/api/admin/stats');
+  }
+
+  /* 管理员删除任意人的文章（不再受 user:xxx label 限制） */
+  async function adminDeletePost(post) {
+    if (!API_BASE || !state.token) throw new Error('need-login');
+    if (!post || !post.issueNumber) throw new Error('该文章不支持在线删除（可能是内置笔记）');
+    var num = post.issueNumber;
+    await api('/api/admin/posts/' + num, { method: 'DELETE' });
+    /* 立即从远端缓存移除 */
+    state.remotePosts = state.remotePosts.filter(function (p) { return p.slug !== post.slug; });
+    await refreshPosts();
+  }
+
+  /* 管理员删除任意人的评论（不再受 meta.user 限制） */
+  async function adminDeleteComment(issueNumber, commentId) {
+    if (!API_BASE || !state.token) throw new Error('need-login');
+    if (!issueNumber || !commentId) throw new Error('参数不完整');
+    await api('/api/admin/posts/' + issueNumber + '/comments/' + commentId, { method: 'DELETE' });
+  }
+
   /* ---------------- 对外接口 ---------------- */
   window.FNCommunity = {
     getProfile: getProfile,
@@ -1036,6 +1090,8 @@
     isLoggedIn: function () { return !!(state.token && state.name); },
     currentName: function () { return state.name; },
     currentEmail: function () { return state.email; },
+    currentRole: function () { return state.role || 'user'; },
+    isAdmin: function () { return state.role === 'admin'; },
     isRemote: function () { return state.usingRemote; },
     isAutoLogin: function () {
       return localStorage.getItem(LS_AUTO) === '1' && !!(state.token && state.name);
@@ -1060,6 +1116,12 @@
     /* 评论模块 */
     fetchComments: fetchComments,
     postComment: postComment,
-    deleteComment: deleteComment
+    deleteComment: deleteComment,
+    /* 管理员后台 */
+    fetchAdminMe: fetchAdminMe,
+    fetchAdminComments: fetchAdminComments,
+    fetchAdminStats: fetchAdminStats,
+    adminDeletePost: adminDeletePost,
+    adminDeleteComment: adminDeleteComment
   };
 })();

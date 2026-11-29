@@ -170,10 +170,50 @@
 | `REPO_OWNER` | `leeyehuai` |
 | `REPO_NAME` | `notes-db` |
 | `SESSION_SECRET` | 登录签名密钥 |
+| `ADMIN_USERNAMES` | 逗号分隔的管理员昵称（如 `leeyehuai,admin`）。登录/注册时命中则返回 `role=admin`，可访问 `/admin` 后台。 |
 
 ---
 
-## 七、常见问题
+## 七、`/admin` 管理后台（2026-11-29 新增）
+
+### 访问入口
+
+- URL：https://leeyehuai.github.io/modularity/admin.html
+- 仅 `ADMIN_USERNAMES` 环境变量命中的账号可登录进入；其他注册用户会被拦截页挡住。
+
+### 三个 Tab
+
+| Tab | 功能 | 数据源 |
+|---|---|---|
+| 📊 概览 | 4 个统计卡片（云端文章数 / 评论总数 / 注册用户数 / 内置笔记数）+ 最近 5 条评论 | `/api/admin/stats` + `/api/admin/comments` |
+| 📝 文章管理 | 列出所有云端文章，可「查看 / 编辑 / 删除」；内置笔记单独只读展示。顶部「＋ 新建云端文章」按钮复用现有编辑器弹窗 | `/api/posts`（community.js 已有） |
+| 💬 评论管理 | 聚合所有云端文章的评论，按时间倒序，可删除任意人的评论 | `/api/admin/comments` |
+
+### Worker 新增接口（仅 admin 可访问）
+
+| 接口 | 方法 | 作用 |
+|---|---|---|
+| `/api/admin/me` | GET | 当前登录用户身份校验，返回 `{ username, role, isAdmin }` |
+| `/api/admin/posts/:num` | DELETE | 管理员删除任意人的文章（不再校验 `user:xxx` label） |
+| `/api/admin/posts/:num/comments/:cid` | DELETE | 管理员删除任意人的评论（不再校验 `meta.user === currentUser`） |
+| `/api/admin/comments` | GET | 聚合所有 post issue 的评论列表 |
+| `/api/admin/stats` | GET | 返回 `{ postCount, commentCount, userCount }` |
+
+### 配置管理员
+
+1. 打开 Cloudflare Dashboard → Workers & Pages → `notes-api` → Settings → Variables
+2. 添加 `ADMIN_USERNAMES`，值填你的管理员昵称（如 `leeyehuai`，多个用逗号分隔）
+3. Deploy 后，用该账号登录（或重新登录），即可访问 `/admin`
+
+### 安全说明
+
+- 前端 admin.html 启动时先调 `/api/admin/me` 校验身份，非管理员直接踢回 `auth.html`，不留后台 UI
+- Worker 侧每个 `/api/admin/*` 接口都会再校验一次 `ADMIN_USERNAMES` 白名单，前端仅作体验层封装
+- 本地降级模式（Worker 不可达）下，admin.html 会被拦截为「需要登录」，因为没有 Worker 就拿不到 `role=admin`
+
+---
+
+## 八、常见问题
 
 | 问题 | 原因 | 解决 |
 |---|---|---|
@@ -188,7 +228,7 @@
 
 ---
 
-## 八、本地开发预览
+## 九、本地开发预览
 
 ```bash
 # 方法 1：Node（推荐）
@@ -201,28 +241,32 @@ python -m http.server 8080
 
 ---
 
-## 九、目录结构
+## 十、目录结构
 
 ```text
 Website Deployment/
 ├── index.html              # 网页入口（含封面检测内联脚本）
 ├── auth.html               # 登录/注册页
+├── admin.html              # 管理后台（仅 ADMIN_USERNAMES 命中的账号可进）
 ├── 404.html                # 错误页
 ├── README.md               # 项目说明
 ├── DEPLOY.md               # 本文件
 ├── worker/                 # Cloudflare Worker 后端（不上传 Pages）
-│   └── worker.js
+│   ├── worker.js
+│   ├── feeds.js            # RSS / Sitemap / robots 路由
+│   └── wrangler.jsonc      # Worker 配置（含 ADMIN_USERNAMES）
 └── assets/
     ├── css/
-    │   ├── style.css       # 全部样式
+    │   ├── style.css       # 全部样式（含 /admin 后台样式）
     │   └── splash.css      # 封面样式
     ├── images/logo.png     # 网站图标
     ├── video/
     │   └── splash.mp4      # 封面视频（无水印版）
     └── js/
         ├── app.js          # 路由/渲染/搜索/主题/语言切换重渲染
-        ├── i18n.js         # 中英语言包（zh-CN / en 全量词条，约 200 个 key）
-        ├── community.js    # 登录/发文/云端同步（含英文标题输入框）
+        ├── i18n.js         # 中英语言包（zh-CN / en 全量词条）
+        ├── community.js    # 登录/发文/云端同步（含 admin 接口封装）
+        ├── admin.js        # /admin 后台逻辑（Tab 切换/列表渲染）
         ├── splash.js       # 封面编排（会话内只播一次）
         ├── posts.js        # 文章注册入口
         └── posts/          # 每篇写死的笔记一个文件（含 title_en / desc_en 英文字段）
