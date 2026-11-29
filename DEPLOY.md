@@ -1,6 +1,6 @@
 # 模块笔记 MODULARITY · 部署总结
 
-> 最后更新：2026-11-29
+> 最后更新：2026-11-29（含日常登录链路 + CORS 修复实测通过）
 > 架构：GitHub Pages（前端静态站）+ Cloudflare Worker（后端 API）+ GitHub Issues（数据库）
 > 界面语言：中英双语（zh-CN / en，按浏览器语言自动判断，顶栏可手动切换）
 
@@ -202,8 +202,35 @@
 ### 配置管理员
 
 1. 打开 Cloudflare Dashboard → Workers & Pages → `notes-api` → Settings → Variables
-2. 添加 `ADMIN_USERNAMES`，值填你的管理员昵称（如 `leeyehuai`，多个用逗号分隔）
-3. Deploy 后，用该账号登录（或重新登录），即可访问 `/admin`
+2. 添加 `ADMIN_USERNAMES`，值填你的管理员昵称（**大小写和特殊字符必须与注册时完全一致**，例如当前管理员是 `Leeyehuaì`，多个管理员用英文逗号分隔）
+3. Deploy 后，用该账号登录（或退出重登一次让 token 带上 `role=admin`），即可访问 `/admin`
+
+### 日常登录流程（2026-11-29 实测定稿）
+
+后台**没有独立登录页**，复用主站的 auth.html。完整链路：
+
+```
+① 打开 https://leeyehuai.github.io/modularity/auth.html
+   用 Leeyehuaì + 密码登录（token 自动存浏览器 localStorage）
+        ↓ 登录成功后跳回主站
+② 再打开 https://leeyehuai.github.io/modularity/admin.html
+   已登录 + 命中白名单 → 直接看到「概览 / 文章管理 / 评论管理」三个 Tab
+   未登录             → 自动踢回 auth.html
+   登录了但不在白名单 → 显示「需要管理员权限」拦截页
+```
+
+**书签栏建议收藏 3 个按钮**：
+
+| 书签 | URL | 用途 |
+|---|---|---|
+| 🌐 主站 | https://leeyehuai.github.io/modularity/ | 日常浏览 |
+| 🔐 登录 | https://leeyehuai.github.io/modularity/auth.html | token 过期/换浏览器时重登 |
+| 🛠️ 后台 | https://leeyehuai.github.io/modularity/admin.html | 进管理后台 |
+
+**关键认知**：
+- token 存在浏览器 localStorage，关浏览器再开还在（除非清缓存/换浏览器）
+- 换设备/换浏览器必须重新走 Step ①
+- 想加新管理员 = 让对方先注册 → 你在 `ADMIN_USERNAMES` 里加上他的昵称 → 他重新登录一次
 
 ### 安全说明
 
