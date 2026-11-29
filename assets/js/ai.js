@@ -31,6 +31,7 @@
      - 代码块 ```lang ... ```
      - 行内代码 `...`
      - 粗体 **...**
+     - 数学公式 $...$ / \(...\) / $$...$$ / \[...\]（交给 KaTeX）
      - 换行 <br>（保留项目符号 * / - 也转成 <li>）
      保持极简，避免引入 marked 体积 */
   function mdLite(md) {
@@ -58,6 +59,24 @@
     }).join('');
     if (inList) out += '</ul>';
     return out;
+  }
+
+  /* 数学公式渲染：把 ai 容器里的 $...$ / \(...\) / $$...$$ / \[...\] 交给 KaTeX。
+     KaTeX 是页面已经加载的全局资源（index.html 里 CDN 引入）。 */
+  function renderMath(container) {
+    if (!container || !window.renderMathInElement) return;
+    try {
+      window.renderMathInElement(container, {
+        delimiters: [
+          { left: '$$', right: '$$', display: true },
+          { left: '\\[', right: '\\]', display: true },
+          { left: '\\(', right: '\\)', display: false },
+          { left: '$', right: '$', display: false }
+        ],
+        throwOnError: false,
+        ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'option']
+      });
+    } catch (e) {}
   }
 
   /* 调用 Worker AI 代理 */
@@ -125,8 +144,9 @@
         '  <span>' + esc(btn.textContent) + '</span>' +
         '  <button type="button" class="ai-close" id="aiClose">收起</button>' +
         '</div>' +
-        '<div class="ai-body">' + mdLite(data.text) + '</div>';
+        '<div class="ai-body" id="aiBody">' + mdLite(data.text) + '</div>';
       document.getElementById('aiClose').addEventListener('click', function () { panel.hidden = true; });
+      renderMath(document.getElementById('aiBody'));
       if (tip) tip.textContent = '';
     } catch (e) {
       panel.innerHTML = '<div class="ai-err">⚠️ ' + esc(e.message) + '</div>';
@@ -195,12 +215,11 @@
 
     var box = document.createElement('div');
     box.id = 'aiChatBox';
-    box.className = 'ai-chat-box';
-    box.hidden = true;
+    box.className = 'ai-chat-box ai-chat-hidden';
     box.innerHTML =
       '<header class="ai-chat-head">' +
       '  <div class="ai-chat-title">🤖 AI 学习助手</div>' +
-      '  <button type="button" class="ai-chat-close" id="aiChatClose">×</button>' +
+      '  <button type="button" class="ai-chat-close" id="aiChatClose" title="最小化到右下角">×</button>' +
       '</header>' +
       '<div class="ai-chat-messages" id="aiChatMsgs">' +
       '  <div class="ai-msg ai-msg-bot">👋 你好！我会先在你的笔记库里检索相关内容再回答。试试问：<br>· 二重积分换序怎么理解？<br>· TypeScript 泛型的约束怎么写？</div>' +
@@ -211,14 +230,25 @@
       '</form>';
     document.body.appendChild(box);
 
+    function openBox() {
+      box.classList.remove('ai-chat-hidden');
+      var ta = document.getElementById('aiChatText');
+      if (ta) ta.focus();
+      scrollChat();
+    }
+    function closeBox() {
+      box.classList.add('ai-chat-hidden');
+    }
+
     fab.addEventListener('click', function () {
-      box.hidden = !box.hidden;
-      if (!box.hidden) {
-        document.getElementById('aiChatText').focus();
-        scrollChat();
-      }
+      /* 悬浮球：切换显示/隐藏 */
+      if (box.classList.contains('ai-chat-hidden')) openBox();
+      else closeBox();
     });
-    document.getElementById('aiChatClose').addEventListener('click', function () { box.hidden = true; });
+    document.getElementById('aiChatClose').addEventListener('click', function (e) {
+      e.stopPropagation();
+      closeBox();
+    });
     document.getElementById('aiChatForm').addEventListener('submit', function (e) {
       e.preventDefault();
       sendChat();
@@ -243,6 +273,8 @@
     div.className = 'ai-msg ' + (role === 'user' ? 'ai-msg-user' : 'ai-msg-bot');
     div.innerHTML = html;
     m.appendChild(div);
+    /* 仅对 AI 回答渲染数学公式；用户消息原样显示 */
+    if (role === 'bot') renderMath(div);
     scrollChat();
   }
 
@@ -322,7 +354,7 @@
   function openChat(opts) {
     ensureChatBox();
     var box = document.getElementById('aiChatBox');
-    box.hidden = false;
+    box.classList.remove('ai-chat-hidden');
     if (opts && opts.via === 'explain' && opts.question) {
       appendMsg('user', '💡 请讲解这道题：<br>' + esc(opts.question.slice(0, 600)));
       sendChat('请讲解这道题：' + opts.question);

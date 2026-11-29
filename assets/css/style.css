@@ -2630,6 +2630,12 @@ html[data-theme="dark"] .atp-input {
 .ai-loading { padding: 24px; text-align: center; color: var(--text-2); font-size: 14px; }
 .ai-err { padding: 16px; color: #c0392b; font-size: 14px; }
 
+/* KaTeX 公式在 AI 输出里的间距微调，避免挤压上下文字 */
+.ai-body .katex-display,
+.ai-msg .katex-display { margin: 8px 0; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+.ai-body .katex,
+.ai-msg .katex { font-size: 1.05em; }
+
 /* ---- 选区「AI 讲解」浮钮 ---- */
 .ai-explain-fab {
   position: absolute;
@@ -2685,6 +2691,8 @@ html[data-theme="dark"] .atp-input {
   display: flex; flex-direction: column;
   overflow: hidden;
 }
+/* 关键：hidden 类必须显式覆盖 flex 布局，否则 hidden 属性被 display:flex 顶掉 */
+.ai-chat-box.ai-chat-hidden { display: none !important; }
 .ai-chat-head {
   display: flex; justify-content: space-between; align-items: center;
   padding: 12px 16px;
