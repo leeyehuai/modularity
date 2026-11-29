@@ -1654,6 +1654,55 @@ pre code.hljs { display: block; overflow-x: auto; }
   margin: 14px 0 4px;
 }
 
+/* ---------- 个人中心：头像上传区 ---------- */
+.pf-avatar-row {
+  display: flex; align-items: center; gap: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--bg-soft);
+}
+.pf-avatar-preview {
+  width: 56px; height: 56px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1px solid var(--line-soft);
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  font-size: 26px; color: var(--muted);
+}
+.pf-avatar-preview img {
+  width: 100%; height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.pf-avatar-actions {
+  display: flex; flex-direction: column; gap: 6px;
+}
+.pf-avatar-actions .btn { padding: 6px 12px; font-size: 12.5px; }
+.pf-avatar-hint { font-size: 11.5px; color: var(--muted); }
+
+/* ---------- 顶栏 authBtn：已登录态（带头像缩略图） ---------- */
+#authBtn.topbar-auth.user-logged {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 4px 12px 4px 6px;
+}
+#authBtn.topbar-auth.user-logged .auth-avatar-chip {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1px solid var(--line-soft);
+  display: inline-flex; align-items: center; justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  font-size: 14px; line-height: 1;
+}
+#authBtn.topbar-auth.user-logged .auth-avatar-chip img {
+  width: 100%; height: 100%;
+  object-fit: cover; display: block;
+}
+
 /* ==========================================================================
    批注系统 (Annotation)
    ========================================================================== */

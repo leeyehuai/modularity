@@ -1459,7 +1459,13 @@
     var btn = document.getElementById('authBtn');
     if (!btn || !FN) return;
     if (FN.isLoggedIn()) {
-      btn.innerHTML = '👤 ' + FN.currentName();
+      /* 已登录：左侧头像（dataURL 缩略图，未上传时回退默认 👤 图标） */
+      var avatar = (FN.getAvatar && FN.getAvatar()) || '';
+      var chipHtml = avatar
+        ? '<span class="auth-avatar-chip"><img src="' + avatar + '" alt="" referrerpolicy="no-referrer"></span>'
+        : '<span class="auth-avatar-chip">👤</span>';
+      btn.classList.add('user-logged');
+      btn.innerHTML = chipHtml + '<span class="auth-name">' + FN.currentName() + '</span>';
       /* 左键单击 → 弹出菜单（设置 / 退出登录）；双击 → 直接打开个人中心 */
       btn.onclick = function (e) {
         openUserMenu(e.clientX, e.clientY);
@@ -1470,6 +1476,7 @@
         openUserMenu(e.clientX, e.clientY);
       };
     } else {
+      btn.classList.remove('user-logged');
       btn.innerHTML = t('topbar.auth');
       /* 登录/注册改为独立页面 auth.html（弹窗保留给「发文前未登录」等场景做兜底） */
       btn.onclick = function () {
@@ -1541,7 +1548,17 @@
       '  <div class="ed-body">' +
       '    <div class="pf-row"><span class="pf-label">' + t('user.pfEmail') + '</span><span class="pf-value">' + esc(email) + '</span></div>' +
       '    <div class="pf-row"><span class="pf-label">' + t('user.pfNick') + '</span><span class="pf-value" id="pfCurNick">' + esc(nick) + '</span></div>' +
-      '    <label class="ed-label">' + t('user.pfGender') + '</label>' +
+      '    <label class="ed-label" style="margin-top:12px;">' + t('user.pfAvatar') + ' <span class="ed-hint">' + t('user.pfAvatarHint') + '</span></label>' +
+      '    <div class="pf-avatar-row">' +
+      '      <div class="pf-avatar-preview" id="pfAvatarPreview">' + (FN.getAvatar() ? '' : '👤') + '</div>' +
+      '      <div class="pf-avatar-actions">' +
+      '        <button type="button" class="btn ghost" id="pfAvatarUpload">' + t('user.pfAvatarUpload') + '</button>' +
+      '        <button type="button" class="btn ghost" id="pfAvatarRemove">' + t('user.pfAvatarRemove') + '</button>' +
+      '        <span class="pf-avatar-hint" id="pfAvatarState"></span>' +
+      '      </div>' +
+      '    </div>' +
+      '    <input type="file" id="pfAvatarFile" accept="image/png,image/jpeg,image/gif,image/webp" style="display:none">' +
+      '    <label class="ed-label" style="margin-top:12px;">' + t('user.pfGender') + '</label>' +
       '    <select class="ed-input" id="pfGender">' +
       '      <option value="">' + t('user.genderUnset') + '</option>' +
            genderOpts +
@@ -1573,6 +1590,88 @@
     var $ = function (s) { return mask.querySelector(s); };
     var close = function () { mask.remove(); };
     var stateI = $('#pfState');
+
+    /* ---------------- 头像上传 / 预览 / 移除 ---------------- */
+    var avatarPreview = $('#pfAvatarPreview');
+    var avatarState = $('#pfAvatarState');
+    var avatarFile = $('#pfAvatarFile');
+    var currentAvatar = FN.getAvatar() || '';
+
+    /* 渲染预览：有图 → <img>；无图 → 默认 👤 占位 */
+    function renderAvatarPreview() {
+      if (currentAvatar) {
+        avatarPreview.innerHTML = '<img src="' + currentAvatar + '" alt="" referrerpolicy="no-referrer">';
+      } else {
+        avatarPreview.innerHTML = '👤';
+      }
+    }
+    /* 初始渲染（HTML 里只放了占位文本，这里统一走一次） */
+    renderAvatarPreview();
+
+    /* 把选中图片压缩到 ≤ 256px、JPEG quality 0.85，防止 localStorage 爆掉 */
+    function compressImage(file) {
+      return new Promise(function (resolve, reject) {
+        if (file.size > 4 * 1024 * 1024) return reject(new Error(t('user.pfAvatarTooLarge')));
+        if (!/^image\/(png|jpe?g|gif|webp)$/.test(file.type)) return reject(new Error(t('user.pfAvatarBadType')));
+        var reader = new FileReader();
+        reader.onerror = function () { reject(new Error('图片读取失败')); };
+        reader.onload = function () {
+          var img = new Image();
+          img.onerror = function () { reject(new Error('图片解析失败')); };
+          img.onload = function () {
+            var MAX = 256;
+            var scale = Math.min(1, MAX / Math.max(img.width, img.height));
+            var w = Math.round(img.width * scale);
+            var h = Math.round(img.height * scale);
+            var canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            var ctx = canvas.getContext('2d');
+            /* 白底：透明 PNG 压成 JPEG 后不会出现黑底 */
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            try {
+              resolve(canvas.toDataURL('image/jpeg', 0.85));
+            } catch (e) {
+              reject(new Error('图片压缩失败'));
+            }
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    $('#pfAvatarUpload').addEventListener('click', function () {
+      avatarFile.click();
+    });
+    avatarFile.addEventListener('change', async function () {
+      var file = avatarFile.files && avatarFile.files[0];
+      avatarFile.value = ''; /* 允许重复选同一张图 */
+      if (!file) return;
+      avatarState.textContent = '…';
+      try {
+        var dataUrl = await compressImage(file);
+        FN.saveAvatar(dataUrl);
+        currentAvatar = dataUrl;
+        renderAvatarPreview();
+        refreshAuthUI(); /* 立即同步到顶栏头像缩略图 */
+        avatarState.textContent = '✓';
+      } catch (e) {
+        avatarState.textContent = '⚠ ' + (e.message || '上传失败');
+      }
+    });
+    $('#pfAvatarRemove').addEventListener('click', function () {
+      try {
+        FN.saveAvatar(''); /* 传空 → 清掉当前账号的头像 */
+        currentAvatar = '';
+        renderAvatarPreview();
+        refreshAuthUI();
+        avatarState.textContent = '✓';
+      } catch (e) {
+        avatarState.textContent = '⚠ ' + (e.message || '移除失败');
+      }
+    });
 
     $('.ed-x').addEventListener('click', close);
     $('#pfClose').addEventListener('click', close);

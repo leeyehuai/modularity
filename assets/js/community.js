@@ -189,6 +189,37 @@
     try { localStorage.setItem(LS_PROFILE, JSON.stringify(all)); } catch (e) {}
   }
 
+  /* ---------------- 用户头像（按账号隔离存 localStorage dataURL） ----------------
+   * 设计取舍：
+   *   - 静态站点无后端上传通道（Worker 暂不支持 R2/Bucket），采用 dataURL 直存本机；
+   *   - 按账号邮箱作为 key，避免切换账号串号；
+   *   - 大小由前端压缩到 ≤200KB 的 dataURL，防止 localStorage(5MB) 爆掉 */
+  var LS_AVATAR = 'fn-avatar-data';
+  function getAvatar() {
+    var email = (state.email || '').toLowerCase();
+    if (!email) return '';
+    try {
+      var all = JSON.parse(localStorage.getItem(LS_AVATAR) || '{}');
+      return all[email] || '';
+    } catch (e) { return ''; }
+  }
+  function saveAvatar(dataUrl) {
+    var email = (state.email || '').toLowerCase();
+    if (!email) throw new Error('当前未登录');
+    var all = {};
+    try { all = JSON.parse(localStorage.getItem(LS_AVATAR) || '{}'); } catch (e) {}
+    if (dataUrl) {
+      all[email] = dataUrl;
+    } else {
+      delete all[email];
+    }
+    try {
+      localStorage.setItem(LS_AVATAR, JSON.stringify(all));
+    } catch (e) {
+      throw new Error('头像过大，保存失败（浏览器本地空间不足），请换一张较小的图片');
+    }
+  }
+
   /* ---------------- 远端 API ---------------- */
   async function api(path, options) {
     if (!API_BASE) throw new Error('no-api');
@@ -1114,6 +1145,8 @@
     saveProfileData: saveProfileData,
     changeNickname: changeNickname,
     changePassword: changePassword,
+    getAvatar: getAvatar,
+    saveAvatar: saveAvatar,
     /* 评论模块 */
     fetchComments: fetchComments,
     postComment: postComment,
