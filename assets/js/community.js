@@ -192,6 +192,7 @@
   /* ---------------- 远端 API ---------------- */
   async function api(path, options) {
     if (!API_BASE) throw new Error('no-api');
+    options = options || {};
     var res;
     try {
       res = await fetch(API_BASE + path, {
