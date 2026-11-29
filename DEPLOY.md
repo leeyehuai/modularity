@@ -12,6 +12,7 @@
 |---|---|---|
 | 🌐 公开网站（所有人访问） | https://leeyehuai.github.io/modularity/ | ✅ 已上线 |
 | 🔐 登录 / 注册页 | https://leeyehuai.github.io/modularity/auth.html | ✅ 已上线 |
+| 🛠️ 管理后台（仅 `ADMIN_USERNAMES` 白名单） | https://leeyehuai.github.io/modularity/admin.html | ✅ 已上线 |
 | 👁️ 只读模式（不播封面，直接进） | https://leeyehuai.github.io/modularity/?guest=1 | ✅ 已上线 |
 | ⚙️ 后端 Worker（API 服务） | https://notes-api.3229573185.workers.dev | ✅ 已运行 |
 | 🗄️ 文章数据库 | GitHub 私有仓库 `notes-db` 的 Issues | ✅ 已连通 |
