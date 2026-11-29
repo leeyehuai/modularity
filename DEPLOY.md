@@ -213,6 +213,63 @@
 
 ---
 
+## 七点五、文章页阅读增强（2026-11-29 新增）
+
+文章页（`#/post/<slug>`）一次性补了四项阅读向增强，全部纯前端实现，无后端依赖。
+
+### 1. 代码高亮（highlight.js 增强 + 自研兜底）
+
+| 项 | 说明 |
+|---|---|
+| 增强 | CDN 引入 highlight.js 11.9 + github 主题，自动识别 js/ts/bash/css/html/json 等常见语言 |
+| 兜底 | 离线 / CDN 被墙时自动回落自研 [highlight.js](assets/js/highlight.js)（支持 js/ts/json/bash/css/html） |
+| 行号 | 每行独立高亮输出 `<span class="line">`，CSS `counter(line)` 渲染左侧行号，**绝不切断 hljs 跨行标签**（多行注释/模板串） |
+| 语言徽章 | 代码块头部显示 `language-xxx` 徽章 + 复制按钮（clipboard API + execCommand 兜底） |
+| 触发时机 | 文章渲染后统一走 `wrapLinesWithHighlight(code, raw, lang)` 单一入口 |
+
+### 2. 数学公式（KaTeX）
+
+- CDN 引入 KaTeX 0.16.11 + auto-render 扩展
+- 自动识别 `$$..$$`（块级）、`\[..\]`（块级）、`\(..\)`（行内）
+- 现有数学文章用的裸 HTML（`<sub>`、`.formula` 块）兼容，KaTeX 不会破坏它们
+- 离线时静默跳过，不报错
+
+### 3. 目录自动生成（TOC）
+
+| 项 | 说明 |
+|---|---|
+| 数据源 | 自动扫描文章内所有 `<h2>` / `<h3>` |
+| 桌面端 | 右侧 sticky 侧栏目录，scroll-spy 高亮当前章节 |
+| 移动端（≤1180px） | 右下角浮动按钮 + 右侧抽屉式目录（侧栏在窄屏被隐藏） |
+| scroll-spy 实现 | `getBoundingClientRect().top + pageYOffset` 计算全局位置（避免 `offsetTop` 受 `offsetParent` 影响） |
+| heading id | 自动分配 `sec-N`，冲突时追加 `-2`/`-3` 去重 |
+
+### 4. 阅读进度条
+
+| 项 | 说明 |
+|---|---|
+| 顶部细条 | 2px 渐变进度条（accent → accent-2），全站通用 |
+| 右下角圆钮 | 环形 SVG `stroke-dashoffset` 实时显示百分比，滚动 >240px 才显示，点击回顶 |
+| 触发 | 文章页 / 关于页 / 回收站页统一接入 `onScroll` rAF 节流 |
+
+### 5. 字号调节
+
+- 文章头部下方胶囊控件：`A-` / `A` / `A+` 三档
+- 对应字号：14.5px / 15.5px / 17.5px（h2 标题也联动）
+- 档位存 `localStorage.fn-fs`，刷新不丢
+- 主题切换（light/dark/eye）和字号档位互不干扰
+
+### 相关文件
+
+| 文件 | 改动 |
+|---|---|
+| [index.html](index.html) | 引入 highlight.js / KaTeX 的 CDN CSS+JS；bump 版本号 `style.css?v=28`、`app.js?v=32`、`i18n.js?v=4` |
+| [assets/css/style.css](assets/css/style.css) | 新增字号控件、进度圆钮、移动端 TOC 抽屉、代码行号 counter 等样式 |
+| [assets/js/app.js](assets/js/app.js) | 新增 `wrapLinesWithHighlight` / `renderMath` / `buildMobileTocFab` / `buildProgressFab` / 字号三档函数；`highlightToc` 改用 `getBoundingClientRect`；heading id 去重 |
+| [assets/js/i18n.js](assets/js/i18n.js) | 新增 `art.fontSize` / `art.backToTop` 中英词条 |
+
+---
+
 ## 八、常见问题
 
 | 问题 | 原因 | 解决 |
@@ -223,7 +280,10 @@
 | 登录成功后还播封面 | 没上传最新 splash.js | 确认线上 `splash.js?v=14`，硬刷新清缓存 |
 | 封面视频还有水印 | 上传了旧版 splash.mp4 | 确认线上 splash.mp4 大小为 852 KB 左右 |
 | 切到英文后文章标题仍是中文 | 文章没填 `title_en` 字段 | 在 `posts/xxx.js` 或编辑器里补英文标题；这是预期回退行为，不算 bug |
-| 切语言后弹窗（我的编辑/个人中心）文案没变 | 旧版 app.js 缓存 | 确认线上 `app.js?v=30`，硬刷新清缓存 |
+| 切语言后弹窗（我的编辑/个人中心）文案没变 | 旧版 app.js 缓存 | 确认线上 `app.js?v=32`，硬刷新清缓存 |
+| 代码块没有行号 / 高亮颜色不对 | 旧版 style.css / app.js 缓存 | 确认线上 `style.css?v=28` + `app.js?v=32`，硬刷新 |
+| 文章页右下角没有进度圆钮 | 滚动距离 < 240px | 这是预期行为，往下滚一点就出现 |
+| 字号调大后刷新又变小 | 旧版 app.js 没写入 localStorage | 确认 `localStorage.fn-fs` 有 `s`/`m`/`l` 值 |
 | 英文模式下搜不到某篇文章 | 搜索词用了中文、文章只有英文标题 | 搜索已同时匹配中英文标题；可换关键词试 |
 
 ---
