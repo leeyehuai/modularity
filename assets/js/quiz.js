@@ -88,6 +88,12 @@
     return t === 'single' ? '单选' : (t === 'multi' ? '多选' : '判断');
   }
 
+  function diffLabel(d) {
+    d = d || '基础';
+    var cls = d === '稍难' ? 'hard' : (d === '中等' ? 'medium' : 'basic');
+    return '<span class="quiz-diff ' + cls + '">' + esc(d) + '</span>';
+  }
+
   /* =====================================================================
    * 总览页
    * ===================================================================== */
@@ -226,6 +232,7 @@
       '<article class="quiz-card">' +
       '  <div class="quiz-tags">' +
       '    <span class="quiz-type">' + typeLabel(q.type) + '</span>' +
+      '    ' + diffLabel(q.difficulty) +
       '    <span class="quiz-chapter">' + esc(q.chapter || '') + '</span>' +
       '  </div>' +
       '  <h2 class="quiz-stem">' + esc(q.stem) + '</h2>' +
