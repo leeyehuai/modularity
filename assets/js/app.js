@@ -1824,6 +1824,12 @@
         if (collectsBox) collectsBox.innerHTML = '';
         return;
       }
+      /* 未登录时直接显示「登录后可见」，不发请求 */
+      if (!FN.isLoggedIn || !FN.isLoggedIn()) {
+        if (likesBox) likesBox.innerHTML = '<div class="pf-react-empty">' + t('user.pfReactNeedLogin') + '</div>';
+        if (collectsBox) collectsBox.innerHTML = '<div class="pf-react-empty">' + t('user.pfReactNeedLogin') + '</div>';
+        return;
+      }
       try {
         var data = await FN.fetchMyReactions();
         var liked = data.liked || [];
@@ -1848,8 +1854,10 @@
           a.addEventListener('click', function () { close(); });
         });
       } catch (e) {
-        if (likesBox) likesBox.innerHTML = '';
-        if (collectsBox) collectsBox.innerHTML = '';
+        /* 拉取失败时给出明确提示，避免用户误以为「没有点赞/收藏记录」 */
+        var msg = '⚠ 加载失败：' + (e && e.message ? e.message : e);
+        if (likesBox) likesBox.innerHTML = '<div class="pf-react-empty">' + esc(msg) + '</div>';
+        if (collectsBox) collectsBox.innerHTML = '<div class="pf-react-empty">' + esc(msg) + '</div>';
       }
     })();
     $('#pfSave').addEventListener('click', async function () {

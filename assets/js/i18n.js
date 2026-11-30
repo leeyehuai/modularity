@@ -195,6 +195,7 @@
       'user.pfCollects': '⭐ 我收藏的',
       'user.pfLoading': '加载中…',
       'user.pfReactEmpty': '还没有数据，去文章页点赞 / 收藏后再回来看看。',
+      'user.pfReactNeedLogin': '登录后即可查看自己的点赞 / 收藏记录',
 
       /* 文章页：点赞 / 收藏按钮 */
       'art.like': '点赞',
@@ -494,6 +495,7 @@
       'user.pfCollects': '⭐ Collected by me',
       'user.pfLoading': 'Loading…',
       'user.pfReactEmpty': 'Nothing yet — like or collect some notes first.',
+      'user.pfReactNeedLogin': 'Sign in to view your liked / collected posts',
 
       /* Article page: like / collect buttons */
       'art.like': 'Like',
