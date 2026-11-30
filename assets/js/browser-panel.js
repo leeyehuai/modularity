@@ -2,15 +2,17 @@
  * ------------------------------------------------------------------
  * 「浏览器」按钮 → 打开一个全屏面板：
  *   · 地址栏输入关键词 / 网址，回车即在内嵌 iframe 中加载
- *   · 支持 Bing / 百度 / 搜狗 / 360 四个搜索引擎（均允许被 iframe 嵌入）
+ *   · 支持 Google / 搜狗两个搜索引擎（Google 需本机代理可用）
  *   · 前进 / 后退 / 刷新 / 新开窗口（内置浏览器无法控制的页面时备用）
  * ------------------------------------------------------------------ */
 (function () {
   'use strict';
 
-  /* 搜索引擎注册表：name = 面板上显示的名字；home = 首页地址；search(q) = 搜索地址 */
+  /* 搜索引擎注册表：name = 面板上显示的名字；home = 首页地址；search(q) = 搜索地址
+     Google 的 igu=1 参数会去掉 X-Frame-Options，页面才能在内嵌 iframe 中打开；
+     访问 google.com 需要本机代理（系统代理）已开启。 */
   var ENGINES = [
-    { key: 'baidu',  name: '百度',   home: 'https://www.baidu.com/',           search: function (q) { return 'https://www.baidu.com/s?wd=' + encodeURIComponent(q); } },
+    { key: 'google', name: 'Google', home: 'https://www.google.com/webhp?igu=1', search: function (q) { return 'https://www.google.com/search?igu=1&q=' + encodeURIComponent(q); } },
     { key: 'sogou',  name: '搜狗',   home: 'https://www.sogou.com/',           search: function (q) { return 'https://www.sogou.com/web?query=' + encodeURIComponent(q); } }
   ];
 
