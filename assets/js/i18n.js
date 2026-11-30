@@ -208,6 +208,8 @@
       /* 管理后台：反应统计 */
       'admin.statLikes': '点赞总数',
       'admin.statCollects': '收藏总数',
+      'admin.statOverview': '数据概览',
+      'admin.refresh': '刷新数据',
 
       /* 我的编辑弹窗 */
       'mine.title': '我的编辑',
@@ -508,6 +510,8 @@
       /* Admin: reactions stats */
       'admin.statLikes': 'Total likes',
       'admin.statCollects': 'Total collects',
+      'admin.statOverview': 'Overview',
+      'admin.refresh': 'Refresh',
 
       /* My edits modal */
       'mine.title': 'My edits',

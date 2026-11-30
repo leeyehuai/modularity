@@ -2549,6 +2549,10 @@ html[data-theme="dark"] .atp-input {
   gap: 14px;
   margin-bottom: 24px;
 }
+.admin-stats-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px;
+}
 .admin-stat-card {
   background: var(--bg-elev);
   border: 1px solid var(--line, rgba(0,0,0,.08));

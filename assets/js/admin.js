@@ -153,20 +153,29 @@
 
   /* ---------------- Tab 1: 概览 ---------------- */
   async function renderOverview(body) {
-    /* 拉 stats（如果还没拉） */
-    if (!state.stats) {
-      try { state.stats = await FN.fetchAdminStats(); }
-      catch (e) { body.innerHTML = '<div class="admin-empty">⚠ ' + esc(e.message) + '</div>'; return; }
+    /* 关键修复：每次切到概览都强制重新拉 stats，不用旧缓存。
+       否则用户点赞/收藏后，后台概览的「点赞总数/收藏总数」一直显示旧值（0）。 */
+    var s;
+    try {
+      body.innerHTML = '<div class="admin-loading">' + esc(t('admin.loading')) + '</div>';
+      s = await FN.fetchAdminStats();
+      state.stats = s;
+    } catch (e) {
+      body.innerHTML = '<div class="admin-empty">⚠ ' + esc(e.message) + '</div>';
+      return;
     }
     /* 拉最近 5 条评论 */
     if (!state.comments.length) {
       try { state.comments = await FN.fetchAdminComments(); }
       catch (e) { /* 忽略 */ }
     }
-    var s = state.stats || { postCount: 0, commentCount: 0, userCount: 0, totalLikes: 0, totalCollects: 0 };
     var recent = state.comments.slice(0, 5);
 
     body.innerHTML =
+      '<div class="admin-stats-head">' +
+      '  <div class="admin-section-title">' + esc(t('admin.statOverview')) + '</div>' +
+      '  <button type="button" class="btn ghost sm" id="adminRefreshStats">🔄 ' + esc(t('admin.refresh')) + '</button>' +
+      '</div>' +
       '<div class="admin-stats">' +
       '  <div class="admin-stat-card"><div class="admin-stat-num">' + (s.postCount || 0) + '</div><div class="admin-stat-label">' + esc(t('admin.statPosts')) + '</div></div>' +
       '  <div class="admin-stat-card"><div class="admin-stat-num">' + (s.commentCount || 0) + '</div><div class="admin-stat-label">' + esc(t('admin.statComments')) + '</div></div>' +
@@ -188,6 +197,15 @@
           }).join('')
         : '<div class="admin-empty">' + esc(t('admin.commentsEmpty')) + '</div>') +
       '</div>';
+
+    /* 绑定刷新按钮：重新拉 stats + 清空评论缓存 */
+    var refreshBtn = document.getElementById('adminRefreshStats');
+    if (refreshBtn) {
+      refreshBtn.addEventListener('click', function () {
+        state.comments = [];
+        renderOverview(body);
+      });
+    }
   }
 
   /* ---------------- Tab 2: 文章管理 ---------------- */
