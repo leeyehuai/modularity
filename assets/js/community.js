@@ -1293,6 +1293,7 @@
     openEditor: openEditor,
     openAuthModal: openAuthModal,
     setApiBase: function (url) { API_BASE = url || ''; },
+    apiBase: function () { return API_BASE; },
     authHeaders: authHeaders,
     fetchVersion: fetchVersion,
     pollVersion: pollVersion,

@@ -265,6 +265,8 @@
       '<span class="idx">§</span>' + t('side.home') + '</a>' +
       '<a class="nav-item' + (activeSlug === '__quiz' ? ' active' : '') + '" href="#/quiz">' +
       '<span class="idx">✎</span>' + t('side.quiz') + '</a>' +
+      '<a class="nav-item' + (activeSlug === '__resources' ? ' active' : '') + '" href="#/resources">' +
+      '<span class="idx">▤</span>' + t('side.resources') + '</a>' +
       '<a class="nav-item' + (activeSlug === '__about' ? ' active' : '') + '" href="#/about">' +
       '<span class="idx">?</span>' + t('side.about') + '</a></div>';
 
@@ -1055,6 +1057,19 @@
     }
   }
 
+  /* ---------------- 资料共享区 ---------------- */
+  function renderResources() {
+    renderSidebar('__resources');
+    if (window.FNResources) {
+      window.FNResources.mount(el.view);
+    } else {
+      el.view.innerHTML = '<div class="empty" style="margin-top:24px">' + t('res.loading') +
+        '<br><b><a href="#/">' + t('nf.backHome') + '</a></b></div>';
+    }
+    document.title = t('res.docTitle');
+    resetScroll();
+  }
+
   /* ---------------- about ---------------- */
   function renderAbout() {
     renderSidebar('__about');
@@ -1238,6 +1253,7 @@
     if (hash === '/' || hash === '') return renderHome();
     if (hash === '/about') return renderAbout();
     if (hash === '/quiz') return renderQuiz();
+    if (hash === '/resources') return renderResources();
     if (hash === '/trash') return renderTrash();
     var m = hash.match(/^\/post\/(.+)$/);
     if (m) return renderArticle(decodeURIComponent(m[1]));
@@ -1312,6 +1328,12 @@
       }, 0);
     }
   });
+
+  /* 资料共享：顶栏按钮 → 打开资料共享区 */
+  var resourcesBtn = document.getElementById('resourcesBtn');
+  if (resourcesBtn) {
+    resourcesBtn.addEventListener('click', function () { location.hash = '#/resources'; });
+  }
 
   /* 回收站：顶栏垃圾桶按钮 → 跳转回收站视图 */
   var trashBtn = document.getElementById('trashBtn');
