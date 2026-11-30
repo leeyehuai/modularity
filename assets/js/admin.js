@@ -82,7 +82,7 @@
     stats: null,         /* /api/admin/stats 返回 */
     comments: [],       /* /api/admin/comments 返回 */
     cloudPosts: [],     /* Worker /api/posts 返回 */
-    builtinCount: 14    /* 内置笔记数量（posts/*.js），写死 */
+    builtinCount: 18    /* 内置笔记数量（posts/*.js），写死 */
   };
 
   /* ---------------- 拦截页（未登录 / 非管理员） ---------------- */
