@@ -41,6 +41,9 @@ window.FNResources = (function () {
   function isLoggedIn() {
     return !!(window.FNCommunity && window.FNCommunity.isLoggedIn && window.FNCommunity.isLoggedIn());
   }
+  function isAdmin() {
+    return !!(window.FNCommunity && window.FNCommunity.isAdmin && window.FNCommunity.isAdmin());
+  }
   function catLabel(c) {
     return t(CAT_KEYS[c] || 'res.catCode');
   }
@@ -150,6 +153,11 @@ window.FNResources = (function () {
       action = '<a class="btn primary" href="' + esc(href) + '" target="_blank" rel="noopener">' +
         (isLink ? t('res.openLink') : t('res.openFile')) + '</a>';
     }
+    /* 上传者本人或管理员可删除 */
+    var canDelete = it.isMine || (isAdmin() && it.author);
+    if (canDelete) {
+      action += '<button type="button" class="btn res-del" data-res-del="' + it.number + '">' + t('res.delete') + '</button>';
+    }
 
     return '<article class="res-card">' +
       '<div class="res-card-top">' +
@@ -208,6 +216,57 @@ window.FNResources = (function () {
         }
       });
     }
+  }
+
+  /* ---------------- 删除资料 ---------------- */
+  function confirmDelete(it) {
+    var mask = document.createElement('div');
+    mask.className = 'ed-mask';
+    mask.innerHTML = '<div class="ed-modal res-modal">' +
+      '<div class="ed-head"><h3>' + t('res.deleteTitle') + '</h3><button type="button" class="ed-x" data-close aria-label="close">×</button></div>' +
+      '<div class="ed-body">' +
+        '<p class="res-confirm-text">' + t('res.confirmDelete', { title: esc(it.title) }) + '</p>' +
+        '<div class="res-err" data-err hidden></div>' +
+      '</div>' +
+      '<div class="ed-foot"><span class="ed-save-state"></span>' +
+        '<div class="ed-actions">' +
+          '<button type="button" class="btn" data-close>' + t('res.cancel') + '</button>' +
+          '<button type="button" class="btn res-danger" data-confirm>' + t('res.delete') + '</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+    document.body.appendChild(mask);
+
+    function close() { mask.remove(); document.removeEventListener('keydown', onKey); }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey);
+    mask.addEventListener('click', function (e) {
+      if (e.target === mask || e.target.closest('[data-close]')) close();
+    });
+
+    var btn = mask.querySelector('[data-confirm]');
+    var err = mask.querySelector('[data-err]');
+    btn.addEventListener('click', async function () {
+      btn.disabled = true;
+      btn.textContent = t('res.deleting');
+      err.hidden = true;
+      try {
+        var res = await fetch(apiBase() + '/api/resources/' + it.number, {
+          method: 'DELETE',
+          headers: authHeaders()
+        });
+        var data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        close();
+        state.items = state.items.filter(function (x) { return x.number !== it.number; });
+        renderGrid();
+      } catch (e) {
+        err.hidden = false;
+        err.textContent = (e && e.message) || String(e);
+        btn.disabled = false;
+        btn.textContent = t('res.delete');
+      }
+    });
   }
 
   /* ---------------- 上传弹窗 ---------------- */
@@ -400,6 +459,14 @@ window.FNResources = (function () {
         var num = Number(codeBtn.getAttribute('data-res-code'));
         var item = state.items.find(function (x) { return x.number === num; });
         if (item) openCode(item);
+        return;
+      }
+
+      var delBtn = e.target.closest('[data-res-del]');
+      if (delBtn) {
+        var dnum = Number(delBtn.getAttribute('data-res-del'));
+        var ditem = state.items.find(function (x) { return x.number === dnum; });
+        if (ditem) confirmDelete(ditem);
       }
     });
   }

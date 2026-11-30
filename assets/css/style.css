@@ -2853,6 +2853,11 @@ html[data-theme="dark"] .atp-input {
 .res-meta { margin-top: auto; font-size: 12px; color: var(--muted); font-family: var(--mono); word-break: break-word; }
 .res-actions { display: flex; gap: 8px; }
 .res-actions .btn { padding: 6px 12px; font-size: 12.5px; }
+.res-del { color: #e0524d; border-color: rgba(224, 82, 77, .35); }
+.res-del:hover { color: #fff; background: #e0524d; border-color: #e0524d; }
+.res-danger { color: #fff; background: #e0524d; border-color: #e0524d; }
+.res-danger:hover { background: #c9403c; border-color: #c9403c; }
+.res-confirm-text { margin: 0; font-size: 14px; line-height: 1.7; color: var(--text-2); }
 
 .res-modal { width: min(660px, 100%); }
 .res-types { display: flex; gap: 6px; }

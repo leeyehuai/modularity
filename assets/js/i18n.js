@@ -98,6 +98,10 @@
       'res.needUrl': '请输入以 http(s):// 开头的链接',
       'res.needCode': '请输入代码内容',
       'res.tooLarge': '文件不能超过 10MB',
+      'res.delete': '删除',
+      'res.deleteTitle': '删除资料',
+      'res.confirmDelete': '确定删除「{title}」吗？删除后不可恢复。',
+      'res.deleting': '删除中…',
 
       /* 门类名称（major） */
       'major.gongke': '工科',
@@ -447,6 +451,10 @@
       'res.needUrl': 'Please enter a link starting with http(s)://',
       'res.needCode': 'Please enter the code',
       'res.tooLarge': 'File must be 10MB or smaller',
+      'res.delete': 'Delete',
+      'res.deleteTitle': 'Delete resource',
+      'res.confirmDelete': 'Delete “{title}”? This cannot be undone.',
+      'res.deleting': 'Deleting…',
 
       /* Major categories */
       'major.gongke': 'Engineering',
