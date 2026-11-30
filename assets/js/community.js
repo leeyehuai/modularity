@@ -1183,6 +1183,20 @@
         collects: typeof data.collects === 'number' ? data.collects : (prev.collects || 0)
       };
       saveLocalReactions(obj);
+      /* 关键修复：同步更新 state.remotePosts 里对应文章的 liked/collected 字段，
+         这样「我点赞过的 / 我收藏的」列表下次拉取时能立即看到刚操作的文章，
+         不用等下次 refreshPosts。 */
+      var cachedPost = state.remotePosts.find(function (p) { return p.slug === post.slug; });
+      if (cachedPost) {
+        if (kind === 'like' && typeof data.liked === 'boolean') {
+          cachedPost.liked = data.liked;
+          if (typeof data.likes === 'number') cachedPost.likes = data.likes;
+        }
+        if (kind === 'collect' && typeof data.collected === 'boolean') {
+          cachedPost.collected = data.collected;
+          if (typeof data.collects === 'number') cachedPost.collects = data.collects;
+        }
+      }
       return data;
     }
     /* 降级：本机 toggle */
@@ -1208,7 +1222,24 @@
   /* 拉当前登录用户「我点赞过的 / 我收藏的」文章（个人主页用） */
   async function fetchMyReactions() {
     if (!state.token) throw new Error('need-login');
-    if (state.usingRemote) {
+    /* 关键修复：优先从 state.remotePosts 里过滤（/api/posts 已带 liked/collected 字段），
+       避免再调 /api/me/reactions 扫 100 篇 issue 的 comments（慢 + 易限流）。
+       同时保证刚点赞的文章立刻出现在列表里（/api/posts 是实时的）。 */
+    if (!state.usingRemote || !state.remotePosts.length) {
+      try { await pingRemote(); } catch (e) {}
+    }
+    if (state.usingRemote && state.remotePosts.length) {
+      var likedFromPosts = state.remotePosts
+        .filter(function (p) { return p.liked; })
+        .map(function (p) { return { issueNumber: p.issueNumber, slug: p.slug, title: p.title, date: p.date }; });
+      var collectedFromPosts = state.remotePosts
+        .filter(function (p) { return p.collected; })
+        .map(function (p) { return { issueNumber: p.issueNumber, slug: p.slug, title: p.title, date: p.date }; });
+      /* 如果本地缓存已经有数据，直接返回；如果为空，再 fallback 到 Worker 接口 */
+      if (likedFromPosts.length || collectedFromPosts.length) {
+        return { liked: likedFromPosts, collected: collectedFromPosts };
+      }
+      /* 本地缓存为空时，再调 Worker 接口兜底（比如刚登录还没 refreshPosts） */
       try {
         var data = await api('/api/me/reactions');
         return { liked: data.liked || [], collected: data.collected || [] };
