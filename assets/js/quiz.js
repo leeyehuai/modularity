@@ -271,8 +271,8 @@
     /* 跳过 */
     var skipBtn = $('#quizSkip', view);
     if (skipBtn) skipBtn.addEventListener('click', function () {
-      s.results[q.id] = false;      // 未作答也算错，进错题本
-      addWrong(q);
+      /* 跳过不写结果、不进错题本，仅清空已勾选 */
+      delete s.picks[q.id];
       s.idx++;
       renderQuestion();
     });
@@ -336,9 +336,10 @@
    * ===================================================================== */
   function renderResult(view) {
     var s = session;
-    var total = s.list.length;
     var right = s.list.filter(function (q) { return s.results[q.id] === true; }).length;
-    var pct = Math.round(right * 100 / total);
+    var answered = s.list.filter(function (q) { return s.results[q.id] === true || s.results[q.id] === false; }).length;
+    var skipped = s.list.length - answered;
+    var pct = answered ? Math.round(right * 100 / answered) : 0;
     var msg = pct >= 90 ? '🎉 优秀！' : (pct >= 60 ? '👍 及格，继续巩固错题' : '💪 别灰心，刷一遍错题再来');
 
     /* 本次仍错的题 → 已自动进错题本，提示可「只刷错题」 */
@@ -347,7 +348,8 @@
     var html = '<div class="quiz-page quiz-result">' +
       '<div class="result-circle' + (pct >= 60 ? ' pass' : '') + '"><b>' + pct + '%</b></div>' +
       '<h1>' + msg + '</h1>' +
-      '<p class="result-detail">答对 ' + right + ' / ' + total + ' 题</p>' +
+      '<p class="result-detail">答对 ' + right + ' / ' + answered + ' 题' +
+      (skipped ? '，跳过 ' + skipped + ' 题（不计入错题）' : '') + '</p>' +
       '<div class="result-actions">' +
       '  <button class="btn primary" type="button" id="quizRetry">再练一次</button>' +
       '  <button class="btn ghost" type="button" id="quizHome">返回题库</button>' +
