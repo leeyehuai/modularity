@@ -78,6 +78,7 @@
 }
 .qw-info { display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
 .qw-info span { color: var(--muted); font-size: 12.5px; }
+.qw-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 
 /* ---------- 刷题页 ---------- */
 .quiz-bar {

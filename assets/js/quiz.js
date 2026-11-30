@@ -31,6 +31,7 @@
     catch (e) { return {}; }
   }
   function saveWrong(o) { try { localStorage.setItem(LS_WRONG, JSON.stringify(o)); } catch (e) {} }
+  function clearWrong() { try { localStorage.removeItem(LS_WRONG); } catch (e) {} }
 
   function loadStats() {
     try {
@@ -135,7 +136,10 @@
     html += '<div class="quiz-wrong-band">';
     if (totalWrong > 0) {
       html += '<div class="qw-info"><b>📕 错题本</b><span>' + totalWrong + ' 道错题待攻克</span></div>' +
-        '<button class="btn primary" type="button" id="quizWrongStart">只刷错题 →</button>';
+        '<div class="qw-actions">' +
+        '<button class="btn ghost" type="button" id="quizWrongClear">清空错题本</button>' +
+        '<button class="btn primary" type="button" id="quizWrongStart">只刷错题 →</button>' +
+        '</div>';
     } else {
       html += '<div class="qw-info"><b>📕 错题本</b><span>暂无错题，做错的题会自动收集到这里</span></div>';
     }
@@ -151,6 +155,12 @@
     });
     var wBtn = $('#quizWrongStart', view);
     if (wBtn) wBtn.addEventListener('click', function () { startSession('wrong', true); });
+    var cBtn = $('#quizWrongClear', view);
+    if (cBtn) cBtn.addEventListener('click', function () {
+      if (!window.confirm('确定清空错题本吗？此操作不可恢复。')) return;
+      clearWrong();
+      renderHome(view);
+    });
 
     document.title = '题库与自动测评 · MODULARITY';
     window.scrollTo(0, 0);
@@ -271,8 +281,9 @@
     /* 跳过 */
     var skipBtn = $('#quizSkip', view);
     if (skipBtn) skipBtn.addEventListener('click', function () {
-      /* 跳过不写结果、不进错题本，仅清空已勾选 */
+      /* 跳过不写结果、不进错题本，并移除该题已有的错题记录 */
       delete s.picks[q.id];
+      removeWrong(q.id);
       s.idx++;
       renderQuestion();
     });
