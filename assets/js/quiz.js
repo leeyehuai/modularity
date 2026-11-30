@@ -287,7 +287,7 @@
 
     gradeViaWorker({ items: [{ qid: q.id, picked: picked }] }).then(function (remote) {
       var correct;
-      if (remote && remote.results && remote.results[0]) {
+      if (remote && remote.results && remote.results[0] && !remote.results[0].unknown) {
         correct = !!remote.results[0].correct;
       } else {
         correct = localGrade(q, picked);
