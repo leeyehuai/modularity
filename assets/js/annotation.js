@@ -15,37 +15,44 @@
 (function () {
   'use strict';
 
+  function t(key, params) {
+    return window.FNI18N ? window.FNI18N.t(key, params) : key;
+  }
+  function toolName(def) {
+    return def.nameKey ? t(def.nameKey) : def.name;
+  }
+
   /* ---------------- 常量 ---------------- */
   var PENS = [
-    { id: 'pen-red',    name: '红钢笔', color: '#e74c3c', width: 2.5 },
-    { id: 'pen-yellow', name: '黄钢笔', color: '#d4a017', width: 2.5 },
-    { id: 'pen-blue',   name: '蓝钢笔', color: '#3b5bdb', width: 2.5 },
-    { id: 'pen-black',  name: '黑钢笔', color: '#171c24', width: 2.5 }
+    { id: 'pen-red',    nameKey: 'anno.penRed',    color: '#e74c3c', width: 2.5 },
+    { id: 'pen-yellow', nameKey: 'anno.penYellow', color: '#d4a017', width: 2.5 },
+    { id: 'pen-blue',   nameKey: 'anno.penBlue',   color: '#3b5bdb', width: 2.5 },
+    { id: 'pen-black',  nameKey: 'anno.penBlack',  color: '#171c24', width: 2.5 }
   ];
 
   var TEXT_COLORS = [
-    { id: 'txt-red',    name: '红', color: '#e74c3c' },
-    { id: 'txt-blue',   name: '蓝', color: '#3b5bdb' },
-    { id: 'txt-green',  name: '绿', color: '#27ae60' },
-    { id: 'txt-purple', name: '紫', color: '#8e44ad' },
-    { id: 'txt-black',  name: '黑', color: '#171c24' }
+    { id: 'txt-red',    nameKey: 'anno.cRed',    color: '#e74c3c' },
+    { id: 'txt-blue',   nameKey: 'anno.cBlue',   color: '#3b5bdb' },
+    { id: 'txt-green',  nameKey: 'anno.cGreen',  color: '#27ae60' },
+    { id: 'txt-purple', nameKey: 'anno.cPurple', color: '#8e44ad' },
+    { id: 'txt-black',  nameKey: 'anno.cBlack',  color: '#171c24' }
   ];
 
   var FONTS = [
-    { id: 'font-kaiti',  name: '楷书',   family: 'KaiTi, STKaiti, "KaiTi_GB2312", "DFKai-SB", "TW-Kai", serif' },
-    { id: 'font-lishu',  name: '隶书',   family: 'LiSu, "隶书", "STLiti", "TW-Li", serif' },
-    { id: 'font-heiti',  name: '黑体',   family: 'SimHei, "黑体", "STHeiti", "Microsoft YaHei", sans-serif' },
-    { id: 'font-hyzy',   name: '汉仪正圆', family: '"HYZhengYuan-55W", "汉仪正圆-55W", "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", sans-serif' }
+    { id: 'font-kaiti',  nameKey: 'anno.fontKaiti',  family: 'KaiTi, STKaiti, "KaiTi_GB2312", "DFKai-SB", "TW-Kai", serif' },
+    { id: 'font-lishu',  nameKey: 'anno.fontLishu',  family: 'LiSu, "隶书", "STLiti", "TW-Li", serif' },
+    { id: 'font-heiti',  nameKey: 'anno.fontHeiti',  family: 'SimHei, "黑体", "STHeiti", "Microsoft YaHei", sans-serif' },
+    { id: 'font-hyzy',   nameKey: 'anno.fontHyzy',   family: '"HYZhengYuan-55W", "汉仪正圆-55W", "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", sans-serif' }
   ];
 
   var HIGHLIGHTERS = [
-    { id: 'hl-red',    name: '红', color: 'rgba(231, 76, 60, 0.32)', hex: '#e74c3c' },
-    { id: 'hl-orange', name: '橙', color: 'rgba(230, 126, 34, 0.32)', hex: '#e67e22' },
-    { id: 'hl-yellow', name: '黄', color: 'rgba(241, 196, 15, 0.35)', hex: '#f1c40f' },
-    { id: 'hl-green',  name: '绿', color: 'rgba(39, 174, 96, 0.30)',  hex: '#27ae60' },
-    { id: 'hl-cyan',   name: '青', color: 'rgba(26, 188, 156, 0.30)', hex: '#1abc9c' },
-    { id: 'hl-blue',   name: '蓝', color: 'rgba(59, 91, 219, 0.28)',  hex: '#3b5bdb' },
-    { id: 'hl-purple', name: '紫', color: 'rgba(142, 68, 173, 0.30)', hex: '#8e44ad' }
+    { id: 'hl-red',    nameKey: 'anno.cRed',    color: 'rgba(231, 76, 60, 0.32)', hex: '#e74c3c' },
+    { id: 'hl-orange', nameKey: 'anno.cOrange', color: 'rgba(230, 126, 34, 0.32)', hex: '#e67e22' },
+    { id: 'hl-yellow', nameKey: 'anno.cYellow', color: 'rgba(241, 196, 15, 0.35)', hex: '#f1c40f' },
+    { id: 'hl-green',  nameKey: 'anno.cGreen',  color: 'rgba(39, 174, 96, 0.30)',  hex: '#27ae60' },
+    { id: 'hl-cyan',   nameKey: 'anno.cCyan',   color: 'rgba(26, 188, 156, 0.30)', hex: '#1abc9c' },
+    { id: 'hl-blue',   nameKey: 'anno.cBlue',   color: 'rgba(59, 91, 219, 0.28)',  hex: '#3b5bdb' },
+    { id: 'hl-purple', nameKey: 'anno.cPurple', color: 'rgba(142, 68, 173, 0.30)', hex: '#8e44ad' }
   ];
 
   /* ---------------- 状态 ---------------- */
@@ -179,7 +186,7 @@
     div.style.color = anno.data.color;
     div.style.fontSize = (anno.data.fontSize || 18) + 'px';
     div.textContent = anno.data.text;
-    div.title = '拖动移动 · 双击删除';
+    div.title = t('anno.dragTitle');
 
     /* 拖拽移动 */
     var dragging = false;
@@ -220,7 +227,7 @@
     /* 双击删除 */
     div.addEventListener('dblclick', function (e) {
       e.stopPropagation();
-      if (!window.confirm('删除这条文字批注？')) return;
+      if (!window.confirm(t('anno.confirmDelText'))) return;
       deleteAnno(anno.id);
     });
 
@@ -240,43 +247,43 @@
     bar.id = 'annoToolbar';
     bar.innerHTML =
       '<div class="anno-tb-head">' +
-      '  <span class="anno-tb-title">✏ 批注工具</span>' +
-      '  <button type="button" class="anno-tb-btn anno-min-btn" data-tool="minimize" title="最小化">─</button>' +
+      '  <span class="anno-tb-title">' + t('anno.title') + '</span>' +
+      '  <button type="button" class="anno-tb-btn anno-min-btn" data-tool="minimize" title="' + t('anno.minimize') + '">─</button>' +
       '</div>' +
       '<div class="anno-tb-body">' +
       '  <div class="anno-tb-row">' +
-      '    <span class="anno-tb-label">钢笔</span>' +
+      '    <span class="anno-tb-label">' + t('anno.pen') + '</span>' +
       PENS.map(function (p, i) {
-        return '<button type="button" class="anno-tb-btn anno-color-dot" data-tool="' + p.id + '" title="' + p.name + '" style="background:' + p.color + '"></button>';
+        return '<button type="button" class="anno-tb-btn anno-color-dot" data-tool="' + p.id + '" title="' + toolName(p) + '" style="background:' + p.color + '"></button>';
       }).join('') +
       '  </div>' +
       '  <div class="anno-tb-row">' +
-      '    <span class="anno-tb-label">荧光</span>' +
+      '    <span class="anno-tb-label">' + t('anno.highlight') + '</span>' +
       HIGHLIGHTERS.map(function (h) {
-        return '<button type="button" class="anno-tb-btn anno-color-dot" data-tool="' + h.id + '" title="' + h.name + '" style="background:' + h.hex + ';opacity:0.6"></button>';
+        return '<button type="button" class="anno-tb-btn anno-color-dot" data-tool="' + h.id + '" title="' + toolName(h) + '" style="background:' + h.hex + ';opacity:0.6"></button>';
       }).join('') +
       '  </div>' +
       '  <div class="anno-tb-row">' +
-      '    <span class="anno-tb-label">文字</span>' +
+      '    <span class="anno-tb-label">' + t('anno.text') + '</span>' +
       FONTS.map(function (f) {
-        return '<button type="button" class="anno-tb-btn anno-font-btn" data-tool="' + f.id + '" data-font="' + f.id + '" title="' + f.name + '" style="font-family:' + f.family + '">' + f.name + '</button>';
+        return '<button type="button" class="anno-tb-btn anno-font-btn" data-tool="' + f.id + '" data-font="' + f.id + '" title="' + toolName(f) + '" style="font-family:' + f.family + '">' + toolName(f) + '</button>';
       }).join('') +
       '  </div>' +
       '  <div class="anno-tb-row anno-tb-width-row">' +
-      '    <span class="anno-tb-label">粗细</span>' +
-      '    <input type="range" class="anno-width-slider" min="1" max="10" step="0.5" value="2.5" title="拖动调节笔画粗细">' +
+      '    <span class="anno-tb-label">' + t('anno.width') + '</span>' +
+      '    <input type="range" class="anno-width-slider" min="1" max="10" step="0.5" value="2.5" title="' + t('anno.widthTitle') + '">' +
       '    <span class="anno-width-val">2.5px</span>' +
       '  </div>' +
       '  <div class="anno-tb-row anno-tb-width-row anno-tb-hlwidth-row" style="display:none">' +
-      '    <span class="anno-tb-label">荧光粗</span>' +
-      '    <input type="range" class="anno-hlwidth-slider" min="3" max="20" step="0.5" value="7.5" title="拖动调节荧光笔粗细">' +
+      '    <span class="anno-tb-label">' + t('anno.hlWidth') + '</span>' +
+      '    <input type="range" class="anno-hlwidth-slider" min="3" max="20" step="0.5" value="7.5" title="' + t('anno.hlWidthTitle') + '">' +
       '    <span class="anno-hlwidth-val">7.5px</span>' +
       '  </div>' +
       '  <div class="anno-tb-row">' +
-      '    <button type="button" class="anno-tb-btn anno-action" data-tool="eraser" title="橡皮擦">🧽 擦除</button>' +
-      '    <button type="button" class="anno-tb-btn anno-action" data-tool="none" title="退出批注模式">✕ 完成</button>' +
-      '    <button type="button" class="anno-tb-btn anno-action anno-temp-btn" data-tool="tempnote" title="临时笔记">📝 临时笔记</button>' +
-      '    <button type="button" class="anno-tb-btn anno-action anno-clear-btn" data-tool="clearall" title="清空本文所有批注">🗑 清空</button>' +
+      '    <button type="button" class="anno-tb-btn anno-action" data-tool="eraser" title="' + t('anno.eraser') + '">' + t('anno.eraser') + '</button>' +
+      '    <button type="button" class="anno-tb-btn anno-action" data-tool="none" title="' + t('anno.done') + '">' + t('anno.done') + '</button>' +
+      '    <button type="button" class="anno-tb-btn anno-action anno-temp-btn" data-tool="tempnote" title="' + t('anno.tempNote') + '">' + t('anno.tempNote') + '</button>' +
+      '    <button type="button" class="anno-tb-btn anno-action anno-clear-btn" data-tool="clearall" title="' + t('anno.clear') + '">' + t('anno.clear') + '</button>' +
       '  </div>' +
       '</div>';
     document.body.appendChild(bar);
@@ -315,7 +322,7 @@
 
       if (tool === 'clearall') {
         if (!state.annotations.length) return;
-        if (!window.confirm('确定清空本文（' + state.annotations.length + '条）所有批注？此操作不可恢复。')) return;
+        if (!window.confirm(t('anno.clearConfirm', { n: state.annotations.length }))) return;
         state.annotations = [];
         saveAnnotations();
         renderAll();
@@ -410,9 +417,7 @@
       return;
     }
 
-    var msg = '是否保存本次批注的更改？\n\n' +
-      '· 点击「是」：保存所有批注，下次进入仍可继续编辑\n' +
-      '· 点击「否」：退出批注模式，保留当前批注不做更改';
+    var msg = t('anno.saveConfirm');
 
     var save = window.confirm(msg);
     if (save) {
@@ -591,22 +596,22 @@
     mask.className = 'anno-text-mask';
     mask.innerHTML =
       '<div class="anno-text-dialog">' +
-      '  <div class="atd-head"><b>添加文字批注</b><span class="atd-close">×</span></div>' +
-      '  <textarea class="atd-input" rows="3" placeholder="输入批注文字…" autofocus></textarea>' +
-      '  <div class="atd-row"><span class="atd-label">字体</span>' +
+      '  <div class="atd-head"><b>' + t('anno.textTitle') + '</b><span class="atd-close">×</span></div>' +
+      '  <textarea class="atd-input" rows="3" placeholder="' + t('anno.textPlaceholder') + '" autofocus></textarea>' +
+      '  <div class="atd-row"><span class="atd-label">' + t('anno.font') + '</span>' +
       FONTS.map(function (f) {
-        return '<button type="button" class="atd-font-btn' + (f.id === fontDef.id ? ' on' : '') + '" data-font="' + f.id + '" style="font-family:' + f.family + '">' + f.name + '</button>';
+        return '<button type="button" class="atd-font-btn' + (f.id === fontDef.id ? ' on' : '') + '" data-font="' + f.id + '" style="font-family:' + f.family + '">' + toolName(f) + '</button>';
       }).join('') +
       '</div>' +
-      '  <div class="atd-row"><span class="atd-label">颜色</span>' +
+      '  <div class="atd-row"><span class="atd-label">' + t('anno.color') + '</span>' +
       TEXT_COLORS.map(function (c) {
-        return '<button type="button" class="atd-color-dot" data-color="' + c.color + '" title="' + c.name + '" style="background:' + c.color + '"></button>';
+        return '<button type="button" class="atd-color-dot" data-color="' + c.color + '" title="' + toolName(c) + '" style="background:' + c.color + '"></button>';
       }).join('') +
       '</div>' +
-      '  <div class="atd-row"><span class="atd-label">字号</span>' +
+      '  <div class="atd-row"><span class="atd-label">' + t('anno.fontSize') + '</span>' +
       '<input type="range" class="atd-size" min="14" max="32" value="18"></div>' +
-      '  <div class="atd-foot"><button type="button" class="btn ghost atd-cancel">取消</button>' +
-      '<button type="button" class="btn primary atd-ok">添加</button></div>' +
+      '  <div class="atd-foot"><button type="button" class="btn ghost atd-cancel">' + t('anno.cancel') + '</button>' +
+      '<button type="button" class="btn primary atd-ok">' + t('anno.add') + '</button></div>' +
       '</div>';
     document.body.appendChild(mask);
 
@@ -681,8 +686,8 @@
     /* 当前文章的笔记 */
     var myNotes = notes.filter(function (n) { return n.slug === state.slug; });
     panel.innerHTML =
-      '<div class="atp-head"><b>📝 临时笔记</b>' +
-      '<span class="atp-hint">仅你可见 · 自动保存</span>' +
+      '<div class="atp-head"><b>' + t('anno.tempTitle') + '</b>' +
+      '<span class="atp-hint">' + t('anno.tempHint') + '</span>' +
       '<span class="atp-close">×</span></div>' +
       '<div class="atp-body">' +
       (myNotes.length
@@ -691,14 +696,14 @@
             var dateStr = (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
             return '<div class="atp-note" data-id="' + n.id + '">' +
               '<div class="atp-note-meta">' + dateStr +
-              '  <button type="button" class="atp-note-del" data-del="' + n.id + '">删除</button></div>' +
+              '  <button type="button" class="atp-note-del" data-del="' + n.id + '">' + t('anno.tempDel') + '</button></div>' +
               '<div class="atp-note-content">' + esc(n.content) + '</div>' +
               '</div>';
           }).join('')
-        : '<div class="atp-empty">还没有本文的临时笔记。<br>在下方输入框写点什么吧～</div>') +
+        : '<div class="atp-empty">' + t('anno.tempEmpty') + '</div>') +
       '</div>' +
       '<div class="atp-editor">' +
-      '<textarea class="atp-input" placeholder="为这篇笔记写点临时想法（自动保存）…" rows="4"></textarea>' +
+      '<textarea class="atp-input" placeholder="' + t('anno.tempPlaceholder') + '" rows="4"></textarea>' +
       '</div>';
     document.body.appendChild(panel);
     state.panel = panel;
@@ -729,7 +734,7 @@
         statusEl.className = 'atp-save-status';
         panel.querySelector('.atp-editor').appendChild(statusEl);
       }
-      statusEl.textContent = '正在输入…';
+      statusEl.textContent = t('anno.typing');
       timer = setTimeout(function () {
         var all = loadTempNotes();
         all.push({
@@ -740,7 +745,7 @@
           updatedAt: Date.now()
         });
         saveTempNotes(all);
-        statusEl.textContent = '✓ 已保存 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+        statusEl.textContent = t('anno.savedAt', { t: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) });
         input.value = '';
       }, 800);
     });

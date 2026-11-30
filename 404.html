@@ -49,10 +49,27 @@
 <body>
   <main class="box">
     <div class="code">404</div>
-    <h1>这个页面不在手记里</h1>
-    <p>链接可能已经失效，或者地址输入有误。回到首页继续浏览全部笔记。</p>
-    <a href="./">返回文章首页</a>
-    <div class="hint">模块学习 MODULARITY · static site</div>
+    <h1 id="nfTitle">这个页面不在手记里</h1>
+    <p id="nfDesc">链接可能已经失效，或者地址输入有误。回到首页继续浏览全部笔记。</p>
+    <a href="./" id="nfBack">返回文章首页</a>
+    <div class="hint"><span id="nfBrand">模块学习</span> MODULARITY · static site</div>
   </main>
+  <script>
+  (function () {
+    var lang = 'zh-CN';
+    try {
+      var saved = localStorage.getItem('fn-lang');
+      if (saved) lang = saved;
+      else if ((navigator.language || '').toLowerCase().indexOf('en') === 0) lang = 'en';
+    } catch (e) {}
+    if (lang !== 'en') return;
+    document.documentElement.setAttribute('lang', 'en');
+    document.title = '404 · Page not found · MODULARITY';
+    document.getElementById('nfTitle').textContent = 'This page is not in the notebook';
+    document.getElementById('nfDesc').textContent = 'The link may have expired, or the address is incorrect. Go back to the home page to browse all notes.';
+    document.getElementById('nfBack').textContent = 'Back to all notes';
+    document.getElementById('nfBrand').textContent = 'Module Notes';
+  })();
+  </script>
 </body>
 </html>

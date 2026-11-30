@@ -16,6 +16,10 @@
 
   var FN = window.FNCommunity;
 
+  function t(key, params) {
+    return window.FNI18N ? window.FNI18N.t(key, params) : key;
+  }
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
@@ -28,15 +32,15 @@
 
   /* 相对时间 */
   function relTime(ts) {
-    var t = Number(ts) || 0;
-    if (!t) return '';
-    var diff = Date.now() - t;
-    if (diff < 60 * 1000) return '刚刚';
-    if (diff < 60 * 60 * 1000) return Math.floor(diff / 60000) + ' 分钟前';
-    if (diff < 24 * 3600 * 1000) return Math.floor(diff / 3600000) + ' 小时前';
-    if (diff < 7 * 24 * 3600 * 1000) return Math.floor(diff / 86400000) + ' 天前';
-    var d = new Date(t);
-    return (d.getMonth() + 1) + '月' + d.getDate() + '日';
+    var ms = Number(ts) || 0;
+    if (!ms) return '';
+    var diff = Date.now() - ms;
+    if (diff < 60 * 1000) return t('cmt.justNow');
+    if (diff < 60 * 60 * 1000) return t('cmt.minutesAgo', { n: Math.floor(diff / 60000) });
+    if (diff < 24 * 3600 * 1000) return t('cmt.hoursAgo', { n: Math.floor(diff / 3600000) });
+    if (diff < 7 * 24 * 3600 * 1000) return t('cmt.daysAgo', { n: Math.floor(diff / 86400000) });
+    var d = new Date(ms);
+    return t('cmt.monthDay', { m: d.getMonth() + 1, d: d.getDate() });
   }
 
   /* 把文字里的 http(s) 链接自动变成可点 <a>，并保留换行 */
@@ -52,7 +56,7 @@
     if (!images || !images.length) return '';
     return '<div class="cmt-images">' + images.map(function (src) {
       return '<a class="cmt-img" href="' + src + '" target="_blank" rel="noopener noreferrer">' +
-        '<img src="' + src + '" alt="评论图片" loading="lazy"></a>';
+        '<img src="' + src + '" alt="' + t('cmt.imgAlt') + '" loading="lazy"></a>';
     }).join('') + '</div>';
   }
 
@@ -61,19 +65,21 @@
     if (!files || !files.length) return '';
     return '<div class="cmt-files">' + files.map(function (f) {
       return '<a class="cmt-file" href="' + f.dataUrl + '" download="' + esc(f.name || 'file') + '">' +
-        '📎 ' + esc(f.name || '附件') + '</a>';
+        '📎 ' + esc(f.name || t('cmt.fileFallback')) + '</a>';
     }).join('') + '</div>';
   }
 
   /* 渲染单条评论（删除后已物理消失，这里只渲染有效评论） */
   function renderItem(c, currentName) {
     var mine = currentName && c.user === currentName;
+    var uname = c.user || t('cmt.anon');
+    if (uname === '我') uname = t('c.me');
     return '<div class="cmt-item">' +
       '  <div class="cmt-head">' +
-      '    <span class="cmt-user">💬 ' + esc(c.user || '匿名') + (mine ? '（我）' : '') + '</span>' +
+      '    <span class="cmt-user">💬 ' + esc(uname) + (mine ? t('cmt.me') : '') + '</span>' +
       '    <span class="cmt-head-right">' +
       '      <span class="cmt-time">' + esc(relTime(c.at)) + '</span>' +
-      (mine ? '<button type="button" class="cmt-del-btn" data-id="' + esc(c.id) + '">删除</button>' : '') +
+      (mine ? '<button type="button" class="cmt-del-btn" data-id="' + esc(c.id) + '">' + t('cmt.del') + '</button>' : '') +
       '    </span>' +
       '  </div>' +
       (c.text ? '<div class="cmt-text">' + linkify(c.text) + '</div>' : '') +
@@ -84,7 +90,7 @@
 
   function renderList(comments) {
     if (!comments || !comments.length) {
-      return '<div class="cmt-empty">还没有评论，来抢沙发 🛋️</div>';
+      return '<div class="cmt-empty">' + t('cmt.empty') + '</div>';
     }
     var me = FN && FN.currentName ? FN.currentName() : '';
     return comments.map(function (c) { return renderItem(c, me); }).join('');
@@ -95,25 +101,25 @@
     var logged = FN && FN.isLoggedIn && FN.isLoggedIn();
     if (isGuest()) {
       return '<div class="cmt-composer cmt-composer-locked">' +
-        '  <p>游客模式只能浏览，<a href="auth.html">登录后</a>即可参与评论。</p>' +
+        '  <p>' + t('cmt.guestLocked') + '</p>' +
         '</div>';
     }
     if (!logged) {
       return '<div class="cmt-composer cmt-composer-locked">' +
-        '  <p><a href="javascript:;" id="cmtLoginBtn">登录</a>后参与评论（支持文字 / 图片 / 链接 / 附件）。</p>' +
+        '  <p>' + t('cmt.loginLocked') + '</p>' +
         '</div>';
     }
     return '<div class="cmt-composer">' +
-      '  <textarea id="cmtInput" class="cmt-input" rows="3" maxlength="500" placeholder="写下你的看法（≤500字，自动识别链接）…"></textarea>' +
+      '  <textarea id="cmtInput" class="cmt-input" rows="3" maxlength="500" placeholder="' + t('cmt.inputPlaceholder') + '"></textarea>' +
       '  <div class="cmt-attach-row">' +
-      '    <label class="cmt-attach-btn">🖼 图片<input type="file" id="cmtImgInput" accept="image/*" multiple hidden></label>' +
-      '    <label class="cmt-attach-btn">📎 文件/压缩包<input type="file" id="cmtFileInput" multiple hidden></label>' +
-      '    <span class="cmt-hint">图片 ≤3张 · 文件仅存本机（仅本人可见）</span>' +
+      '    <label class="cmt-attach-btn">' + t('cmt.attachImg') + '<input type="file" id="cmtImgInput" accept="image/*" multiple hidden></label>' +
+      '    <label class="cmt-attach-btn">' + t('cmt.attachFile') + '<input type="file" id="cmtFileInput" multiple hidden></label>' +
+      '    <span class="cmt-hint">' + t('cmt.hint') + '</span>' +
       '  </div>' +
       '  <div class="cmt-preview" id="cmtPreview"></div>' +
       '  <div class="cmt-foot">' +
-      '    <span class="cmt-hint">以 <b>' + esc(FN.currentName()) + '</b> 发表 · 每分钟限 3 条</span>' +
-      '    <button type="button" class="btn primary sm" id="cmtSubmitBtn">发表评论</button>' +
+      '    <span class="cmt-hint">' + t('cmt.postAs', { name: esc(FN.currentName()) }) + '</span>' +
+      '    <button type="button" class="btn primary sm" id="cmtSubmitBtn">' + t('cmt.submit') + '</button>' +
       '  </div>' +
       '  <div class="cmt-state" id="cmtState"></div>' +
       '</div>';
@@ -161,9 +167,9 @@
 
     container.innerHTML =
       '<section class="comments-block" id="commentsBlock">' +
-      '  <h3 class="cmt-title">💭 评论区 <span class="cmt-count" id="cmtCount"></span></h3>' +
+      '  <h3 class="cmt-title">' + t('cmt.title') + ' <span class="cmt-count" id="cmtCount"></span></h3>' +
       renderComposer() +
-      '  <div class="cmt-list" id="cmtList"><div class="cmt-loading">评论加载中…</div></div>' +
+      '  <div class="cmt-list" id="cmtList"><div class="cmt-loading">' + t('cmt.loading') + '</div></div>' +
       '</section>';
 
     var listBox = container.querySelector('#cmtList');
@@ -190,9 +196,9 @@
       try {
         var comments = await FN.fetchComments(post);
         listBox.innerHTML = renderList(comments);
-        countBox.textContent = comments.length ? '（' + comments.length + ' 条）' : '';
+        countBox.textContent = comments.length ? t('cmt.count', { n: comments.length }) : '';
       } catch (e) {
-        listBox.innerHTML = '<div class="cmt-empty">评论加载失败：' + esc(e && e.message ? e.message : '网络错误') + '</div>';
+        listBox.innerHTML = '<div class="cmt-empty">' + t('cmt.loadFail', { msg: esc(e && e.message ? e.message : t('cmt.networkError')) }) + '</div>';
       }
     }
     refresh();
@@ -202,17 +208,17 @@
       var btn = e.target.closest ? e.target.closest('.cmt-del-btn') : null;
       if (!btn) return;
       var commentId = btn.getAttribute('data-id');
-      if (!window.confirm('确定删除这条评论吗？删除后不可恢复。')) return;
+      if (!window.confirm(t('cmt.confirmDel'))) return;
       btn.disabled = true;
-      btn.textContent = '删除中…';
+      btn.textContent = t('cmt.deleting');
       try {
         await FN.deleteComment(post, commentId);
         refresh();
       } catch (err) {
-        var msg = err && err.message ? err.message : '删除失败';
+        var msg = err && err.message ? err.message : t('cmt.delFail');
         alert(msg);
         btn.disabled = false;
-        btn.textContent = '删除';
+        btn.textContent = t('cmt.del');
       }
     });
 
@@ -236,14 +242,14 @@
         var files = Array.prototype.slice.call(imgInput.files || []);
         for (var i = 0; i < files.length; i++) {
           if (pendingImages.length >= 3) {
-            if (stateBox) stateBox.textContent = '⚠ 最多 3 张图片';
+            if (stateBox) stateBox.textContent = t('cmt.maxImages');
             break;
           }
           try {
             var src = await compressImage(files[i]);
             pendingImages.push(src);
           } catch (e) {
-            if (stateBox) stateBox.textContent = '⚠ 图片压缩失败：' + files[i].name;
+            if (stateBox) stateBox.textContent = t('cmt.compressFail', { name: files[i].name });
           }
         }
         imgInput.value = '';
@@ -258,7 +264,7 @@
         var files = Array.prototype.slice.call(fileInput.files || []);
         files.forEach(function (f) {
           if (f.size > 5 * 1024 * 1024) {   /* 单文件 ≤5MB */
-            if (stateBox) stateBox.textContent = '⚠ 文件「' + f.name + '」超过 5MB，已跳过';
+            if (stateBox) stateBox.textContent = t('cmt.fileTooLarge', { name: f.name });
             return;
           }
           var reader = new FileReader();
@@ -291,11 +297,11 @@
       submitBtn.addEventListener('click', async function () {
         var text = input.value.trim();
         if (!text && !pendingImages.length && !pendingFiles.length) {
-          if (stateBox) stateBox.textContent = '⚠ 请先写点内容或加图片/文件';
+          if (stateBox) stateBox.textContent = t('cmt.needContent');
           return;
         }
         submitBtn.disabled = true;
-        submitBtn.textContent = '发表中…';
+        submitBtn.textContent = t('cmt.posting');
         if (stateBox) stateBox.textContent = '';
         try {
           /* 远端走 Worker 时只发图片，文件留本机降级 */
@@ -321,12 +327,12 @@
           pendingImages = [];
           pendingFiles = [];
           refreshPreview();
-          if (stateBox) { stateBox.textContent = '✓ 已发表'; stateBox.className = 'cmt-state ok'; }
+          if (stateBox) { stateBox.textContent = t('cmt.posted'); stateBox.className = 'cmt-state ok'; }
           refresh();
         } catch (e) {
-          var msg = e && e.message ? e.message : '发表失败';
+          var msg = e && e.message ? e.message : t('cmt.postFail');
           if (msg === 'need-login') {
-            if (stateBox) stateBox.textContent = '⚠ 登录已过期，正在打开登录窗…';
+            if (stateBox) stateBox.textContent = t('cmt.sessionExpired');
             if (FN && FN.openAuthModal) {
               FN.openAuthModal('login', function () { mount(container, post); refresh(); });
             }
@@ -335,7 +341,7 @@
           }
         } finally {
           submitBtn.disabled = false;
-          submitBtn.textContent = '发表评论';
+          submitBtn.textContent = t('cmt.submit');
         }
       });
     }

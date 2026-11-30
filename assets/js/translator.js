@@ -9,14 +9,18 @@
 (function () {
   'use strict';
 
-  /* 语言表：code 给接口用，label 给下拉菜单用 */
+  function t(key, params) {
+    return window.FNI18N ? window.FNI18N.t(key, params) : key;
+  }
+
+  /* 语言表：code 给接口用，nameKey 给下拉菜单用 */
   var LANGS = [
-    { code: 'zh-CN', name: '中文' },
-    { code: 'en',    name: '英语' },
-    { code: 'fr',    name: '法语' },
-    { code: 'ru',    name: '俄语' },
-    { code: 'ja',    name: '日语' },
-    { code: 'ko',    name: '韩语' }
+    { code: 'zh-CN', nameKey: 'tr.langZh' },
+    { code: 'en',    nameKey: 'tr.langEn' },
+    { code: 'fr',    nameKey: 'tr.langFr' },
+    { code: 'ru',    nameKey: 'tr.langRu' },
+    { code: 'ja',    nameKey: 'tr.langJa' },
+    { code: 'ko',    nameKey: 'tr.langKo' }
   ];
   var LS_FROM = 'fn-trans-from';
   var LS_TO = 'fn-trans-to';
@@ -32,7 +36,7 @@
     if (!res.ok) throw new Error('MyMemory HTTP ' + res.status);
     var data = await res.json();
     var out = data && data.responseData && data.responseData.translatedText;
-    if (!out) throw new Error('MyMemory 无返回');
+    if (!out) throw new Error(t('tr.errEmpty', { p: 'MyMemory' }));
     return String(out);
   }
 
@@ -53,7 +57,7 @@
     if (!res.ok) throw new Error('Google HTTP ' + res.status);
     var data = await res.json();
     /* 返回结构：[[ [译文, 原文, ...], ... ], 源语言, ...] */
-    if (!Array.isArray(data) || !Array.isArray(data[0])) throw new Error('Google 无返回');
+    if (!Array.isArray(data) || !Array.isArray(data[0])) throw new Error(t('tr.errEmpty', { p: 'Google' }));
     return data[0].map(function (seg) { return seg && seg[0] ? seg[0] : ''; }).join('');
   }
 
@@ -71,12 +75,12 @@
         var out = await p.fn(text, from, to);
         if (out && out !== text) return { text: out, provider: p.name };
         /* 译文等于原文（极少数空转）：继续试下一个 */
-        lastErr = new Error(p.name + ' 返回空');
+        lastErr = new Error(t('tr.errEmpty', { p: p.name }));
       } catch (e) {
         lastErr = e;
       }
     }
-    throw lastErr || new Error('翻译服务不可用');
+    throw lastErr || new Error(t('tr.errUnavailable'));
   }
 
   /* ---------------- UI 弹窗 ---------------- */
@@ -89,9 +93,9 @@
   }
 
   function langOptions(selected, includeAuto) {
-    var html = includeAuto ? '<option value="auto">自动检测</option>' : '';
+    var html = includeAuto ? '<option value="auto">' + t('tr.auto') + '</option>' : '';
     return html + LANGS.map(function (l) {
-      return '<option value="' + l.code + '"' + (l.code === selected ? ' selected' : '') + '>' + l.name + '</option>';
+      return '<option value="' + l.code + '"' + (l.code === selected ? ' selected' : '') + '>' + t(l.nameKey) + '</option>';
     }).join('');
   }
 
@@ -111,24 +115,24 @@
     panel.className = 'ed-mask';
     panel.innerHTML =
       '<div class="ed-modal tr-modal">' +
-      '  <div class="ed-head"><b>AI 在线翻译</b>' +
+      '  <div class="ed-head"><b>' + t('tr.title') + '</b>' +
       '    <button type="button" class="ed-x">×</button></div>' +
       '  <div class="ed-body">' +
       '    <div class="tr-lang-row">' +
       '      <select class="ed-input tr-select" id="trFrom">' + langOptions(savedFrom, true) + '</select>' +
-      '      <button type="button" class="tr-swap" id="trSwap" title="交换源语言与目标语言">⇄</button>' +
+      '      <button type="button" class="tr-swap" id="trSwap" title="' + t('tr.swapTitle') + '">⇄</button>' +
       '      <select class="ed-input tr-select" id="trTo">' + langOptions(savedTo, false) + '</select>' +
       '    </div>' +
       '    <textarea class="ed-textarea tr-area" id="trSrc" rows="6" ' +
-      '      placeholder="输入要翻译的内容，支持中 / 英 / 法 / 俄 / 日 / 韩 互译…" spellcheck="false"></textarea>' +
-      '    <div class="tr-out" id="trOut"><span class="tr-placeholder">译文将显示在这里</span></div>' +
+      '      placeholder="' + t('tr.srcPlaceholder') + '" spellcheck="false"></textarea>' +
+      '    <div class="tr-out" id="trOut"><span class="tr-placeholder">' + t('tr.placeholder') + '</span></div>' +
       '    <div class="ed-save-state" id="trState"></div>' +
       '  </div>' +
       '  <div class="ed-foot"><span class="ed-save-state" id="trMeta"></span>' +
       '    <span class="ed-actions">' +
-      '    <button type="button" class="btn ghost" id="trClear">清空</button>' +
-      '    <button type="button" class="btn ghost" id="trCopy">复制译文</button>' +
-      '    <button type="button" class="btn primary" id="trGo">翻译</button>' +
+      '    <button type="button" class="btn ghost" id="trClear">' + t('tr.clear') + '</button>' +
+      '    <button type="button" class="btn ghost" id="trCopy">' + t('tr.copy') + '</button>' +
+      '    <button type="button" class="btn primary" id="trGo">' + t('tr.go') + '</button>' +
       '  </span></div></div>';
 
     document.body.appendChild(panel);
@@ -151,7 +155,7 @@
     /* 交换语言（自动检测时不交换） */
     $('#trSwap').addEventListener('click', function () {
       var f = $('#trFrom'), t = $('#trTo');
-      if (f.value === 'auto') { stateI.textContent = '⚠ 源语言为「自动检测」时无法交换，先指定源语言'; return; }
+      if (f.value === 'auto') { stateI.textContent = t('tr.swapAuto'); return; }
       var tmp = f.value; f.value = t.value; t.value = tmp;
       if (srcI.value) doTranslate();
     });
@@ -161,7 +165,7 @@
     srcI.addEventListener('input', function () {
       clearTimeout(debounce);
       var text = srcI.value.trim();
-      if (!text) { outI.innerHTML = '<span class="tr-placeholder">译文将显示在这里</span>'; metaI.textContent = ''; return; }
+      if (!text) { outI.innerHTML = '<span class="tr-placeholder">' + t('tr.placeholder') + '</span>'; metaI.textContent = ''; return; }
       debounce = setTimeout(doTranslate, 500);
     });
 
@@ -170,26 +174,26 @@
       if (!text) return;
       var from = $('#trFrom').value;
       var to = $('#trTo').value;
-      if (from === to) { outI.innerHTML = '<span class="tr-placeholder">源语言与目标语言相同</span>'; return; }
+      if (from === to) { outI.innerHTML = '<span class="tr-placeholder">' + t('tr.same') + '</span>'; return; }
 
-      stateI.textContent = '翻译中…';
+      stateI.textContent = t('tr.translating');
       metaI.textContent = '';
       try {
         var res = await translate(text, from, to);
         outI.textContent = res.text;
         stateI.textContent = '✓';
-        metaI.textContent = 'via ' + res.provider;
+        metaI.textContent = t('tr.via', { p: res.provider });
         savePrefs();
       } catch (e) {
-        outI.innerHTML = '<span class="tr-placeholder">⚠ ' + esc(e.message || '翻译失败，请检查网络后重试') + '</span>';
-        stateI.textContent = '⚠ 翻译失败';
+        outI.innerHTML = '<span class="tr-placeholder">⚠ ' + esc(e.message || t('tr.failDefault')) + '</span>';
+        stateI.textContent = t('tr.failed');
       }
     }
 
     $('#trGo').addEventListener('click', doTranslate);
     $('#trClear').addEventListener('click', function () {
       srcI.value = '';
-      outI.innerHTML = '<span class="tr-placeholder">译文将显示在这里</span>';
+      outI.innerHTML = '<span class="tr-placeholder">' + t('tr.placeholder') + '</span>';
       stateI.textContent = ''; metaI.textContent = '';
       srcI.focus();
     });
@@ -197,7 +201,7 @@
       var text = outI.textContent;
       if (!text || outI.querySelector('.tr-placeholder')) return;
       var done = function () {
-        stateI.textContent = '✓ 已复制';
+        stateI.textContent = t('tr.copied');
         setTimeout(function () { stateI.textContent = ''; }, 1500);
       };
       if (navigator.clipboard && navigator.clipboard.writeText) {

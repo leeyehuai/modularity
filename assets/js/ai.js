@@ -18,6 +18,9 @@
   'use strict';
 
   var FN = window.FNCommunity || null;
+  function t(key, params) {
+    return window.FNI18N ? window.FNI18N.t(key, params) : key;
+  }
   var API_BASE = 'https://notes-api.3229573185.workers.dev';
 
   /* ---------------- 工具 ---------------- */
@@ -82,7 +85,7 @@
   /* 调用 Worker AI 代理 */
   async function aiPost(path, payload) {
     if (!FN || !FN.isLoggedIn()) {
-      throw new Error('请先登录后使用 AI 助手');
+      throw new Error(t('ai.needLogin'));
     }
     var res = await fetch(API_BASE + path, {
       method: 'POST',
@@ -90,8 +93,8 @@
       body: JSON.stringify(payload)
     });
     var data;
-    try { data = await res.json(); } catch (e) { data = { error: 'AI 服务返回异常' }; }
-    if (!res.ok || data.error) throw new Error(data.error || ('AI 服务错误 ' + res.status));
+    try { data = await res.json(); } catch (e) { data = { error: t('ai.badResponse') }; }
+    if (!res.ok || data.error) throw new Error(data.error || t('ai.serviceError', { n: res.status }));
     return data;
   }
 
@@ -106,10 +109,10 @@
     if (!bar) return;
     bar.innerHTML =
       '<div class="ai-bar" id="aiBarInner">' +
-      '  <span class="ai-bar-title">✨ AI 助手</span>' +
-      '  <button type="button" class="ai-btn" data-ai="summary">📝 300字摘要</button>' +
-      '  <button type="button" class="ai-btn" data-ai="points">🎯 核心考点</button>' +
-      '  <button type="button" class="ai-btn" data-ai="expand">🚀 拓展知识点</button>' +
+      '  <span class="ai-bar-title">' + t('ai.title') + '</span>' +
+      '  <button type="button" class="ai-btn" data-ai="summary">' + t('ai.summary') + '</button>' +
+      '  <button type="button" class="ai-btn" data-ai="points">' + t('ai.points') + '</button>' +
+      '  <button type="button" class="ai-btn" data-ai="expand">' + t('ai.expand') + '</button>' +
       '  <span class="ai-bar-tip" id="aiBarTip"></span>' +
       '</div>' +
       '<div class="ai-panel" id="aiPanel" hidden></div>';
@@ -129,9 +132,9 @@
     if (!panel) return;
 
     btn.disabled = true;
-    if (tip) tip.textContent = '正在思考…';
+    if (tip) tip.textContent = t('ai.thinking');
     panel.hidden = false;
-    panel.innerHTML = '<div class="ai-loading">✨ AI 正在阅读笔记，请稍候…</div>';
+    panel.innerHTML = '<div class="ai-loading">' + t('ai.reading') + '</div>';
 
     try {
       var data = await aiPost('/api/ai/summarize', {
@@ -142,7 +145,7 @@
       panel.innerHTML =
         '<div class="ai-panel-head">' +
         '  <span>' + esc(btn.textContent) + '</span>' +
-        '  <button type="button" class="ai-close" id="aiClose">收起</button>' +
+        '  <button type="button" class="ai-close" id="aiClose">' + t('ai.collapse') + '</button>' +
         '</div>' +
         '<div class="ai-body" id="aiBody">' + mdLite(data.text) + '</div>';
       document.getElementById('aiClose').addEventListener('click', function () { panel.hidden = true; });
@@ -167,7 +170,7 @@
     var floatBtn = document.createElement('button');
     floatBtn.type = 'button';
     floatBtn.className = 'ai-explain-fab';
-    floatBtn.textContent = '💡 AI 讲解';
+    floatBtn.textContent = t('ai.explain');
     floatBtn.hidden = true;
     document.body.appendChild(floatBtn);
 
@@ -209,8 +212,8 @@
     fab.type = 'button';
     fab.id = 'aiChatFab';
     fab.className = 'ai-chat-fab';
-    fab.innerHTML = '🤖<span class="ai-fab-label">AI 问答</span>';
-    fab.title = 'AI 学习助手：基于你的笔记回答问题';
+    fab.innerHTML = '🤖<span class="ai-fab-label">' + t('ai.qa') + '</span>';
+    fab.title = t('ai.fabTitle');
     document.body.appendChild(fab);
 
     var box = document.createElement('div');
@@ -218,15 +221,15 @@
     box.className = 'ai-chat-box ai-chat-hidden';
     box.innerHTML =
       '<header class="ai-chat-head">' +
-      '  <div class="ai-chat-title">🤖 AI 学习助手</div>' +
-      '  <button type="button" class="ai-chat-close" id="aiChatClose" title="最小化到右下角">×</button>' +
+      '  <div class="ai-chat-title">' + t('ai.chatTitle') + '</div>' +
+      '  <button type="button" class="ai-chat-close" id="aiChatClose" title="' + t('ai.minimize') + '">×</button>' +
       '</header>' +
       '<div class="ai-chat-messages" id="aiChatMsgs">' +
-      '  <div class="ai-msg ai-msg-bot">👋 你好！我会先在你的笔记库里检索相关内容再回答。试试问：<br>· 二重积分换序怎么理解？<br>· TypeScript 泛型的约束怎么写？</div>' +
+      '  <div class="ai-msg ai-msg-bot ai-msg-greeting">' + t('ai.greeting') + '</div>' +
       '</div>' +
       '<form class="ai-chat-input" id="aiChatForm">' +
-      '  <textarea id="aiChatText" rows="2" placeholder="基于你的笔记提问…（Enter 发送，Shift+Enter 换行）"></textarea>' +
-      '  <button type="submit" id="aiChatSend">发送</button>' +
+      '  <textarea id="aiChatText" rows="2" placeholder="' + t('ai.chatPlaceholder') + '"></textarea>' +
+      '  <button type="submit" id="aiChatSend">' + t('ai.send') + '</button>' +
       '</form>';
     document.body.appendChild(box);
 
@@ -264,6 +267,33 @@
   function scrollChat() {
     var m = document.getElementById('aiChatMsgs');
     if (m) m.scrollTop = m.scrollHeight;
+  }
+
+  /* 语言切换后刷新 AI 旁的所有静态文案（悬浮球 / 摘要条 / 对话框） */
+  function refreshAiText() {
+    var fab = document.getElementById('aiChatFab');
+    if (fab) {
+      var lab = fab.querySelector('.ai-fab-label');
+      if (lab) lab.textContent = t('ai.qa');
+      fab.title = t('ai.fabTitle');
+    }
+    var barTitle = document.querySelector('.ai-bar-title');
+    if (barTitle) barTitle.textContent = t('ai.title');
+    var barMap = { summary: 'ai.summary', points: 'ai.points', expand: 'ai.expand' };
+    Object.keys(barMap).forEach(function (k) {
+      var b = document.querySelector('.ai-bar [data-ai="' + k + '"]');
+      if (b) b.textContent = t(barMap[k]);
+    });
+    var ct = document.querySelector('.ai-chat-title');
+    if (ct) ct.textContent = t('ai.chatTitle');
+    var cl = document.getElementById('aiChatClose');
+    if (cl) cl.title = t('ai.minimize');
+    var ta = document.getElementById('aiChatText');
+    if (ta) ta.placeholder = t('ai.chatPlaceholder');
+    var send = document.getElementById('aiChatSend');
+    if (send) send.textContent = t('ai.send');
+    var greet = document.querySelector('.ai-msg-greeting');
+    if (greet) greet.innerHTML = t('ai.greeting');
   }
 
   function appendMsg(role, html) {
@@ -333,7 +363,7 @@
     appendMsg('user', esc(question));
     var sending = document.createElement('div');
     sending.className = 'ai-msg ai-msg-bot ai-loading';
-    sending.textContent = '✨ 正在检索你的笔记并思考…';
+    sending.textContent = t('ai.searching');
     document.getElementById('aiChatMsgs').appendChild(sending);
     scrollChat();
 
@@ -342,7 +372,7 @@
       var data = await aiPost('/api/ai/ask', { question: question, notes: notes });
       sending.remove();
       var src = (data.usedNotes && data.usedNotes.length)
-        ? '<div class="ai-src">参考笔记：' + data.usedNotes.map(esc).join('、') + '</div>' : '';
+        ? '<div class="ai-src">' + t('ai.sources', { list: data.usedNotes.map(esc).join(t('quiz.sep')) }) + '</div>' : '';
       appendMsg('bot', mdLite(data.text) + src);
     } catch (e) {
       sending.remove();
@@ -356,8 +386,8 @@
     var box = document.getElementById('aiChatBox');
     box.classList.remove('ai-chat-hidden');
     if (opts && opts.via === 'explain' && opts.question) {
-      appendMsg('user', '💡 请讲解这道题：<br>' + esc(opts.question.slice(0, 600)));
-      sendChat('请讲解这道题：' + opts.question);
+      appendMsg('user', t('ai.explainPrompt') + '<br>' + esc(opts.question.slice(0, 600)));
+      sendChat(t('ai.explainSend') + opts.question);
     }
   }
 
@@ -385,4 +415,5 @@
   } else {
     ensureChatBox();
   }
+  window.addEventListener('fn-langchange', refreshAiText);
 })();

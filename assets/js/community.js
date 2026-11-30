@@ -12,6 +12,10 @@
 (function () {
   'use strict';
 
+  function t(key, params) {
+    return window.FNI18N ? window.FNI18N.t(key, params) : key;
+  }
+
   /* ★ 你的 Worker 地址 */
   var API_BASE = 'https://notes-api.3229573185.workers.dev';
 
@@ -101,8 +105,8 @@
   async function localRegister(email, password, nickname) {
     var accounts = localAccounts();
     var key = email.toLowerCase();
-    if (accounts.some(function (a) { return a.email === key; })) throw new Error('该邮箱已注册，直接登录即可');
-    if (nickname && accounts.some(function (a) { return a.nickname === nickname; })) throw new Error('该昵称已被占用');
+    if (accounts.some(function (a) { return a.email === key; })) throw new Error(t('c.errEmailRegistered'));
+    if (nickname && accounts.some(function (a) { return a.nickname === nickname; })) throw new Error(t('c.errNickTaken'));
     accounts.push({
       email: key,
       nickname: nickname || email.split('@')[0],
@@ -119,8 +123,8 @@
     var hit = accounts.find(function (a) {
       return a.email === key || a.nickname.toLowerCase() === key;
     });
-    if (!hit) throw new Error('该账号尚未注册');
-    if (hit.ph !== await hashLocal(hit.email + '::' + password)) throw new Error('密码错误');
+    if (!hit) throw new Error(t('c.errNoAccount'));
+    if (hit.ph !== await hashLocal(hit.email + '::' + password)) throw new Error(t('c.errWrongPwd'));
     return hit;
   }
 
@@ -132,8 +136,8 @@
     var hit = accounts.find(function (a) {
       return a.email === key || a.nickname.toLowerCase() === key;
     });
-    if (!hit) throw new Error('该账号不存在');
-    if (hit.email !== ekey) throw new Error('邮箱与账号不匹配');
+    if (!hit) throw new Error(t('c.errAccountNotFound'));
+    if (hit.email !== ekey) throw new Error(t('c.errEmailMismatch'));
     hit.ph = await hashLocal(hit.email + '::' + newPassword);
     saveLocalAccounts(accounts);
   }
@@ -148,8 +152,8 @@
   /* 修改密码：校验旧密码；改完保持当前会话不退出 */
   async function changePassword(oldPwd, newPwd) {
     var hit = currentAccount();
-    if (!hit) throw new Error('当前未登录');
-    if (hit.ph !== await hashLocal(hit.email + '::' + oldPwd)) throw new Error('旧密码错误');
+    if (!hit) throw new Error(t('c.errNotLoggedIn'));
+    if (hit.ph !== await hashLocal(hit.email + '::' + oldPwd)) throw new Error(t('c.errOldPwd'));
     hit.ph = await hashLocal(hit.email + '::' + newPwd);
     saveLocalAccounts(localAccounts());
     /* 改密后不强制登出，当前会话继续有效；下次登录用新密码 */
@@ -157,14 +161,14 @@
 
   /* 修改昵称：本地表 + 全局 profile 同步 */
   function changeNickname(nickname) {
-    if (!nickname || nickname.length < 2 || nickname.length > 24) throw new Error('昵称需为 2-24 位');
+    if (!nickname || nickname.length < 2 || nickname.length > 24) throw new Error(t('c.errNickLen'));
     var hit = currentAccount();
-    if (!hit) throw new Error('当前未登录');
+    if (!hit) throw new Error(t('c.errNotLoggedIn'));
     var accounts = localAccounts();
     var dup = accounts.find(function (a) {
       return a.email !== hit.email && a.nickname.toLowerCase() === nickname.toLowerCase();
     });
-    if (dup) throw new Error('该昵称已被占用');
+    if (dup) throw new Error(t('c.errNickTaken'));
     hit.nickname = nickname;
     saveLocalAccounts(accounts);
     state.name = nickname;
@@ -205,7 +209,7 @@
   }
   function saveAvatar(dataUrl) {
     var email = (state.email || '').toLowerCase();
-    if (!email) throw new Error('当前未登录');
+    if (!email) throw new Error(t('c.errNotLoggedIn'));
     var all = {};
     try { all = JSON.parse(localStorage.getItem(LS_AVATAR) || '{}'); } catch (e) {}
     if (dataUrl) {
@@ -216,7 +220,7 @@
     try {
       localStorage.setItem(LS_AVATAR, JSON.stringify(all));
     } catch (e) {
-      throw new Error('头像过大，保存失败（浏览器本地空间不足），请换一张较小的图片');
+      throw new Error(t('c.errAvatarTooLarge'));
     }
   }
 
@@ -288,7 +292,7 @@
     /* 安全防御：用户已填验证码但 captchaId 为空，
        此时若发请求必然被远端 400 拒绝，绝不能让它降级到本地注册放行 */
     if (captcha && captcha.code && !captcha.id) {
-      throw new Error('验证码未加载完成，请刷新验证码后重试');
+      throw new Error(t('c.errCaptchaNotReady'));
     }
 
     /* 核心修复：不再先 ping 探测，直接尝试发注册请求到 Worker。
@@ -327,7 +331,7 @@
     /* 安全防御：用户已填验证码但 captchaId 为空（图未加载好），
        此时若发请求必然被远端 400 拒绝，绝不能让它降级到本地登录放行 */
     if (captcha && captcha.code && !captcha.id) {
-      throw new Error('验证码未加载完成，请刷新验证码后重试');
+      throw new Error(t('c.errCaptchaNotReady'));
     }
 
     /* 核心修复：不再先 ping 探测（探测可能因浏览器插件/代理误报失败），
@@ -578,13 +582,13 @@
    */
   async function postComment(post, text, images) {
     var key = post && (post.issueNumber || post.slug);
-    if (!key) throw new Error('无法定位文章');
+    if (!key) throw new Error(t('c.errNoPost'));
     var clean = String(text == null ? '' : text).trim();
     var safeImages = Array.isArray(images) ? images.filter(function (s) {
       return typeof s === 'string' && s.indexOf('data:image/') === 0 && s.length <= 400 * 1024 / 0.75;
     }).slice(0, 3) : [];
-    if (!clean && safeImages.length === 0) throw new Error('评论需要文字或至少一张图片');
-    if (clean.length > 500) throw new Error('评论不能超过 500 字');
+    if (!clean && safeImages.length === 0) throw new Error(t('c.errCommentNeedContent'));
+    if (clean.length > 500) throw new Error(t('c.errCommentTooLong'));
 
     /* 远端有 issueNumber → 走 Worker */
     if (post.issueNumber && state.usingRemote) {
@@ -614,7 +618,7 @@
    */
   async function deleteComment(post, commentId) {
     var key = post && (post.issueNumber || post.slug);
-    if (!key) throw new Error('无法定位文章');
+    if (!key) throw new Error(t('c.errNoPost'));
 
     /* 远端：有 issueNumber 且已登录 → 走 Worker */
     if (post.issueNumber && state.usingRemote && state.token) {
@@ -625,9 +629,9 @@
     /* 本机降级：从数组里物理移除 */
     var list = loadLocalComments(key);
     var idx = list.findIndex(function (c) { return String(c.id) === String(commentId); });
-    if (idx === -1) throw new Error('评论不存在');
+    if (idx === -1) throw new Error(t('c.errCommentNotFound'));
     /* 仅本人可删：按本机 user 字段判断 */
-    if (list[idx].user !== state.name) throw new Error('只能删除自己发布的评论');
+    if (list[idx].user !== state.name) throw new Error(t('c.errCommentNotMine'));
     list.splice(idx, 1);
     saveLocalComments(key, list);
     return { ok: true };
@@ -639,10 +643,10 @@
   /* 验证码行模板：用 <img> 加载 Worker 签发的 SVG，答案不在前端出现 */
   function captchaRowHtml() {
     return '' +
-      '    <label class="ed-label">人机验证 * <span class="ed-hint">（输入右图数字，点击图片可刷新）</span></label>' +
+      '    <label class="ed-label">' + t('auth.captchaLabel') + ' <span class="ed-hint">' + t('auth.captchaHint') + '</span></label>' +
       '    <div class="cap-row">' +
-      '      <input class="ed-input cap-input" id="auCap" inputmode="numeric" maxlength="4" placeholder="4 位数字" autocomplete="off">' +
-      '      <img class="cap-img" id="auCapImg" title="点击刷新" alt="验证码" style="width:100px;height:40px;border-radius:8px;cursor:pointer;background:rgba(111,135,245,.08)">' +
+      '      <input class="ed-input cap-input" id="auCap" inputmode="numeric" maxlength="4" placeholder="' + t('auth.captchaPlaceholder') + '" autocomplete="off">' +
+      '      <img class="cap-img" id="auCapImg" title="' + t('auth.captchaTitle') + '" alt="' + t('auth.captchaAlt') + '" style="width:100px;height:40px;border-radius:8px;cursor:pointer;background:rgba(111,135,245,.08)">' +
       '    </div>';
   }
 
@@ -665,53 +669,53 @@
     function renderBody(innerMode, presetEmail) {
       if (innerMode === 'register') {
         return '' +
-          '    <label class="ed-label">邮箱 *</label>' +
-          '    <input class="ed-input" id="auEmail" type="email" maxlength="64" placeholder="用于登录，保密不公开" autocomplete="email">' +
-          '    <label class="ed-label">昵称 *</label>' +
-          '    <input class="ed-input" id="auNick" maxlength="24" placeholder="2-24 位中英文/数字">' +
-          '    <label class="ed-label">密码 *</label>' +
-          '    <input class="ed-input" id="auPwd" type="password" maxlength="64" placeholder="至少 6 位" autocomplete="new-password">' +
-          '    <label class="ed-label">确认密码 *</label>' +
-          '    <input class="ed-input" id="auPwd2" type="password" maxlength="64" placeholder="再次输入密码" autocomplete="new-password">' +
+          '    <label class="ed-label">' + t('auth.emailLabel') + '</label>' +
+          '    <input class="ed-input" id="auEmail" type="email" maxlength="64" placeholder="' + t('auth.emailPlaceholder') + '" autocomplete="email">' +
+          '    <label class="ed-label">' + t('auth.nickLabel') + '</label>' +
+          '    <input class="ed-input" id="auNick" maxlength="24" placeholder="' + t('auth.nickPlaceholder') + '">' +
+          '    <label class="ed-label">' + t('auth.pwdLabel') + '</label>' +
+          '    <input class="ed-input" id="auPwd" type="password" maxlength="64" placeholder="' + t('auth.pwdPlaceholder') + '" autocomplete="new-password">' +
+          '    <label class="ed-label">' + t('auth.pwd2Label') + '</label>' +
+          '    <input class="ed-input" id="auPwd2" type="password" maxlength="64" placeholder="' + t('auth.pwd2Placeholder') + '" autocomplete="new-password">' +
           captchaRowHtml() +
-          '    <label class="cap-check"><input type="checkbox" id="auRemember"> 自动登录（下次进入网站免输入）</label>' +
+          '    <label class="cap-check"><input type="checkbox" id="auRemember"> ' + t('auth.remember') + '</label>' +
           '    <div class="ed-save-state" id="auState"></div>';
       }
       if (innerMode === 'forgot') {
         return '' +
-          '    <label class="ed-label">账号 * <span class="ed-hint">（注册时的邮箱或昵称）</span></label>' +
-          '    <input class="ed-input" id="auAccount" maxlength="64" placeholder="输入邮箱或昵称" autocomplete="username" value="' + esc(presetEmail || '') + '">' +
-          '    <label class="ed-label">绑定邮箱 *</label>' +
-          '    <input class="ed-input" id="auEmail" type="email" maxlength="64" placeholder="输入注册时使用的邮箱" autocomplete="email">' +
+          '    <label class="ed-label">' + t('auth.accountLabel') + ' <span class="ed-hint">' + t('auth.forgotAccountHint') + '</span></label>' +
+          '    <input class="ed-input" id="auAccount" maxlength="64" placeholder="' + t('auth.accountPlaceholder') + '" autocomplete="username" value="' + esc(presetEmail || '') + '">' +
+          '    <label class="ed-label">' + t('auth.bindEmailLabel') + '</label>' +
+          '    <input class="ed-input" id="auEmail" type="email" maxlength="64" placeholder="' + t('auth.bindEmailPlaceholder') + '" autocomplete="email">' +
           captchaRowHtml() +
-          '    <label class="ed-label">新密码 *</label>' +
-          '    <input class="ed-input" id="auPwd" type="password" maxlength="64" placeholder="至少 6 位" autocomplete="new-password">' +
-          '    <label class="ed-label">确认新密码 *</label>' +
-          '    <input class="ed-input" id="auPwd2" type="password" maxlength="64" placeholder="再次输入新密码" autocomplete="new-password">' +
+          '    <label class="ed-label">' + t('auth.newPwdLabel') + '</label>' +
+          '    <input class="ed-input" id="auPwd" type="password" maxlength="64" placeholder="' + t('auth.pwdPlaceholder') + '" autocomplete="new-password">' +
+          '    <label class="ed-label">' + t('auth.newPwd2Label') + '</label>' +
+          '    <input class="ed-input" id="auPwd2" type="password" maxlength="64" placeholder="' + t('auth.newPwd2Placeholder') + '" autocomplete="new-password">' +
           '    <div class="ed-save-state" id="auState"></div>';
       }
       /* login */
       return '' +
-        '    <label class="ed-label">账号 * <span class="ed-hint">（邮箱或昵称）</span></label>' +
-        '    <input class="ed-input" id="auAccount" maxlength="64" placeholder="输入邮箱或昵称" autocomplete="username" value="' + esc(presetEmail || '') + '">' +
-        '    <label class="ed-label">密码 *</label>' +
-        '    <input class="ed-input" id="auPwd" type="password" maxlength="64" placeholder="输入密码" autocomplete="current-password">' +
+        '    <label class="ed-label">' + t('auth.accountLabel') + ' <span class="ed-hint">' + t('auth.accountHint') + '</span></label>' +
+        '    <input class="ed-input" id="auAccount" maxlength="64" placeholder="' + t('auth.accountPlaceholder') + '" autocomplete="username" value="' + esc(presetEmail || '') + '">' +
+        '    <label class="ed-label">' + t('auth.pwdLabel') + '</label>' +
+        '    <input class="ed-input" id="auPwd" type="password" maxlength="64" placeholder="' + t('auth.pwdLoginPlaceholder') + '" autocomplete="current-password">' +
         captchaRowHtml() +
-        '    <label class="cap-check"><input type="checkbox" id="auRemember"' + (presetEmail ? ' checked' : '') + '> 自动登录（下次进入网站免输入）</label>' +
+        '    <label class="cap-check"><input type="checkbox" id="auRemember"' + (presetEmail ? ' checked' : '') + '> ' + t('auth.remember') + '</label>' +
         '    <div class="ed-save-state" id="auState"></div>' +
         '    <div class="auth-switch">' +
-        '      <a href="javascript:;" id="auGoForgot">忘记密码？</a>' +
-        '　还没有账号？<a href="javascript:;" id="auGoReg">未登录？先注册账号！</a>' +
+        '      <a href="javascript:;" id="auGoForgot">' + t('auth.forgotLink') + '</a>' +
+        '　' + t('auth.noAccount2') + '<a href="javascript:;" id="auGoReg">' + t('auth.goRegister2') + '</a>' +
         '    </div>';
     }
 
     function render(innerMode) {
-      var title = innerMode === 'login' ? '登录'
-        : innerMode === 'register' ? '注册新账号'
-        : '找回密码';
-      var okText = innerMode === 'login' ? '登录'
-        : innerMode === 'register' ? '注册并登录'
-        : '重置密码';
+      var title = innerMode === 'login' ? t('auth.tabLogin')
+        : innerMode === 'register' ? t('auth.tabRegister')
+        : t('auth.forgotTitle');
+      var okText = innerMode === 'login' ? t('auth.loginOk')
+        : innerMode === 'register' ? t('auth.registerOk')
+        : t('auth.forgotOk');
       mask.innerHTML =
         '<div class="ed-modal auth-modal">' +
         '  <div class="ed-head"><b>' + title + '</b>' +
@@ -719,8 +723,8 @@
         '  <div class="ed-body">' + renderBody(innerMode, state.email) + '</div>' +
         '  <div class="ed-foot"><span></span><span class="ed-actions">' +
         (innerMode !== 'login'
-          ? '<button type="button" class="btn ghost" id="auBackLogin">返回登录</button>'
-          : '<button type="button" class="btn ghost" id="auCancel">取消</button>') +
+          ? '<button type="button" class="btn ghost" id="auBackLogin">' + t('auth.backLogin') + '</button>'
+          : '<button type="button" class="btn ghost" id="auCancel">' + t('auth.cancel') + '</button>') +
         '    <button type="button" class="btn primary" id="auOk">' + okText + '</button>' +
         '  </span></div></div>';
 
@@ -745,10 +749,10 @@
           var pwd = $('#auPwd').value;
           var cap = $('#auCap').value.trim();
           var stateI = $('#auState');
-          if (!account) { stateI.textContent = '⚠ 请输入邮箱或昵称'; return; }
-          if (!pwd) { stateI.textContent = '⚠ 请输入密码'; return; }
-          if (!cap) { stateI.textContent = '⚠ 请输入右侧验证码'; return; }
-          stateI.textContent = '登录中…';
+          if (!account) { stateI.textContent = t('auth.errAccount'); return; }
+          if (!pwd) { stateI.textContent = t('auth.errPwd'); return; }
+          if (!cap) { stateI.textContent = t('auth.errCaptcha'); return; }
+          stateI.textContent = t('auth.logging');
           try {
             await login(account, pwd, $('#auRemember').checked, { id: captchaState.id, code: cap });
             close();
@@ -772,12 +776,12 @@
           var pwd2 = $('#auPwd2').value;
           var cap = $('#auCap').value.trim();
           var stateI = $('#auState');
-          if (!EMAIL_RE.test(email)) { stateI.textContent = '⚠ 请输入正确的邮箱地址'; return; }
-          if (nick.length < 2 || nick.length > 24) { stateI.textContent = '⚠ 昵称需为 2-24 位'; return; }
-          if (pwd.length < 6) { stateI.textContent = '⚠ 密码至少 6 位'; return; }
-          if (pwd !== pwd2) { stateI.textContent = '⚠ 两次输入的密码不一致'; return; }
-          if (!cap) { stateI.textContent = '⚠ 请输入右侧验证码'; return; }
-          stateI.textContent = '注册中…';
+          if (!EMAIL_RE.test(email)) { stateI.textContent = t('auth.errEmail'); return; }
+          if (nick.length < 2 || nick.length > 24) { stateI.textContent = t('auth.errNick'); return; }
+          if (pwd.length < 6) { stateI.textContent = t('auth.errPwdShort'); return; }
+          if (pwd !== pwd2) { stateI.textContent = t('auth.errPwdMismatch'); return; }
+          if (!cap) { stateI.textContent = t('auth.errCaptcha'); return; }
+          stateI.textContent = t('auth.registering');
           try {
             await register(nick, email, pwd, $('#auRemember').checked, { id: captchaState.id, code: cap });
             close();
@@ -801,15 +805,15 @@
           var pwd2 = $('#auPwd2').value;
           var cap = $('#auCap').value.trim();
           var stateI = $('#auState');
-          if (!account) { stateI.textContent = '⚠ 请输入账号（邮箱或昵称）'; return; }
-          if (!EMAIL_RE.test(email)) { stateI.textContent = '⚠ 请输入正确的邮箱地址'; return; }
-          if (cap !== captcha) { stateI.textContent = '⚠ 验证码不正确，点击图片可刷新'; return; }
-          if (pwd.length < 6) { stateI.textContent = '⚠ 新密码至少 6 位'; return; }
-          if (pwd !== pwd2) { stateI.textContent = '⚠ 两次输入的新密码不一致'; return; }
-          stateI.textContent = '提交中…';
+          if (!account) { stateI.textContent = t('auth.errAccountFull'); return; }
+          if (!EMAIL_RE.test(email)) { stateI.textContent = t('auth.errEmail'); return; }
+          if (cap !== captcha) { stateI.textContent = t('auth.captchaWrong'); return; }
+          if (pwd.length < 6) { stateI.textContent = t('auth.errNewPwdShort'); return; }
+          if (pwd !== pwd2) { stateI.textContent = t('auth.errPwdMismatch'); return; }
+          stateI.textContent = t('auth.submitting');
           try {
             await resetPassword(account, email, pwd);
-            stateI.textContent = '✓ 密码已重置，即将返回登录';
+            stateI.textContent = t('auth.resetDone');
             setTimeout(function () {
               render('login');
               if (onDone) onDone(false);
@@ -834,6 +838,12 @@
     render(mode === 'register' ? 'register' : 'login');
   }
 
+  var MAJOR_KEY = { '工科': 'major.gongke', '英语': 'major.yingyu', '数学': 'major.shuxue', '编程语言': 'major.bianchengyuyan' };
+  function majorLabel(m) {
+    var k = MAJOR_KEY[m];
+    return k ? t(k) : m;
+  }
+
   function openEditor(opts) {
     opts = opts || {};
     var existing = opts.post || null;
@@ -851,39 +861,39 @@
     mask.className = 'ed-mask';
     mask.innerHTML =
       '<div class="ed-modal">' +
-      '  <div class="ed-head"><b>' + (existing ? '编辑我的文章' : '发布新文章') + '</b>' +
+      '  <div class="ed-head"><b>' + (existing ? t('ed.editTitle') : t('ed.newTitle')) + '</b>' +
       '    <button type="button" class="ed-x">×</button></div>' +
       '  <div class="ed-body">' +
-      '    <div class="ed-row"><div><label class="ed-label">作者</label>' +
+      '    <div class="ed-row"><div><label class="ed-label">' + t('ed.author') + '</label>' +
       '      <input class="ed-input" id="edName" readonly value="' + esc(profile ? profile.name : '') + '"></div>' +
-      '    <div><label class="ed-label">门类</label>' +
+      '    <div><label class="ed-label">' + t('ed.major') + '</label>' +
       '      <select class="ed-input" id="edMajor">' +
       ['工科','英语','数学','编程语言'].map(function (m) {
-        return '<option value="' + m + '">' + m + '</option>';
+        return '<option value="' + m + '">' + majorLabel(m) + '</option>';
       }).join('') +
       '      </select></div>' +
-      '    <div><label class="ed-label">子分类</label>' +
-      '      <input class="ed-input" id="edCat" maxlength="12" placeholder="原创"></div></div>' +
-      '    <label class="ed-label">标题 *</label>' +
-      '    <input class="ed-input" id="edTitle" maxlength="80" placeholder="给文章起个标题">' +
-      '    <label class="ed-label">英文标题 <span class="ed-hint">（可选，切到英文界面时显示）</span></label>' +
-      '    <input class="ed-input" id="edTitleEn" maxlength="120" placeholder="English title (optional)">' +
-      '    <label class="ed-label">标签 <span class="ed-hint">（# 开头输入，回车 / 空格添加，最多 3 个）</span></label>' +
+      '    <div><label class="ed-label">' + t('ed.subcat') + '</label>' +
+      '      <input class="ed-input" id="edCat" maxlength="12" placeholder="' + t('ed.subcatPlaceholder') + '"></div></div>' +
+      '    <label class="ed-label">' + t('ed.title') + '</label>' +
+      '    <input class="ed-input" id="edTitle" maxlength="80" placeholder="' + t('ed.titlePlaceholder') + '">' +
+      '    <label class="ed-label">' + t('ed.titleEn') + ' <span class="ed-hint">' + t('ed.titleEnHint') + '</span></label>' +
+      '    <input class="ed-input" id="edTitleEn" maxlength="120" placeholder="' + t('ed.titleEnPlaceholder') + '">' +
+      '    <label class="ed-label">' + t('ed.tags') + ' <span class="ed-hint">' + t('ed.tagsHint') + '</span></label>' +
       '    <div class="ed-tag-input" id="edTagInput">' +
-      '      <input class="ed-tag-field" id="edTagField" type="text" maxlength="16" placeholder="#标签" autocomplete="off">' +
+      '      <input class="ed-tag-field" id="edTagField" type="text" maxlength="16" placeholder="' + t('ed.tagPlaceholder') + '" autocomplete="off">' +
       '    </div>' +
-      '    <label class="ed-label">正文 <span class="ed-hint">支持 HTML：&lt;h2&gt;、&lt;p&gt;、&lt;pre&gt;&lt;code class="language-js"&gt;</span></label>' +
-      '    <textarea class="ed-textarea" id="edBody" rows="14" placeholder="图文、代码、学习笔记…"></textarea>' +
-      '    <label class="ed-label">附件（本机保存为 dataURL，远端模式下附件暂不入库）</label>' +
+      '    <label class="ed-label">' + t('ed.body') + ' <span class="ed-hint">' + t('ed.bodyHint') + '</span></label>' +
+      '    <textarea class="ed-textarea" id="edBody" rows="14" placeholder="' + t('ed.bodyPlaceholder') + '"></textarea>' +
+      '    <label class="ed-label">' + t('ed.attachments') + '</label>' +
       '    <input type="file" id="edFile" multiple>' +
       '    <div class="ed-filelist" id="edFileList"></div>' +
       '  </div>' +
       '  <div class="ed-foot">' +
-      '    <span class="ed-save-state" id="edState">' + (state.usingRemote ? '将发布到云端（GitHub Issues）' : '离线模式：仅保存在本机浏览器') + '</span>' +
+      '    <span class="ed-save-state" id="edState">' + (state.usingRemote ? t('ed.remoteState') : t('ed.localState')) + '</span>' +
       '    <span class="ed-actions">' +
-      (existing ? '<button type="button" class="btn ghost danger" id="edDel">删除</button>' : '') +
-      '    <button type="button" class="btn ghost" id="edCancel">取消</button>' +
-      '    <button type="button" class="btn primary" id="edSave">发布 / 更新</button>' +
+      (existing ? '<button type="button" class="btn ghost danger" id="edDel">' + t('ed.delete') + '</button>' : '') +
+      '    <button type="button" class="btn ghost" id="edCancel">' + t('ed.cancel') + '</button>' +
+      '    <button type="button" class="btn primary" id="edSave">' + t('ed.save') + '</button>' +
       '  </span></div></div>';
     document.body.appendChild(mask);
 
@@ -918,28 +928,28 @@
     function renderTagInput() {
       /* 已添加的标签作为前置 chip 插入到输入框前 */
       var chipsHtml = selectedTags.map(function (t, i) {
-        return '<span class="ed-tag-chip on" data-i="' + i + '">#' + esc(t) +
-          '<button type="button" class="ed-tag-rm" data-i="' + i + '" aria-label="删除">×</button></span>';
+        return '<span class="ed-tag-chip on" data-i="' + i + '">#' + esc(tag) +
+          '<button type="button" class="ed-tag-rm" data-i="' + i + '" aria-label="' + t('ed.ariaRemoveTag') + '">×</button></span>';
       }).join('');
       var count = '<span class="ed-tags-count">' + selectedTags.length + ' / ' + MAX_TAGS + '</span>';
       tagInputBox.innerHTML = chipsHtml +
         '<input class="ed-tag-field" id="edTagField" type="text" maxlength="16" placeholder="' +
-        (selectedTags.length >= MAX_TAGS ? '已达上限（最多 ' + MAX_TAGS + ' 个）' : '#标签') +
+        (selectedTags.length >= MAX_TAGS ? t('ed.tagLimit', { n: MAX_TAGS }) : t('ed.tagPlaceholder')) +
         '" autocomplete="off">' + count;
       tagField = tagInputBox.querySelector('#edTagField');
       if (tagField) tagField.focus();
     }
 
     function addTag(raw) {
-      var t = String(raw || '').trim().replace(/^#+/, '').trim();
-      if (!t) return;
-      if (t.length > 16) { stateI.textContent = '⚠ 标签不超过 16 字'; return; }
-      if (selectedTags.indexOf(t) !== -1) { stateI.textContent = '⚠ 标签「#' + t + '」已存在'; return; }
+      var tag = String(raw || '').trim().replace(/^#+/, '').trim();
+      if (!tag) return;
+      if (tag.length > 16) { stateI.textContent = t('ed.tagTooLong'); return; }
+      if (selectedTags.indexOf(tag) !== -1) { stateI.textContent = t('ed.tagExists', { t: tag }); return; }
       if (selectedTags.length >= MAX_TAGS) {
-        stateI.textContent = '⚠ 最多 ' + MAX_TAGS + ' 个标签，先删除一个再加';
+        stateI.textContent = t('ed.tagMax', { n: MAX_TAGS });
         return;
       }
-      selectedTags.push(t);
+      selectedTags.push(tag);
       stateI.textContent = '';
       renderTagInput();
     }
@@ -988,7 +998,7 @@
           attachments.push({ name: f.name, size: f.size, type: f.type, dataUrl: reader.result });
           listBox.innerHTML = attachments.map(function (a, i) {
             return '<div class="ed-file"><span class="ed-file-name">' + esc(a.name) + '</span>' +
-              '<button type="button" data-i="' + i + '" class="ed-file-rm">移除</button></div>';
+              '<button type="button" data-i="' + i + '" class="ed-file-rm">' + t('ed.remove') + '</button></div>';
           }).join('');
         };
         reader.readAsDataURL(f);
@@ -1004,7 +1014,7 @@
     listBox.addEventListener('refresh', function () {
       listBox.innerHTML = attachments.map(function (a, i) {
         return '<div class="ed-file"><span class="ed-file-name">' + esc(a.name) + '</span>' +
-          '<button type="button" data-i="' + i + '" class="ed-file-rm">移除</button></div>';
+          '<button type="button" data-i="' + i + '" class="ed-file-rm">' + t('ed.remove') + '</button></div>';
       }).join('');
     });
 
@@ -1015,7 +1025,7 @@
     var delBtn = $('#edDel');
     if (delBtn) delBtn.addEventListener('click', async function () {
       if (!existing) return;
-      if (!window.confirm('确定删除《' + existing.title + '》？')) return;
+      if (!window.confirm(t('ed.confirmDelete', { title: existing.title }))) return;
       await removePost(existing);
       close();
       if (opts.onSaved) opts.onSaved('deleted');
@@ -1024,8 +1034,8 @@
     $('#edSave').addEventListener('click', async function () {
       var title = titleI.value.trim();
       var body = bodyI.value.trim();
-      if (!title) { stateI.textContent = '请填写标题'; return; }
-      if (!body) { stateI.textContent = '正文不能为空'; return; }
+      if (!title) { stateI.textContent = t('ed.titleRequired'); return; }
+      if (!body) { stateI.textContent = t('ed.bodyRequired'); return; }
 
       var post = existing || {};
       post.title = title;
@@ -1043,14 +1053,14 @@
       post.author = nameI.value.trim();
       post.minutes = Math.max(1, Math.round(body.length / 320));
 
-      stateI.textContent = '保存中…';
+      stateI.textContent = t('ed.saving');
       try {
         await savePost(post);
-        stateI.textContent = '已保存 ✓';
+        stateI.textContent = t('ed.saved');
         setTimeout(function () { close(); if (opts.onSaved) opts.onSaved(post.slug); }, 300);
       } catch (e) {
         if (e && e.message === 'remote-auth-needed') {
-          stateI.textContent = '⚠ 远端已连接，请用云端账号重新登录后再发布';
+          stateI.textContent = t('ed.remoteAuth');
           /* 关掉当前编辑器，弹登录窗；登录成功后自动把刚才填的内容重新打开编辑器 */
           close();
           var lastPost = post;
@@ -1099,7 +1109,7 @@
   /* 管理员删除任意人的文章（不再受 user:xxx label 限制） */
   async function adminDeletePost(post) {
     if (!API_BASE || !state.token) throw new Error('need-login');
-    if (!post || !post.issueNumber) throw new Error('该文章不支持在线删除（可能是内置笔记）');
+    if (!post || !post.issueNumber) throw new Error(t('c.errPostNoDelete'));
     var num = post.issueNumber;
     await api('/api/admin/posts/' + num, { method: 'DELETE' });
     /* 立即从远端缓存移除 */
@@ -1110,7 +1120,7 @@
   /* 管理员删除任意人的评论（不再受 meta.user 限制） */
   async function adminDeleteComment(issueNumber, commentId) {
     if (!API_BASE || !state.token) throw new Error('need-login');
-    if (!issueNumber || !commentId) throw new Error('参数不完整');
+    if (!issueNumber || !commentId) throw new Error(t('c.errParams'));
     await api('/api/admin/posts/' + issueNumber + '/comments/' + commentId, { method: 'DELETE' });
   }
 
@@ -1135,7 +1145,7 @@
   function localKey(post) { return post && (post.issueNumber ? String(post.issueNumber) : post.slug); }
 
   async function fetchReactions(post) {
-    if (!post) throw new Error('无法定位文章');
+    if (!post) throw new Error(t('c.errNoPost'));
     var num = post.issueNumber;
     if (num && state.usingRemote) {
       try {
@@ -1163,8 +1173,8 @@
   }
 
   async function toggleReaction(post, kind) {
-    if (!post) throw new Error('无法定位文章');
-    if (kind !== 'like' && kind !== 'collect') throw new Error('未知操作');
+    if (!post) throw new Error(t('c.errNoPost'));
+    if (kind !== 'like' && kind !== 'collect') throw new Error(t('c.errUnknownAction'));
     /* 远端模式且有 issueNumber：走 Worker */
     if (post.issueNumber && state.usingRemote) {
       if (!state.token) {

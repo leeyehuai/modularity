@@ -445,7 +445,7 @@
       var qTotal = window.QUIZ_BANKS.reduce(function (n, b) { return n + (b.questions || []).length; }, 0);
       html += '<a class="quiz-entry-banner" href="#/quiz">' +
         '<span class="qeb-icon">✎</span>' +
-        '<span class="qeb-text"><b>题库与自动测评</b><em>' + window.QUIZ_BANKS.length + ' 个科目 · ' + qTotal + ' 道题 · 提交即判卷</em></span>' +
+        '<span class="qeb-text"><b>' + t('quiz.title') + '</b><em>' + t('quiz.entry', { b: window.QUIZ_BANKS.length, q: qTotal }) + '</em></span>' +
         '<span class="qeb-arrow">→</span></a>';
     }
 
@@ -694,7 +694,7 @@
     /* 评论区：挂在文章正文底部、上下篇导航之上 */
     html += '<div id="commentsAnchor"></div>';
 
-    html += '</article><aside class="toc" id="toc" aria-label="本页目录"></aside></div>';
+    html += '</article><aside class="toc" id="toc" aria-label="' + t('art.toc') + '"></aside></div>';
 
     el.view.innerHTML = html;
 
@@ -768,7 +768,7 @@
             ? (post.liked ? t('art.likedTip') : t('art.unlikedTip'))
             : (post.collected ? t('art.collectedTip') : t('art.uncollectedTip'));
         } catch (err) {
-          if (reactStateBox) reactStateBox.textContent = '⚠ ' + (err && err.message ? err.message : '失败');
+          if (reactStateBox) reactStateBox.textContent = '⚠ ' + (err && err.message ? err.message : t('app.fail'));
         } finally {
           btn.disabled = false;
         }
@@ -976,7 +976,7 @@
     fab.type = 'button';
     fab.id = 'tocFab';
     fab.className = 'toc-fab';
-    fab.setAttribute('aria-label', '目录');
+    fab.setAttribute('aria-label', t('art.toc'));
     fab.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>';
 
     var drawer = document.createElement('div');
@@ -987,7 +987,7 @@
       return '<a href="#/post/' + currentSlug() + '" data-target="' + a.getAttribute('data-target') + '" class="' + lv + '">' + esc(a.textContent) + '</a>';
     }).join('');
     drawer.innerHTML = '<div class="drawer-panel">' +
-      '<button type="button" class="drawer-close" aria-label="关闭">×</button>' +
+      '<button type="button" class="drawer-close" aria-label="' + t('res.close') + '">×</button>' +
       '<div class="toc-title">' + t('art.toc') + '</div>' + linksHtml + '</div>';
 
     document.body.appendChild(fab);
@@ -1053,7 +1053,7 @@
     if (window.FNQuiz) {
       window.FNQuiz.mount(el.view);
     } else {
-      el.view.innerHTML = '<div class="empty" style="margin-top:24px">题库模块加载中…<br><b><a href="#/">' + t('nf.backHome') + '</a></b></div>';
+      el.view.innerHTML = '<div class="empty" style="margin-top:24px">' + t('app.quizLoading') + '<br><b><a href="#/">' + t('nf.backHome') + '</a></b></div>';
     }
   }
 
@@ -1180,7 +1180,7 @@
           /* 先把确认条禁用，避免双击重复请求 */
           bar.style.pointerEvents = 'none';
           var yesBtn = bar.querySelector('.trash-confirm-yes');
-          if (yesBtn) yesBtn.textContent = '删除中…';
+          if (yesBtn) yesBtn.textContent = t('app.deleting');
           if (FN && FN.removePost && item) {
             try {
               /* 关键：必须 await，让 Worker DELETE 真正完成；
@@ -1191,7 +1191,7 @@
               bar.style.pointerEvents = '';
               if (yesBtn) yesBtn.textContent = t('trash.confirmYes');
               var txt = bar.querySelector('.trash-confirm-text');
-              if (txt) txt.textContent = '⚠ 删除失败：' + (e && e.message ? e.message : e) + '，文章已保留在回收站';
+              if (txt) txt.textContent = t('app.deleteFail', { msg: (e && e.message ? e.message : e) });
               return;
             }
           }
@@ -1315,7 +1315,7 @@
     route();
     refreshAuthUI();
     var n = POSTS.length;
-    el.footerBuild.textContent = '◇ v2.0 · ' + n + ' notes';
+    el.footerBuild.textContent = t(FN && FN.isRemote() ? 'footer.buildCloud' : 'footer.build', { n: n });
     /* 若「我的编辑」或「个人中心」弹窗正打开，则按新语言重新渲染其内容，避免残留旧语言文案 */
     var openMy = document.querySelector('.my-modal');
     var openPf = document.querySelector('.auth-modal');
@@ -1718,8 +1718,8 @@
       '    <label class="ed-label">' + t('user.pfZodiac') + '</label>' +
       '    <select class="ed-input" id="pfZodiac">' +
       '      <option value="">' + t('user.genderUnset') + '</option>' +
-      ['白羊座','金牛座','双子座','巨蟹座','狮子座','处女座','天秤座','天蝎座','射手座','摩羯座','水瓶座','双鱼座'].map(function (z) {
-        return '<option value="' + z + '"' + (data.zodiac === z ? ' selected' : '') + '>' + z + '</option>';
+      [['白羊座','user.zodiac.aries'],['金牛座','user.zodiac.taurus'],['双子座','user.zodiac.gemini'],['巨蟹座','user.zodiac.cancer'],['狮子座','user.zodiac.leo'],['处女座','user.zodiac.virgo'],['天秤座','user.zodiac.libra'],['天蝎座','user.zodiac.scorpio'],['射手座','user.zodiac.sagittarius'],['摩羯座','user.zodiac.capricorn'],['水瓶座','user.zodiac.aquarius'],['双鱼座','user.zodiac.pisces']].map(function (z) {
+        return '<option value="' + z[0] + '"' + (data.zodiac === z[0] ? ' selected' : '') + '>' + t(z[1]) + '</option>';
       }).join('') +
       '    </select>' +
       '    <label class="ed-label">' + t('user.pfPref') + ' <span class="ed-hint">' + t('user.pfPrefHint') + '</span></label>' +
@@ -1773,10 +1773,10 @@
         if (file.size > 4 * 1024 * 1024) return reject(new Error(t('user.pfAvatarTooLarge')));
         if (!/^image\/(png|jpe?g|gif|webp)$/.test(file.type)) return reject(new Error(t('user.pfAvatarBadType')));
         var reader = new FileReader();
-        reader.onerror = function () { reject(new Error('图片读取失败')); };
+        reader.onerror = function () { reject(new Error(t('app.imgReadFail'))); };
         reader.onload = function () {
           var img = new Image();
-          img.onerror = function () { reject(new Error('图片解析失败')); };
+          img.onerror = function () { reject(new Error(t('app.imgParseFail'))); };
           img.onload = function () {
             var MAX = 256;
             var scale = Math.min(1, MAX / Math.max(img.width, img.height));
@@ -1792,7 +1792,7 @@
             try {
               resolve(canvas.toDataURL('image/jpeg', 0.85));
             } catch (e) {
-              reject(new Error('图片压缩失败'));
+              reject(new Error(t('app.imgCompressFail')));
             }
           };
           img.src = reader.result;
@@ -1817,7 +1817,7 @@
         refreshAuthUI(); /* 立即同步到顶栏头像缩略图 */
         avatarState.textContent = '✓';
       } catch (e) {
-        avatarState.textContent = '⚠ ' + (e.message || '上传失败');
+        avatarState.textContent = '⚠ ' + (e.message || t('app.uploadFail'));
       }
     });
     $('#pfAvatarRemove').addEventListener('click', function () {
@@ -1828,7 +1828,7 @@
         refreshAuthUI();
         avatarState.textContent = '✓';
       } catch (e) {
-        avatarState.textContent = '⚠ ' + (e.message || '移除失败');
+        avatarState.textContent = '⚠ ' + (e.message || t('app.removeFail'));
       }
     });
 
@@ -1877,7 +1877,7 @@
         });
       } catch (e) {
         /* 拉取失败时给出明确提示，避免用户误以为「没有点赞/收藏记录」 */
-        var msg = '⚠ 加载失败：' + (e && e.message ? e.message : e);
+        var msg = t('app.loadFail', { msg: (e && e.message ? e.message : e) });
         if (likesBox) likesBox.innerHTML = '<div class="pf-react-empty">' + esc(msg) + '</div>';
         if (collectsBox) collectsBox.innerHTML = '<div class="pf-react-empty">' + esc(msg) + '</div>';
       }
@@ -1953,7 +1953,7 @@
       refreshPosts();
       route();
       refreshAuthUI();
-      el.footerBuild.textContent = (FN.isRemote() ? '☁ ' : '◇ ') + 'v2.0 · ' + POSTS.length + ' notes';
+      el.footerBuild.textContent = t(FN.isRemote() ? 'footer.buildCloud' : 'footer.build', { n: POSTS.length });
 
       /* 启动版本轮询：静态文件变 → 提示整页刷新；文章变 → 静默刷新列表 */
       if (FN.pollVersion) {
@@ -1978,5 +1978,5 @@
     });
   }
   refreshAuthUI();
-  el.footerBuild.textContent = 'v2.0 · ' + POSTS.length + ' notes';
+  el.footerBuild.textContent = t(FN && FN.isRemote() ? 'footer.buildCloud' : 'footer.build', { n: POSTS.length });
 })();

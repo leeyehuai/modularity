@@ -14,6 +14,10 @@
 (function () {
   'use strict';
 
+  function t(key, params) {
+    return window.FNI18N ? window.FNI18N.t(key, params) : key;
+  }
+
   var LS_WRONG = 'fn-quiz-wrong';        // 错题本：{ [qid]: { bankId, stem, ...首次错时快照 } }
   var LS_STATS = 'fn-quiz-stats';         // 累计练习统计：{ done, correct, lastScore }
 
@@ -85,14 +89,33 @@
    *   idx: 0
    * } */
 
-  function typeLabel(t) {
-    return t === 'single' ? '单选' : (t === 'multi' ? '多选' : '判断');
+  function typeLabel(tp) {
+    return tp === 'single' ? t('quiz.typeSingle') : (tp === 'multi' ? t('quiz.typeMulti') : t('quiz.typeJudge'));
   }
 
+  var DIFF_KEY = { '基础': 'quiz.diffBasic', '中等': 'quiz.diffMedium', '稍难': 'quiz.diffHard' };
   function diffLabel(d) {
     d = d || '基础';
     var cls = d === '稍难' ? 'hard' : (d === '中等' ? 'medium' : 'basic');
-    return '<span class="quiz-diff ' + cls + '">' + esc(d) + '</span>';
+    return '<span class="quiz-diff ' + cls + '">' + esc(t(DIFF_KEY[d] || 'quiz.diffBasic')) + '</span>';
+  }
+
+  /* 题库科目名称 / 简介的英文映射（题目内容保持原样） */
+  var BANK_EN = {
+    circuit: { name: 'Circuits', desc: 'Circuit theorems, sinusoidal steady state and transient analysis (exam focus)' },
+    motor: { name: 'Electric Machines', desc: 'Transformers, induction machines and synchronous machines' },
+    sensor: { name: 'Sensors & Measurement', desc: 'Resistive, capacitive and piezoelectric sensors with signal conditioning' },
+    pe: { name: 'Power Electronics', desc: 'Rectifiers, inverters, DC-DC converters and thyristor triggering' },
+    math1: { name: 'Math I (Postgraduate)', desc: 'Calculus + linear algebra + probability and statistics (high-frequency exam points)' },
+    math2: { name: 'Math II (Postgraduate)', desc: 'Calculus (no probability) + linear algebra, with heavier computation' },
+    eng1: { name: 'English I (Postgraduate)', desc: 'Cloze and long-sentence grammar high-frequency points' },
+    eng2: { name: 'English II (Postgraduate)', desc: 'Cloze collocations, business / daily vocabulary and non-finite verbs' }
+  };
+  function bankName(b) {
+    return (window.FNI18N && window.FNI18N.isEn() && BANK_EN[b.id]) ? BANK_EN[b.id].name : b.name;
+  }
+  function bankDesc(b) {
+    return (window.FNI18N && window.FNI18N.isEn() && BANK_EN[b.id]) ? BANK_EN[b.id].desc : b.desc;
   }
 
   /* =====================================================================
@@ -107,14 +130,14 @@
 
     var html = '<div class="quiz-page">' +
       '<div class="quiz-hero">' +
-      '  <span class="quiz-eyebrow">QUIZ · AUTO-GRADING</span>' +
-      '  <h1>题库与自动测评</h1>' +
-      '  <p class="quiz-sub">电气专业刷题神器 · 单选 / 多选 / 判断，提交即判卷、即时出解析</p>' +
+      '  <span class="quiz-eyebrow">' + t('quiz.eyebrow') + '</span>' +
+      '  <h1>' + t('quiz.title') + '</h1>' +
+      '  <p class="quiz-sub">' + t('quiz.sub') + '</p>' +
       '  <div class="quiz-hero-stats">' +
-      '    <div><b>' + totalQ + '</b><span>道题</span></div>' +
-      '    <div><b>' + (window.QUIZ_BANKS || []).length + '</b><span>个科目</span></div>' +
-      '    <div><b>' + totalWrong + '</b><span>道错题</span></div>' +
-      '    <div><b>' + acc + '%</b><span>累计正确率</span></div>' +
+      '    <div><b>' + totalQ + '</b><span>' + t('quiz.unitQ') + '</span></div>' +
+      '    <div><b>' + (window.QUIZ_BANKS || []).length + '</b><span>' + t('quiz.unitBank') + '</span></div>' +
+      '    <div><b>' + totalWrong + '</b><span>' + t('quiz.unitWrong') + '</span></div>' +
+      '    <div><b>' + acc + '%</b><span>' + t('quiz.acc') + '</span></div>' +
       '  </div>' +
       '</div>';
 
@@ -124,10 +147,10 @@
       var wrongN = (b.questions || []).filter(function (q) { return wrong[q.id]; }).length;
       html += '<button class="quiz-bank-card" type="button" data-bank="' + esc(b.id) + '">' +
         '<div class="qb-icon">' + esc(b.icon) + '</div>' +
-        '<b>' + esc(b.name) + '</b>' +
-        '<p>' + esc(b.desc) + '</p>' +
-        '<div class="qb-meta"><span>' + (b.questions || []).length + ' 题</span>' +
-        (wrongN ? '<span class="qb-wrong">错 ' + wrongN + '</span>' : '<span>—</span>') + '</div>' +
+        '<b>' + esc(bankName(b)) + '</b>' +
+        '<p>' + esc(bankDesc(b)) + '</p>' +
+        '<div class="qb-meta"><span>' + t('quiz.bankQ', { n: (b.questions || []).length }) + '</span>' +
+        (wrongN ? '<span class="qb-wrong">' + t('quiz.bankWrong', { n: wrongN }) + '</span>' : '<span>—</span>') + '</div>' +
         '</button>';
     });
     html += '</div>';
@@ -135,13 +158,13 @@
     /* 错题本入口 */
     html += '<div class="quiz-wrong-band">';
     if (totalWrong > 0) {
-      html += '<div class="qw-info"><b>📕 错题本</b><span>' + totalWrong + ' 道错题待攻克</span></div>' +
+      html += '<div class="qw-info"><b>' + t('quiz.wrongBook') + '</b><span>' + t('quiz.wrongPending', { n: totalWrong }) + '</span></div>' +
         '<div class="qw-actions">' +
-        '<button class="btn ghost" type="button" id="quizWrongClear">清空错题本</button>' +
-        '<button class="btn primary" type="button" id="quizWrongStart">只刷错题 →</button>' +
+        '<button class="btn ghost" type="button" id="quizWrongClear">' + t('quiz.clearWrong') + '</button>' +
+        '<button class="btn primary" type="button" id="quizWrongStart">' + t('quiz.onlyWrong') + '</button>' +
         '</div>';
     } else {
-      html += '<div class="qw-info"><b>📕 错题本</b><span>暂无错题，做错的题会自动收集到这里</span></div>';
+      html += '<div class="qw-info"><b>' + t('quiz.wrongBook') + '</b><span>' + t('quiz.noWrong') + '</span></div>';
     }
     html += '</div>';
 
@@ -157,12 +180,12 @@
     if (wBtn) wBtn.addEventListener('click', function () { startSession('wrong', true); });
     var cBtn = $('#quizWrongClear', view);
     if (cBtn) cBtn.addEventListener('click', function () {
-      if (!window.confirm('确定清空错题本吗？此操作不可恢复。')) return;
+      if (!window.confirm(t('quiz.confirmClear'))) return;
       clearWrong();
       renderHome(view);
     });
 
-    document.title = '题库与自动测评 · MODULARITY';
+    document.title = t('quiz.docTitle');
     window.scrollTo(0, 0);
   }
 
@@ -174,12 +197,12 @@
     if (bankId === 'wrong') {
       var wrong = loadWrong();
       list = allQuestions().filter(function (q) { return wrong[q.id]; });
-      if (!list.length) { alert('错题本为空'); return; }
+      if (!list.length) { alert(t('quiz.wrongEmpty')); return; }
     } else {
       var bank = (window.QUIZ_BANKS || []).filter(function (b) { return b.id === bankId; })[0];
       list = bank ? (bank.questions || []).slice() : [];
     }
-    if (!list.length) { alert('该题库暂无题目'); return; }
+    if (!list.length) { alert(t('quiz.bankEmpty')); return; }
 
     session = { bankId: bankId, list: list, picks: {}, results: {}, idx: 0 };
     renderQuestion();
@@ -205,10 +228,10 @@
       optsHtml =
         '<label class="quiz-opt' + (picked.indexOf('T') !== -1 ? ' picked' : '') + '">' +
         '<input type="radio" name="opt-' + esc(q.id) + '" value="T"' + (picked.indexOf('T') !== -1 ? ' checked' : '') + '> ' +
-        '<span class="opt-tag">√</span> 正确</label>' +
+        '<span class="opt-tag">√</span> ' + t('quiz.true') + '</label>' +
         '<label class="quiz-opt' + (picked.indexOf('F') !== -1 ? ' picked' : '') + '">' +
         '<input type="radio" name="opt-' + esc(q.id) + '" value="F"' + (picked.indexOf('F') !== -1 ? ' checked' : '') + '> ' +
-        '<span class="opt-tag">×</span> 错误</label>';
+        '<span class="opt-tag">×</span> ' + t('quiz.false') + '</label>';
     } else {
       var isMulti = q.type === 'multi';
       optsHtml = (q.options || []).map(function (op, i) {
@@ -227,16 +250,16 @@
       var ok = s.results[q.id];
       ansHtml =
         '<div class="quiz-analysis ' + (ok ? 'ok' : 'bad') + '">' +
-        '<b>' + (ok ? '✔ 回答正确' : '✘ 回答错误') + '</b>' +
-        '<p><b>正确答案：</b>' + (q.answer || []).join('、') + '</p>' +
-        '<p><b>解析：</b>' + esc(q.analysis || '暂无解析') + '</p>' +
+        '<b>' + (ok ? t('quiz.correct') : t('quiz.incorrect')) + '</b>' +
+        '<p><b>' + t('quiz.answer') + '</b>' + (q.answer || []).join(t('quiz.sep')) + '</p>' +
+        '<p><b>' + t('quiz.analysis') + '</b>' + esc(q.analysis || t('quiz.noAnalysis')) + '</p>' +
         '</div>';
     }
 
     var html = '<div class="quiz-page quiz-practice">' +
       '<div class="quiz-bar">' +
-      '  <button class="quiz-back" type="button" id="quizBack">← 返回题库</button>' +
-      '  <span class="quiz-progress-text">第 <b>' + (s.idx + 1) + '</b> / ' + s.list.length + ' 题</span>' +
+      '  <button class="quiz-back" type="button" id="quizBack">' + t('quiz.back') + '</button>' +
+      '  <span class="quiz-progress-text">' + t('quiz.progress', { i: s.idx + 1, n: s.list.length }) + '</span>' +
       '</div>' +
       '<div class="quiz-progress"><div class="qp-inner" style="width:' + Math.round(s.idx * 100 / s.list.length) + '%"></div></div>' +
       '<article class="quiz-card">' +
@@ -250,9 +273,9 @@
       ansHtml +
       '  <div class="quiz-actions">' +
       (done
-        ? '<button class="btn primary" type="button" id="quizNext">' + (s.idx + 1 >= s.list.length ? '查看成绩 →' : '下一题 →') + '</button>'
-        : '<button class="btn ghost" type="button" id="quizSkip">跳过</button>' +
-          '<button class="btn primary" type="button" id="quizSubmit">提交本题</button>') +
+        ? '<button class="btn primary" type="button" id="quizNext">' + (s.idx + 1 >= s.list.length ? t('quiz.viewResult') : t('quiz.next')) + '</button>'
+        : '<button class="btn ghost" type="button" id="quizSkip">' + t('quiz.skip') + '</button>' +
+          '<button class="btn primary" type="button" id="quizSubmit">' + t('quiz.submit') + '</button>') +
       '  </div>' +
       '</article></div>';
 
@@ -299,7 +322,7 @@
   /* 提交判卷：Worker 优先，降级本地比对 */
   function submitQuestion(q, view) {
     var picked = session.picks[q.id] || [];
-    if (!picked.length) { alert(q.type === 'judge' ? '请先选择 正确 / 错误' : '请先选择答案'); return; }
+    if (!picked.length) { alert(q.type === 'judge' ? t('quiz.needJudge') : t('quiz.needAnswer')); return; }
 
     submitBtnBusy(true);
 
@@ -326,7 +349,7 @@
       var b2 = $('#quizSubmit', view);
       if (!b2) return;
       b2.disabled = b;
-      b2.textContent = b ? '判卷中…' : '提交本题';
+      b2.textContent = b ? t('quiz.grading') : t('quiz.submit');
     }
   }
 
@@ -351,7 +374,7 @@
     var answered = s.list.filter(function (q) { return s.results[q.id] === true || s.results[q.id] === false; }).length;
     var skipped = s.list.length - answered;
     var pct = answered ? Math.round(right * 100 / answered) : 0;
-    var msg = pct >= 90 ? '🎉 优秀！' : (pct >= 60 ? '👍 及格，继续巩固错题' : '💪 别灰心，刷一遍错题再来');
+    var msg = pct >= 90 ? t('quiz.excellent') : (pct >= 60 ? t('quiz.pass') : t('quiz.fail'));
 
     /* 本次仍错的题 → 已自动进错题本，提示可「只刷错题」 */
     var stillWrong = s.list.filter(function (q) { return s.results[q.id] === false; });
@@ -359,15 +382,15 @@
     var html = '<div class="quiz-page quiz-result">' +
       '<div class="result-circle' + (pct >= 60 ? ' pass' : '') + '"><b>' + pct + '%</b></div>' +
       '<h1>' + msg + '</h1>' +
-      '<p class="result-detail">答对 ' + right + ' / ' + answered + ' 题' +
-      (skipped ? '，跳过 ' + skipped + ' 题（不计入错题）' : '') + '</p>' +
+      '<p class="result-detail">' + t('quiz.rightCount', { right: right, answered: answered }) +
+      (skipped ? t('quiz.skipped', { n: skipped }) : '') + '</p>' +
       '<div class="result-actions">' +
-      '  <button class="btn primary" type="button" id="quizRetry">再练一次</button>' +
-      '  <button class="btn ghost" type="button" id="quizHome">返回题库</button>' +
+      '  <button class="btn primary" type="button" id="quizRetry">' + t('quiz.retry') + '</button>' +
+      '  <button class="btn ghost" type="button" id="quizHome">' + t('quiz.home') + '</button>' +
       '</div>';
 
     if (stillWrong.length) {
-      html += '<div class="result-wrong-tip">' + stillWrong.length + ' 道错题已自动收入错题本，可返回后「只刷错题」。</div>';
+      html += '<div class="result-wrong-tip">' + t('quiz.wrongTip', { n: stillWrong.length }) + '</div>';
     }
     html += '</div>';
 

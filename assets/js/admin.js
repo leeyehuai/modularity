@@ -30,15 +30,26 @@
   }
 
   function relTime(ts) {
-    var t = Number(ts) || 0;
-    if (!t) return '';
-    var diff = Date.now() - t;
-    if (diff < 60 * 1000) return '刚刚';
-    if (diff < 60 * 60 * 1000) return Math.floor(diff / 60000) + ' 分钟前';
-    if (diff < 24 * 3600 * 1000) return Math.floor(diff / 3600000) + ' 小时前';
-    if (diff < 7 * 24 * 3600 * 1000) return Math.floor(diff / 86400000) + ' 天前';
-    var d = new Date(t);
-    return (d.getMonth() + 1) + '月' + d.getDate() + '日';
+    var ms = Number(ts) || 0;
+    if (!ms) return '';
+    var diff = Date.now() - ms;
+    if (diff < 60 * 1000) return t('cmt.justNow');
+    if (diff < 60 * 60 * 1000) return t('cmt.minutesAgo', { n: Math.floor(diff / 60000) });
+    if (diff < 24 * 3600 * 1000) return t('cmt.hoursAgo', { n: Math.floor(diff / 3600000) });
+    if (diff < 7 * 24 * 3600 * 1000) return t('cmt.daysAgo', { n: Math.floor(diff / 86400000) });
+    var d = new Date(ms);
+    return t('cmt.monthDay', { m: d.getMonth() + 1, d: d.getDate() });
+  }
+
+  var CAT_KEY = {
+    '网络': 'cat.http', '性能': 'cat.perf', '工程化': 'cat.devops',
+    '考研英语': 'cat.kaoyan-english', '考研数学': 'cat.kaoyan-math',
+    '高等数学': 'cat.gaodengshuxue', '电力电子': 'cat.dianli-dianzi',
+    '电力系统': 'cat.dianli-xitong', '原创': 'cat.yuanchuang'
+  };
+  function catLabel(c) {
+    if (!c) return t('cat.yuanchuang');
+    return CAT_KEY[c] ? t(CAT_KEY[c]) : c;
   }
 
   var bodyBox = document.getElementById('adminBody');
@@ -93,7 +104,7 @@
     bodyBox.innerHTML =
       '<div class="admin-block">' +
       '  <div class="admin-block-card">' +
-      '    <h2>⚠️ ' + (kind === 'need-login' ? '需要登录' : '权限不足') + '</h2>' +
+      '    <h2>⚠️ ' + esc(kind === 'need-login' ? t('admin.needLoginTitle') : t('admin.noPermTitle')) + '</h2>' +
       '    <p>' + esc(msg) + '</p>' +
       '    <button class="btn primary" id="goLoginBtn">' + esc(t('admin.goLogin')) + '</button>' +
       '  </div>' +
@@ -236,8 +247,8 @@
           var collects = Number(p.collects) || 0;
           return '<div class="admin-item" data-idx="' + i + '">' +
             '  <div class="admin-item-main">' +
-            '    <div class="admin-item-title">' + esc(p.title || '(无标题)') + '</div>' +
-            '    <div class="admin-item-meta">' + esc(p.author || '') + ' · ' + esc(p.date || '') + ' · ' + esc(p.category || '原创') + '</div>' +
+            '    <div class="admin-item-title">' + esc(p.title || t('admin.untitled')) + '</div>' +
+            '    <div class="admin-item-meta">' + esc(p.author || '') + ' · ' + esc(p.date || '') + ' · ' + esc(catLabel(p.category)) + '</div>' +
             '    <div class="admin-item-meta" style="margin-top:4px;color:var(--text-3,var(--text-2))">' +
             '      👍 ' + likes + ' · ⭐ ' + collects +
             '    </div>' +
@@ -293,7 +304,7 @@
           await FN.adminDeletePost(post);
           renderTab('posts');
         } catch (err) {
-          alert(err && err.message ? err.message : '删除失败');
+          alert(err && err.message ? err.message : t('admin.delFail'));
         }
       }
     });
@@ -312,7 +323,7 @@
             '  <div class="admin-item-main">' +
             '    <div class="admin-item-title">💬 ' + esc(c.user) + '</div>' +
             '    <div class="admin-item-meta">' + esc(t('admin.commentsFrom', { title: c.postTitle })) + ' · ' + esc(relTime(c.at)) + '</div>' +
-            '    <div class="admin-item-meta" style="margin-top:6px;color:var(--text-3,var(--text-2));font-size:13px">' + esc(c.text || '(图片评论)') + '</div>' +
+            '    <div class="admin-item-meta" style="margin-top:6px;color:var(--text-3,var(--text-2));font-size:13px">' + esc(c.text || t('admin.picComment')) + '</div>' +
             '  </div>' +
             '  <div class="admin-item-actions">' +
             '    <button type="button" class="btn ghost danger sm" data-act="del">' + esc(t('admin.commentsDel')) + '</button>' +
@@ -348,7 +359,7 @@
         await FN.adminDeleteComment(c.issueNumber, c.commentId);
         renderTab('comments');
       } catch (err) {
-        alert(err && err.message ? err.message : '删除失败');
+        alert(err && err.message ? err.message : t('admin.delFail'));
         btn.disabled = false;
         btn.textContent = t('admin.commentsDel');
       }

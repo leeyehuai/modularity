@@ -8,12 +8,16 @@
 (function () {
   'use strict';
 
+  function t(key, params) {
+    return window.FNI18N ? window.FNI18N.t(key, params) : key;
+  }
+
   /* 搜索引擎注册表：name = 面板上显示的名字；home = 首页地址；search(q) = 搜索地址
      Google 的 igu=1 参数会去掉 X-Frame-Options，页面才能在内嵌 iframe 中打开；
      访问 google.com 需要本机代理（系统代理）已开启。 */
   var ENGINES = [
     { key: 'google', name: 'Google', home: 'https://www.google.com/webhp?igu=1', search: function (q) { return 'https://www.google.com/search?igu=1&q=' + encodeURIComponent(q); } },
-    { key: 'sogou',  name: '搜狗',   home: 'https://www.sogou.com/',           search: function (q) { return 'https://www.sogou.com/web?query=' + encodeURIComponent(q); } }
+    { key: 'sogou',  nameKey: 'br.sogou', home: 'https://www.sogou.com/',         search: function (q) { return 'https://www.sogou.com/web?query=' + encodeURIComponent(q); } }
   ];
 
   var LS_ENGINE = 'fn-browser-engine';
@@ -88,15 +92,15 @@
     if (kind === 'ok') { layer.hidden = true; return; }
     layer.hidden = false;
     var txt = '';
-    if (kind === 'loading') txt = '正在加载…';
-    else if (kind === 'blocked') txt = (msg || '') + '该网站拒绝在内嵌窗口中打开（安全策略限制）。';
-    else txt = '加载失败，请检查网络后重试。';
+    if (kind === 'loading') txt = t('br.loading');
+    else if (kind === 'blocked') txt = (msg || '') + t('br.blocked');
+    else txt = t('br.fail');
     layer.innerHTML = '<div class="br-state-card">' +
       '<div class="br-state-ico">' + (kind === 'loading' ? '◌' : kind === 'blocked' ? '⊘' : '⚠') + '</div>' +
       '<p>' + txt + '</p>' +
       (kind === 'loading'
         ? ''
-        : '<button type="button" class="btn primary sm" id="brOpenExt">在新窗口打开</button>') +
+        : '<button type="button" class="btn primary sm" id="brOpenExt">' + t('br.openExt') + '</button>') +
       '</div>';
     var extBtn = layer.querySelector('#brOpenExt');
     if (extBtn) extBtn.addEventListener('click', function () {
@@ -126,27 +130,28 @@
     panel = document.createElement('div');
     panel.className = 'br-mask';
     panel.innerHTML =
-      '<div class="br-panel" role="dialog" aria-label="内置浏览器">' +
+      '<div class="br-panel" role="dialog" aria-label="' + t('br.title') + '">' +
       '  <div class="br-bar">' +
-      '    <button type="button" class="br-nav-btn" id="brBack" title="后退" disabled>‹</button>' +
-      '    <button type="button" class="br-nav-btn" id="brForward" title="前进" disabled>›</button>' +
-      '    <button type="button" class="br-nav-btn" id="brReload" title="刷新">⟳</button>' +
+      '    <button type="button" class="br-nav-btn" id="brBack" title="' + t('br.back') + '" disabled>‹</button>' +
+      '    <button type="button" class="br-nav-btn" id="brForward" title="' + t('br.forward') + '" disabled>›</button>' +
+      '    <button type="button" class="br-nav-btn" id="brReload" title="' + t('br.reload') + '">⟳</button>' +
       '    <div class="br-engines" id="brEngines">' +
            ENGINES.map(function (e) {
-             return '<button type="button" class="br-eng' + (e.key === eng.key ? ' on' : '') + '" data-eng="' + e.key + '">' + e.name + '</button>';
+             var name = e.nameKey ? t(e.nameKey) : e.name;
+             return '<button type="button" class="br-eng' + (e.key === eng.key ? ' on' : '') + '" data-eng="' + e.key + '">' + name + '</button>';
            }).join('') +
       '    </div>' +
       '    <form class="br-form" id="brForm">' +
       '      <input class="br-addr" id="brAddr" type="text" enterkeyhint="search" ' +
-      '        placeholder="输入关键词搜索，或直接输入网址…" autocomplete="off" spellcheck="false">' +
-      '      <button type="submit" class="br-go">搜索</button>' +
+      '        placeholder="' + t('br.placeholder') + '" autocomplete="off" spellcheck="false">' +
+      '      <button type="submit" class="br-go">' + t('br.search') + '</button>' +
       '    </form>' +
-      '    <button type="button" class="br-nav-btn" id="brNew" title="在新窗口打开当前页">↗</button>' +
-      '    <button type="button" class="br-close" id="brClose" title="关闭">×</button>' +
+      '    <button type="button" class="br-nav-btn" id="brNew" title="' + t('br.newWindow') + '">↗</button>' +
+      '    <button type="button" class="br-close" id="brClose" title="' + t('br.close') + '">×</button>' +
       '  </div>' +
       '  <div class="br-stage">' +
       '    <div class="br-state" id="brState" hidden="hidden"></div>' +
-      '    <iframe class="br-frame" id="brFrame" title="搜索结果" referrerpolicy="no-referrer" ' +
+      '    <iframe class="br-frame" id="brFrame" title="' + t('br.frameTitle') + '" referrerpolicy="no-referrer" ' +
       '      sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals"></iframe>' +
       '  </div>' +
       '</div>';
