@@ -80,10 +80,16 @@
     var arr = loadTrash();
     /* 去重：同 slug 已存在则先移除再推入 */
     arr = arr.filter(function (p) { return p.slug !== post.slug; });
+    /* 关键：必须完整保留远端定位字段（issueNumber / isUserPost / isMine / author），
+       否则「永久删除」时无法真正调 Worker DELETE，文章会从 Worker 端复活，
+       造成「删除→刷新→又出现」的死循环。 */
     arr.unshift({
       slug: post.slug, title: post.title, desc: post.desc,
       major: post.major, category: post.category, tags: post.tags,
       date: post.date, minutes: post.minutes, content: post.content,
+      issueNumber: post.issueNumber,
+      isUserPost: post.isUserPost, isMine: post.isMine, author: post.author,
+      rawHtml: post.rawHtml, title_en: post.title_en, desc_en: post.desc_en,
       deletedAt: Date.now()
     });
     saveTrash(arr);
@@ -1154,12 +1160,29 @@
           bar.remove();
         });
         /* 确认：真正永久删除 */
-        bar.querySelector('.trash-confirm-yes').addEventListener('click', function () {
+        bar.querySelector('.trash-confirm-yes').addEventListener('click', async function () {
           var item = loadTrash().find(function (p) { return p.slug === slug; });
+          /* 先把确认条禁用，避免双击重复请求 */
+          bar.style.pointerEvents = 'none';
+          var yesBtn = bar.querySelector('.trash-confirm-yes');
+          if (yesBtn) yesBtn.textContent = '删除中…';
           if (FN && FN.removePost && item) {
-            try { FN.removePost(item); } catch (e) {}
+            try {
+              /* 关键：必须 await，让 Worker DELETE 真正完成；
+                 未完成前不能从回收站移除，否则刷新页面文章会从 Worker 端复活 */
+              await FN.removePost(item);
+            } catch (e) {
+              /* 远端删除失败：保留在回收站并提示，避免误以为已删 */
+              bar.style.pointerEvents = '';
+              if (yesBtn) yesBtn.textContent = t('trash.confirmYes');
+              var txt = bar.querySelector('.trash-confirm-text');
+              if (txt) txt.textContent = '⚠ 删除失败：' + (e && e.message ? e.message : e) + '，文章已保留在回收站';
+              return;
+            }
           }
           removeFromTrash(slug);
+          /* 删除完成后重建列表 + 刷新主页视图，保证文章真的从所有地方消失 */
+          POSTS = buildPosts();
           renderTrash();
         });
       });
