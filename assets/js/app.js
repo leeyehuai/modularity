@@ -143,6 +143,17 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
     });
   }
+  function relTime(ts) {
+    var ms = Number(ts) || 0;
+    if (!ms) return '';
+    var diff = Date.now() - ms;
+    if (diff < 60 * 1000) return t('cmt.justNow');
+    if (diff < 60 * 60 * 1000) return t('cmt.minutesAgo', { n: Math.floor(diff / 60000) });
+    if (diff < 24 * 3600 * 1000) return t('cmt.hoursAgo', { n: Math.floor(diff / 3600000) });
+    if (diff < 7 * 24 * 3600 * 1000) return t('cmt.daysAgo', { n: Math.floor(diff / 86400000) });
+    var d = new Date(ms);
+    return t('cmt.monthDay', { m: d.getMonth() + 1, d: d.getDate() });
+  }
   function $(sel, root) { return (root || document).querySelector(sel); }
   function bySlug(slug) {
     for (var i = 0; i < POSTS.length; i++) if (POSTS[i].slug === slug) return POSTS[i];
