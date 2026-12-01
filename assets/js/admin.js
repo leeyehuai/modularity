@@ -88,12 +88,15 @@
 
   /* ---------------- 状态 ---------------- */
   var state = {
-    activeTab: '',       /* 'overview' | 'posts' | 'comments' */
+    activeTab: '',       /* 'overview' | 'posts' | 'comments' | 'feed' | 'reactions' | 'users' */
     me: null,            /* /api/admin/me 返回 */
     stats: null,         /* /api/admin/stats 返回 */
-    comments: [],       /* /api/admin/comments 返回 */
-    cloudPosts: [],     /* Worker /api/posts 返回 */
-    builtinCount: 18    /* 内置笔记数量（posts/*.js），写死 */
+    comments: [],        /* /api/admin/comments 返回 */
+    cloudPosts: [],      /* Worker /api/posts 返回 */
+    builtinCount: 18,    /* 内置笔记数量（posts/*.js），写死 */
+    feedList: [],        /* /api/admin/feed 返回 */
+    reactionList: [],    /* /api/admin/reactions 返回 */
+    userList: []         /* /api/admin/users 返回 */
   };
 
   /* ---------------- 拦截页（未登录 / 非管理员） ---------------- */
@@ -135,6 +138,9 @@
       '  <button type="button" data-tab="overview" class="active">' + esc(t('admin.tabOverview')) + '</button>' +
       '  <button type="button" data-tab="posts">' + esc(t('admin.tabPosts')) + '</button>' +
       '  <button type="button" data-tab="comments">' + esc(t('admin.tabComments')) + '</button>' +
+      '  <button type="button" data-tab="feed">' + esc(t('admin.tabFeed')) + '</button>' +
+      '  <button type="button" data-tab="reactions">' + esc(t('admin.tabReactions')) + '</button>' +
+      '  <button type="button" data-tab="users">' + esc(t('admin.tabUsers')) + '</button>' +
       '</div>' +
       '<div id="adminTabBody"></div>';
 
@@ -160,13 +166,14 @@
     if (tab === 'overview') renderOverview(body);
     else if (tab === 'posts') renderPostsTab(body);
     else if (tab === 'comments') renderCommentsTab(body);
+    else if (tab === 'feed') renderFeedTab(body);
+    else if (tab === 'reactions') renderReactionsTab(body);
+    else if (tab === 'users') renderUsersTab(body);
   }
 
   /* ---------------- Tab 1: 概览 ---------------- */
   async function renderOverview(body) {
-    /* 关键修复：每次切到概览都强制重新拉 stats，不用旧缓存。
-       否则用户点赞/收藏后，后台概览的「点赞总数/收藏总数」一直显示旧值（0）。 */
-    var s;
+    var s, feedCount = 0, activeUsers = 0;
     try {
       body.innerHTML = '<div class="admin-loading">' + esc(t('admin.loading')) + '</div>';
       s = await FN.fetchAdminStats();
@@ -175,6 +182,26 @@
       body.innerHTML = '<div class="admin-empty">⚠ ' + esc(e.message) + '</div>';
       return;
     }
+    /* 并发拉：学习圈数量 + 互动明细 + 用户列表（用于扩展指标） */
+    try {
+      var feeds = await FN.fetchAdminFeed();
+      feedCount = feeds.length;
+      state.feedList = feeds;
+    } catch (e) { /* 忽略 */ }
+    try {
+      var reactions = await FN.fetchAdminReactions();
+      state.reactionList = reactions;
+      /* 有过点赞/收藏的用户数 = 去重 likedBy + collectedBy */
+      var activeSet = {};
+      reactions.forEach(function (p) {
+        (p.likedBy || []).forEach(function (u) { activeSet[u] = 1; });
+        (p.collectedBy || []).forEach(function (u) { activeSet[u] = 1; });
+      });
+      activeUsers = Object.keys(activeSet).length;
+    } catch (e) { /* 忽略 */ }
+    try { state.userList = await FN.fetchAdminUsers(); }
+    catch (e) { /* 忽略 */ }
+
     /* 拉最近 5 条评论 */
     if (!state.comments.length) {
       try { state.comments = await FN.fetchAdminComments(); }
@@ -193,6 +220,8 @@
       '  <div class="admin-stat-card"><div class="admin-stat-num">' + (s.userCount || 0) + '</div><div class="admin-stat-label">' + esc(t('admin.statUsers')) + '</div></div>' +
       '  <div class="admin-stat-card"><div class="admin-stat-num">👍 ' + (s.totalLikes || 0) + '</div><div class="admin-stat-label">' + esc(t('admin.statLikes')) + '</div></div>' +
       '  <div class="admin-stat-card"><div class="admin-stat-num">⭐ ' + (s.totalCollects || 0) + '</div><div class="admin-stat-label">' + esc(t('admin.statCollects')) + '</div></div>' +
+      '  <div class="admin-stat-card"><div class="admin-stat-num">📝 ' + feedCount + '</div><div class="admin-stat-label">' + esc(t('admin.statFeed')) + '</div></div>' +
+      '  <div class="admin-stat-card"><div class="admin-stat-num">🔥 ' + activeUsers + '</div><div class="admin-stat-label">' + esc(t('admin.statActive')) + '</div></div>' +
       '  <div class="admin-stat-card"><div class="admin-stat-num">' + state.builtinCount + '</div><div class="admin-stat-label">' + esc(t('admin.postsBuiltin')) + '</div></div>' +
       '</div>' +
       '<div class="admin-section-head"><div class="admin-section-title">' + esc(t('admin.statRecent')) + '</div></div>' +
@@ -209,11 +238,14 @@
         : '<div class="admin-empty">' + esc(t('admin.commentsEmpty')) + '</div>') +
       '</div>';
 
-    /* 绑定刷新按钮：重新拉 stats + 清空评论缓存 */
+    /* 绑定刷新按钮：重新拉 stats + 清空所有缓存 */
     var refreshBtn = document.getElementById('adminRefreshStats');
     if (refreshBtn) {
       refreshBtn.addEventListener('click', function () {
         state.comments = [];
+        state.feedList = [];
+        state.reactionList = [];
+        state.userList = [];
         renderOverview(body);
       });
     }
@@ -363,6 +395,150 @@
         btn.disabled = false;
         btn.textContent = t('admin.commentsDel');
       }
+    });
+  }
+
+  /* ---------------- Tab 4: 学习圈管理 ---------------- */
+  async function renderFeedTab(body) {
+    if (!state.feedList.length) {
+      try { state.feedList = await FN.fetchAdminFeed(); }
+      catch (e) { body.innerHTML = '<div class="admin-empty">⚠ ' + esc(e.message) + '</div>'; return; }
+    }
+    var list = state.feedList;
+    var html = list.length
+      ? list.map(function (p, i) {
+          return '<div class="admin-item" data-idx="' + i + '">' +
+            '  <div class="admin-item-main">' +
+            '    <div class="admin-item-title">🗣 ' + esc(p.user) + '</div>' +
+            '    <div class="admin-item-meta">' + esc(relTime(p.at)) + (p.images ? ' · 🖼 ' + p.images : '') + '</div>' +
+            '    <div class="admin-item-meta" style="margin-top:6px;color:var(--text-3,var(--text-2));font-size:13px">' + esc(p.text || '') + '</div>' +
+            '  </div>' +
+            '  <div class="admin-item-actions">' +
+            '    <button type="button" class="btn ghost danger sm" data-act="del">' + esc(t('admin.feedDel')) + '</button>' +
+            '  </div>' +
+            '</div>';
+        }).join('')
+      : '<div class="admin-empty">' + esc(t('admin.feedEmpty')) + '</div>';
+
+    body.innerHTML =
+      '<div class="admin-section-head">' +
+      '  <div class="admin-section-title">' + esc(t('admin.feedTitle')) + '（' + list.length + '）</div>' +
+      '  <button class="btn ghost" id="adminRefreshFeed">' + esc(t('admin.refresh')) + '</button>' +
+      '</div>' +
+      '<div class="admin-list">' + html + '</div>';
+
+    document.getElementById('adminRefreshFeed').addEventListener('click', function () {
+      state.feedList = [];
+      renderFeedTab(body);
+    });
+
+    body.querySelector('.admin-list').addEventListener('click', async function (e) {
+      var btn = e.target.closest ? e.target.closest('button[data-act="del"]') : null;
+      if (!btn) return;
+      var itemEl = e.target.closest('.admin-item');
+      if (!itemEl || !itemEl.hasAttribute('data-idx')) return;
+      var idx = Number(itemEl.getAttribute('data-idx'));
+      var p = state.feedList[idx];
+      if (!p) return;
+      if (!window.confirm(t('admin.feedDelConfirm'))) return;
+      btn.disabled = true;
+      btn.textContent = '…';
+      try {
+        await FN.adminDeleteFeed(p.id);
+        state.feedList.splice(idx, 1);
+        renderFeedTab(body);
+      } catch (err) {
+        alert(err && err.message ? err.message : t('admin.delFail'));
+        btn.disabled = false;
+        btn.textContent = t('admin.feedDel');
+      }
+    });
+  }
+
+  /* ---------------- Tab 5: 互动明细 ---------------- */
+  async function renderReactionsTab(body) {
+    if (!state.reactionList.length) {
+      try { state.reactionList = await FN.fetchAdminReactions(); }
+      catch (e) { body.innerHTML = '<div class="admin-empty">⚠ ' + esc(e.message) + '</div>'; return; }
+    }
+    var list = state.reactionList;
+    var html = list.length
+      ? list.map(function (p, i) {
+          var likesHtml = (p.likedBy || []).slice(0, 10).map(function (u) { return esc(u); }).join(', ');
+          if ((p.likedBy || []).length > 10) likesHtml += ' …';
+          var collectsHtml = (p.collectedBy || []).slice(0, 10).map(function (u) { return esc(u); }).join(', ');
+          if ((p.collectedBy || []).length > 10) collectsHtml += ' …';
+          return '<div class="admin-item" data-idx="' + i + '">' +
+            '  <div class="admin-item-main">' +
+            '    <div class="admin-item-title">📄 ' + esc(p.title) + '</div>' +
+            '    <div class="admin-item-meta">👍 ' + (p.likes || 0) + ' · ⭐ ' + (p.collects || 0) + '</div>' +
+            '    <div class="admin-item-meta" style="margin-top:4px;color:var(--text-3,var(--text-2));font-size:12px">👍: ' + (likesHtml || esc(t('admin.reactNone'))) + '</div>' +
+            '    <div class="admin-item-meta" style="color:var(--text-3,var(--text-2));font-size:12px">⭐: ' + (collectsHtml || esc(t('admin.reactNone'))) + '</div>' +
+            '  </div>' +
+            '  <div class="admin-item-actions">' +
+            '    <button type="button" class="btn ghost sm" data-act="view">' + esc(t('admin.postsView')) + '</button>' +
+            '  </div>' +
+            '</div>';
+        }).join('')
+      : '<div class="admin-empty">' + esc(t('admin.reactEmpty')) + '</div>';
+
+    body.innerHTML =
+      '<div class="admin-section-head">' +
+      '  <div class="admin-section-title">' + esc(t('admin.reactTitle')) + '</div>' +
+      '  <button class="btn ghost" id="adminRefreshReact">' + esc(t('admin.refresh')) + '</button>' +
+      '</div>' +
+      '<div class="admin-list">' + html + '</div>';
+
+    document.getElementById('adminRefreshReact').addEventListener('click', function () {
+      state.reactionList = [];
+      renderReactionsTab(body);
+    });
+
+    body.querySelector('.admin-list').addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('button[data-act="view"]') : null;
+      if (!btn) return;
+      var itemEl = e.target.closest('.admin-item');
+      if (!itemEl || !itemEl.hasAttribute('data-idx')) return;
+      var idx = Number(itemEl.getAttribute('data-idx'));
+      var p = state.reactionList[idx];
+      if (!p) return;
+      window.open('./#/post/' + encodeURIComponent(p.slug), '_blank');
+    });
+  }
+
+  /* ---------------- Tab 6: 用户管理 ---------------- */
+  async function renderUsersTab(body) {
+    if (!state.userList.length) {
+      try { state.userList = await FN.fetchAdminUsers(); }
+      catch (e) { body.innerHTML = '<div class="admin-empty">⚠ ' + esc(e.message) + '</div>'; return; }
+    }
+    var list = state.userList;
+    var html = list.length
+      ? list.map(function (u) {
+          var adminBadge = u.isAdmin
+            ? '<span class="admin-badge cloud">👑 ' + esc(t('admin.roleAdmin')) + '</span>'
+            : '<span class="admin-badge builtin">' + esc(t('admin.roleUser')) + '</span>';
+          var stateLabel = u.state === 'closed' ? '🔒 ' + esc(t('admin.userClosed')) : '✅ ' + esc(t('admin.userActive'));
+          var created = u.createdAt ? u.createdAt.slice(0, 10) : '-';
+          return '<div class="admin-item">' +
+            '  <div class="admin-item-main">' +
+            '    <div class="admin-item-title">👤 ' + esc(u.username) + ' ' + adminBadge + '</div>' +
+            '    <div class="admin-item-meta">' + esc(t('admin.userReg')) + ' ' + created + ' · ' + stateLabel + '</div>' +
+            '  </div>' +
+            '</div>';
+        }).join('')
+      : '<div class="admin-empty">' + esc(t('admin.usersEmpty')) + '</div>';
+
+    body.innerHTML =
+      '<div class="admin-section-head">' +
+      '  <div class="admin-section-title">' + esc(t('admin.usersTitle')) + '（' + list.length + '）</div>' +
+      '  <button class="btn ghost" id="adminRefreshUsers">' + esc(t('admin.refresh')) + '</button>' +
+      '</div>' +
+      '<div class="admin-list">' + html + '</div>';
+
+    document.getElementById('adminRefreshUsers').addEventListener('click', function () {
+      state.userList = [];
+      renderUsersTab(body);
     });
   }
 

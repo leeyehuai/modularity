@@ -1184,6 +1184,33 @@
     await api('/api/admin/posts/' + issueNumber + '/comments/' + commentId, { method: 'DELETE' });
   }
 
+  /* 管理员：学习圈动态列表 */
+  async function fetchAdminFeed() {
+    if (!API_BASE || !state.token) throw new Error('need-login');
+    var data = await api('/api/admin/feed');
+    return data.posts || [];
+  }
+
+  /* 管理员：删除任意人的学习圈动态 */
+  async function adminDeleteFeed(commentId) {
+    if (!API_BASE || !state.token) throw new Error('need-login');
+    await api('/api/admin/feed/' + commentId, { method: 'DELETE' });
+  }
+
+  /* 管理员：互动明细（点赞/收藏） */
+  async function fetchAdminReactions() {
+    if (!API_BASE || !state.token) throw new Error('need-login');
+    var data = await api('/api/admin/reactions');
+    return data.posts || [];
+  }
+
+  /* 管理员：注册用户列表 */
+  async function fetchAdminUsers() {
+    if (!API_BASE || !state.token) throw new Error('need-login');
+    var data = await api('/api/admin/users');
+    return data.users || [];
+  }
+
   /* ====================================================================
    * 点赞 / 收藏
    * --------------------------------------------------------------------
@@ -1390,6 +1417,10 @@
     fetchAdminComments: fetchAdminComments,
     fetchAdminStats: fetchAdminStats,
     adminDeletePost: adminDeletePost,
-    adminDeleteComment: adminDeleteComment
+    adminDeleteComment: adminDeleteComment,
+    fetchAdminFeed: fetchAdminFeed,
+    adminDeleteFeed: adminDeleteFeed,
+    fetchAdminReactions: fetchAdminReactions,
+    fetchAdminUsers: fetchAdminUsers
   };
 })();
