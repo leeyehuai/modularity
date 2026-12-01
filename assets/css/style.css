@@ -2776,7 +2776,7 @@ html[data-theme="dark"] .atp-input {
   display: flex; align-items: center; gap: 10px;
   font-weight: 700; font-size: 15px;
 }
-.admin-brand img { width: 28px; height: 28px; border-radius: 6px; }
+.admin-brand img { width: 28px; height: auto; border-radius: 6px; object-fit: contain; }
 .admin-brand em { font-style: normal; color: var(--text-2); font-size: 12px; font-weight: 400; }
 .admin-actions { display: flex; align-items: center; gap: 8px; }
 .admin-actions .btn { padding: 6px 14px; font-size: 13px; }
