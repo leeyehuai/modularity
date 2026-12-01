@@ -182,7 +182,8 @@
         state.posts = data.posts || [];
         grid.innerHTML = state.posts.length
           ? state.posts.map(renderCard).join('')
-          : '<div class="feed-empty"><i data-lucide="sparkles"></i>' +
+          : '<div class="feed-empty">' +
+            '<img class="empty-art" src="assets/images/empty/empty-feed.jpg" alt="" loading="lazy">' +
             '<b>' + t('feed.emptyTitle') + '</b>' +
             '<span>' + t('feed.emptyHint') + '</span>' +
             '<button type="button" class="btn primary sm feed-empty-btn"><i data-lucide="edit-3"></i>' + t('feed.emptyCta') + '</button></div>';

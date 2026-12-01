@@ -206,7 +206,7 @@
         '<button class="btn primary" type="button" id="quizWrongStart">' + t('quiz.onlyWrong') + '</button>' +
         '</div>';
     } else {
-      html += '<div class="qw-info"><b>' + t('quiz.wrongBook') + '</b><span>' + t('quiz.noWrong') + '</span></div>';
+      html += '<div class="qw-empty"><img class="empty-art small" src="assets/images/empty/empty-wrong.jpg" alt=""><div><b>' + t('quiz.wrongBook') + '</b><span>' + t('quiz.noWrong') + '</span></div></div>';
     }
     html += '</div>';
 

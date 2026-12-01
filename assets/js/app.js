@@ -112,6 +112,12 @@
   /* 门类（一级分类）：工科 / 英语 / 数学 / 编程语言。
      文章按 post.major 归入对应门类；未标注 major 的文章按其 category 兜底归类。 */
   var MAJORS = ['工科', '英语', '数学', '编程语言'];
+  var MAJOR_COVER = {
+    '工科':        'assets/images/covers/cat-engineering.jpg',
+    '英语':        'assets/images/covers/cat-english.jpg',
+    '数学':        'assets/images/covers/cat-math.jpg',
+    '编程语言':     'assets/images/covers/cat-programming.jpg'
+  };
   function majorOf(p) {
     if (p.major && MAJORS.indexOf(p.major) !== -1) return p.major;
     /* 兜底：根据原 category 推断门类 */
@@ -734,12 +740,16 @@
       }).join('') +
       '</div></section>';
 
-    /* 分类入口宫格：带 Lucide 图标 + 门类专属浅色底 + → 箭头 */
+    /* 分类入口宫格：每张 tile 加 16:9 封面插画 + 渐变叠层 */
     var cats = MAJORS.slice();
     html += '<div class="cat-grid" id="cat-grid">' + cats.map(function (c, i) {
       var n = POSTS.filter(function (p) { return majorOf(p) === c; }).length;
       var iconKey = MAJOR_ICON[c] || 'file-text';
+      var cover = MAJOR_COVER[c] || '';
+      var coverStyle = cover ? 'background-image:url(' + cover + ');background-size:cover;background-position:center;' : '';
       return '<button class="cat-tile cat-tile-' + esc(c) + (state.major === c ? ' on' : '') + '" type="button" data-cattile="' + esc(c) + '">' +
+        '<div class="cat-cover" style="' + coverStyle + '"></div>' +
+        '<div class="cat-overlay"></div>' +
         '<div class="cat-ic-wrap"><i data-lucide="' + iconKey + '"></i></div>' +
         '<div class="cat-body"><b>' + esc(majorLabel(c)) + '</b><span>' + n + t('home.catNotes') + '</span></div>' +
         '<i data-lucide="arrow-right" class="cat-arrow"></i>' +
@@ -772,7 +782,11 @@
     }
 
     if (!list.length) {
-      html += '<div class="empty">' + t('home.emptyTitle') + '<br><b>' + t('home.emptyHint') + '</b></div>';
+      html += '<div class="empty">' +
+        '<img class="empty-art" src="assets/images/empty/empty-notes.jpg" alt="" loading="lazy">' +
+        '<div class="empty-text">' +
+          '<b>' + t('home.emptyTitle') + '</b><p>' + t('home.emptyHint') + '</p>' +
+        '</div></div>';
     } else {
       /* 第一篇：头条大图卡（仅在无筛选时突出） */
       if (!state.q && state.tag === '全部' && !state.major && featured) {
