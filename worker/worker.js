@@ -1,0 +1,2110 @@
+/* =====================================================================
+ * Cloudflare Worker —— 模块笔记 MODULARITY · 社区后端
+ * ---------------------------------------------------------------------
+ * 作用：
+ *   1. 把 GitHub PAT 藏在 Worker 的环境变量里（前端拿不到）
+ *   2. 提供注册 / 登录 / 发文 / 改文 / 删文 / 附件 等 HTTP 接口
+ *   3. 用 GitHub Issues 当作"文章数据库"：
+ *        - 一篇文章 = 一个 Issue（title=文章标题，body=文章 HTML）
+ *        - Issue label "post"      → 普通文章
+ *        - Issue label "user:xxx"  → 作者归属（权限判断依据）
+ *        - Issue 评论              → 附件（dataURL 太大，评论里存文件名/类型/大小）
+ *   4. 用户密码用 PBKDF2-SHA-256 哈希后存在单独的 "users" 仓库（或本仓库的 label 约定）
+ *
+ * 环境变量（在 Cloudflare Dashboard → Worker → Settings → Variables 里设置）：
+ *   GITHUB_TOKEN     = github_pat_xxx
+ *   REPO_OWNER       = 你的用户名
+ *   REPO_NAME        = 仓库名（如 notes-db）
+ *   SESSION_SECRET   = 任意一串随机字符（用于签发会话 token）
+ *   ADMIN_USERNAMES  = 逗号分隔的管理员昵称（如 "leeyehuai,admin"）
+ *                      登录/注册时命中则返回 role=admin，可访问 /admin 后台
+ *
+ * AI 智能辅助（TRAE 比赛主题）—— 大模型 API 通过 Worker 代理，Key 不出 Worker：
+ *   AI_API_KEY       = DeepSeek / 豆包 的 API Key（必填，否则 /api/ai/* 返回 503）
+ *   AI_BASE_URL      = 可选，默认 https://api.deepseek.com（豆包兼容模式可改）
+ *   AI_MODEL         = 可选，默认 deepseek-chat
+ * ===================================================================== */
+
+const GITHUB_API = 'https://api.github.com';
+
+/* =====================================================================
+ * 题库标准答案（Worker 端唯一持有，前端 devtools 看不到）
+ * 与 assets/js/quiz-data.js 中的题目一一对应；新增题目时两边同步维护。
+ * ===================================================================== */
+const QUIZ_ANSWERS = {
+  /* 电路 */
+  'circuit-s1': ['C'],   'circuit-s2': ['B'],   'circuit-s3': ['A'],
+  'circuit-m1': ['A', 'B', 'C'],   'circuit-j1': ['T'],   'circuit-j2': ['F'],
+  'circuit-s4': ['A'],   'circuit-s5': ['C'],   'circuit-s6': ['A'],
+  'circuit-s7': ['A'],   'circuit-s8': ['B'],   'circuit-m2': ['A', 'B', 'C'],
+  'circuit-m3': ['A', 'B', 'C'],   'circuit-j3': ['T'],   'circuit-j4': ['T'],
+  'circuit-s9': ['B'],   'circuit-s10': ['A'],   'circuit-s11': ['B'],
+  'circuit-m4': ['A', 'B', 'C'],   'circuit-m5': ['A', 'B', 'C', 'D'],   'circuit-j5': ['T'],
+  'circuit-j6': ['T'],   'circuit-s12': ['C'],   'circuit-s13': ['D'],
+  'circuit-s14': ['A'],   'circuit-s15': ['B'],   'circuit-s16': ['A'],
+  'circuit-s17': ['B'],   'circuit-s18': ['C'],   'circuit-s19': ['C'],
+  'circuit-s20': ['A'],   'circuit-s21': ['B'],   'circuit-s22': ['B'],
+  'circuit-s23': ['A'],   'circuit-m6': ['A', 'B', 'C'],   'circuit-m7': ['A', 'B', 'C'],
+  'circuit-m8': ['A', 'B', 'D'],   'circuit-m9': ['A', 'B', 'C', 'D'],   'circuit-m10': ['A', 'B', 'C'],
+  'circuit-m11': ['A', 'B', 'C', 'D'],   'circuit-m12': ['A', 'B', 'C'],   'circuit-m13': ['A', 'B', 'C'],
+  'circuit-m14': ['A', 'B', 'C'],   'circuit-m15': ['A', 'B', 'C'],   'circuit-j7': ['F'],
+  'circuit-j8': ['T'],   'circuit-j9': ['T'],   'circuit-j10': ['T'],
+  'circuit-j11': ['T'],   'circuit-j12': ['T'],
+  /* 电机学 */
+  'motor-s1': ['B'],   'motor-s2': ['C'],   'motor-s3': ['B'],
+  'motor-m1': ['A', 'B', 'C', 'D'],   'motor-j1': ['T'],   'motor-j2': ['F'],
+  'motor-s4': ['B'],   'motor-s5': ['B'],   'motor-s6': ['B'],
+  'motor-s7': ['B'],   'motor-s8': ['B'],   'motor-m2': ['A', 'B', 'C', 'D'],
+  'motor-m3': ['A', 'B', 'C', 'D'],   'motor-j3': ['T'],   'motor-j4': ['T'],
+  'motor-s9': ['B'],   'motor-s10': ['A'],   'motor-s11': ['B'],
+  'motor-m4': ['A', 'B', 'C'],   'motor-m5': ['A', 'B', 'C', 'D'],   'motor-j5': ['T'],
+  'motor-j6': ['T'],   'motor-s12': ['B'],   'motor-s13': ['B'],
+  'motor-s14': ['B'],   'motor-s15': ['B'],   'motor-s16': ['C'],
+  'motor-s17': ['B'],   'motor-s18': ['A'],   'motor-s19': ['B'],
+  'motor-s20': ['C'],   'motor-s21': ['B'],   'motor-s22': ['A'],
+  'motor-s23': ['C'],   'motor-m6': ['A', 'B', 'C', 'D'],   'motor-m7': ['A', 'B'],
+  'motor-m8': ['A', 'B', 'C'],   'motor-m9': ['A', 'B', 'C'],   'motor-m10': ['A', 'B', 'C'],
+  'motor-m11': ['A', 'B', 'C'],   'motor-m12': ['A', 'B', 'C'],   'motor-m13': ['A', 'B', 'C'],
+  'motor-m14': ['A', 'C', 'D'],   'motor-m15': ['A', 'B', 'C', 'D'],   'motor-j7': ['F'],
+  'motor-j8': ['T'],   'motor-j9': ['F'],   'motor-j10': ['T'],
+  'motor-j11': ['T'],   'motor-j12': ['T'],
+  /* 传感器与测试技术 */
+  'sensor-s1': ['B'],   'sensor-s2': ['C'],   'sensor-s3': ['C'],
+  'sensor-m1': ['A', 'B', 'C'],   'sensor-j1': ['T'],   'sensor-j2': ['T'],
+  'sensor-s4': ['A'],   'sensor-s5': ['A'],   'sensor-s6': ['C'],
+  'sensor-s7': ['B'],   'sensor-s8': ['B'],   'sensor-m2': ['A', 'B', 'C'],
+  'sensor-m3': ['A', 'B', 'C', 'D'],   'sensor-j3': ['T'],   'sensor-j4': ['T'],
+  'sensor-s9': ['B'],   'sensor-s10': ['B'],   'sensor-s11': ['A'],
+  'sensor-m4': ['A', 'B', 'C'],   'sensor-m5': ['A', 'B', 'C'],   'sensor-j5': ['T'],
+  'sensor-j6': ['T'],   'sensor-s12': ['B'],   'sensor-s13': ['A'],
+  'sensor-s14': ['C'],   'sensor-s15': ['B'],   'sensor-s16': ['D'],
+  'sensor-s17': ['B'],   'sensor-s18': ['A'],   'sensor-s19': ['D'],
+  'sensor-s20': ['C'],   'sensor-s21': ['A'],   'sensor-s22': ['B'],
+  'sensor-s23': ['C'],   'sensor-m6': ['A', 'B', 'C'],   'sensor-m7': ['A', 'B', 'C', 'D'],
+  'sensor-m8': ['A', 'B', 'C', 'D'],   'sensor-m9': ['A', 'B', 'C'],   'sensor-m10': ['A', 'B', 'C', 'D'],
+  'sensor-m11': ['A', 'B', 'C', 'D'],   'sensor-m12': ['A', 'B', 'C', 'D'],   'sensor-m13': ['A', 'B', 'C', 'D'],
+  'sensor-m14': ['A', 'B', 'C', 'D'],   'sensor-m15': ['A', 'B', 'C', 'D'],   'sensor-j7': ['T'],
+  'sensor-j8': ['F'],   'sensor-j9': ['T'],   'sensor-j10': ['T'],
+  'sensor-j11': ['T'],   'sensor-j12': ['T'],
+  /* 电力电子技术 */
+  'pe-s1': ['B'],   'pe-s2': ['C'],   'pe-s3': ['C'],
+  'pe-m1': ['A', 'B', 'C'],   'pe-j1': ['T'],   'pe-j2': ['T'],
+  'pe-s4': ['B'],   'pe-s5': ['A'],   'pe-s6': ['B'],
+  'pe-s7': ['A'],   'pe-s8': ['D'],   'pe-m2': ['A', 'B', 'D'],
+  'pe-m3': ['A', 'B', 'C'],   'pe-j3': ['T'],   'pe-j4': ['T'],
+  'pe-s9': ['B'],   'pe-s10': ['A'],   'pe-s11': ['C'],
+  'pe-m4': ['A', 'B', 'C'],   'pe-m5': ['A', 'B', 'C', 'D'],   'pe-j5': ['T'],
+  'pe-j6': ['T'],   'pe-s12': ['B'],   'pe-s13': ['C'],
+  'pe-s14': ['A'],   'pe-s15': ['B'],   'pe-s16': ['B'],
+  'pe-s17': ['C'],   'pe-s18': ['A'],   'pe-s19': ['B'],
+  'pe-s20': ['C'],   'pe-s21': ['A'],   'pe-s22': ['B'],
+  'pe-s23': ['B'],   'pe-m6': ['A', 'B', 'C', 'D'],   'pe-m7': ['A', 'B', 'C', 'D'],
+  'pe-m8': ['A', 'B', 'C', 'D'],   'pe-m9': ['A', 'B', 'C'],   'pe-m10': ['A', 'B', 'C', 'D'],
+  'pe-m11': ['A', 'B'],   'pe-m12': ['A', 'B', 'C'],   'pe-m13': ['A', 'B', 'C'],
+  'pe-m14': ['A', 'B', 'C'],   'pe-m15': ['A', 'B', 'C'],   'pe-j7': ['T'],
+  'pe-j8': ['T'],   'pe-j9': ['T'],   'pe-j10': ['F'],
+  'pe-j11': ['T'],   'pe-j12': ['T'],
+  /* 考研数学一 */
+  'math1-s1': ['B'],   'math1-s2': ['C'],   'math1-s3': ['C'],
+  'math1-m1': ['A', 'B', 'C', 'D'],   'math1-j1': ['T'],   'math1-j2': ['T'],
+  'math1-s4': ['A'],   'math1-s5': ['B'],   'math1-m2': ['A', 'B'],
+  'math1-m3': ['A', 'B', 'C', 'D'],   'math1-j3': ['T'],   'math1-j4': ['F'],
+  'math1-s6': ['C'],   'math1-s7': ['B'],   'math1-s8': ['C'],
+  'math1-s9': ['A'],   'math1-s10': ['B'],   'math1-s11': ['A'],
+  'math1-s12': ['B'],   'math1-s13': ['C'],   'math1-s14': ['C'],
+  'math1-s15': ['A'],   'math1-s16': ['B'],   'math1-s17': ['C'],
+  'math1-m4': ['A', 'B', 'C', 'D'],   'math1-m5': ['A', 'B', 'C'],   'math1-m6': ['A', 'B', 'C', 'D'],
+  'math1-m7': ['A', 'B', 'C', 'D'],   'math1-m8': ['A', 'B', 'C', 'D'],   'math1-m9': ['A', 'B', 'C', 'D'],
+  'math1-m10': ['A', 'B', 'C', 'D'],   'math1-m11': ['A', 'C', 'D'],   'math1-m12': ['A', 'B', 'C', 'D'],
+  'math1-j5': ['F'],   'math1-j6': ['T'],   'math1-j7': ['T'],
+  'math1-j8': ['F'],   'math1-j9': ['T'],   'math1-j10': ['T'],
+  'math1-j11': ['T'],   'math1-j12': ['F'],   'math1-j13': ['T'],
+  'math1-j14': ['T'],   'math1-j15': ['F'],   'math1-j16': ['F'],
+  /* 考研数学二 */
+  'math2-s1': ['A'],   'math2-s2': ['B'],   'math2-s3': ['A'],
+  'math2-m1': ['A', 'C'],   'math2-j1': ['T'],   'math2-j2': ['F'],
+  'math2-s4': ['B'],   'math2-s5': ['B'],   'math2-m2': ['A', 'B'],
+  'math2-m3': ['A', 'B', 'C'],   'math2-j3': ['T'],   'math2-j4': ['F'],
+  'math2-s6': ['B'],   'math2-s7': ['A'],   'math2-s8': ['C'],
+  'math2-s9': ['B'],   'math2-s10': ['C'],   'math2-s11': ['B'],
+  'math2-s12': ['A'],   'math2-s13': ['B'],   'math2-s14': ['A'],
+  'math2-s15': ['C'],   'math2-s16': ['B'],   'math2-s17': ['C'],
+  'math2-m4': ['A', 'B', 'C', 'D'],   'math2-m5': ['A', 'B', 'C', 'D'],   'math2-m6': ['A', 'B', 'C', 'D'],
+  'math2-m7': ['A', 'B', 'C'],   'math2-m8': ['A', 'B', 'C', 'D'],   'math2-m9': ['A', 'B', 'C', 'D'],
+  'math2-m10': ['A', 'C', 'D'],   'math2-m11': ['A', 'B'],   'math2-m12': ['A', 'B', 'C'],
+  'math2-j5': ['T'],   'math2-j6': ['F'],   'math2-j7': ['T'],
+  'math2-j8': ['T'],   'math2-j9': ['T'],   'math2-j10': ['T'],
+  'math2-j11': ['T'],   'math2-j12': ['F'],   'math2-j13': ['T'],
+  'math2-j14': ['T'],   'math2-j15': ['T'],   'math2-j16': ['F'],
+  /* 考研英语一 */
+  'eng1-s1': ['C'],   'eng1-s2': ['B'],   'eng1-s3': ['B'],
+  'eng1-m1': ['A', 'B', 'D'],   'eng1-j1': ['T'],   'eng1-j2': ['F'],
+  'eng1-s4': ['B'],   'eng1-s5': ['A'],   'eng1-m2': ['A', 'B', 'C'],
+  'eng1-m3': ['A', 'B', 'C'],   'eng1-j3': ['T'],   'eng1-j4': ['T'],
+  'eng1-s6': ['B'],   'eng1-s7': ['C'],   'eng1-s8': ['B'],
+  'eng1-s9': ['B'],   'eng1-s10': ['B'],   'eng1-s11': ['B'],
+  'eng1-s12': ['A'],   'eng1-s13': ['B'],   'eng1-s14': ['A'],
+  'eng1-s15': ['B'],   'eng1-s16': ['B'],   'eng1-s17': ['A'],
+  'eng1-m4': ['A', 'B', 'C', 'D'],   'eng1-m5': ['A', 'B', 'C', 'D'],   'eng1-m6': ['A', 'B', 'C', 'D'],
+  'eng1-m7': ['A', 'B', 'C', 'D'],   'eng1-m8': ['A', 'B', 'C', 'D'],   'eng1-m9': ['A', 'B', 'C', 'D'],
+  'eng1-m10': ['A', 'B', 'C'],   'eng1-m11': ['A', 'B', 'C', 'D'],   'eng1-m12': ['A', 'B', 'C', 'D'],
+  'eng1-j5': ['F'],   'eng1-j6': ['T'],   'eng1-j7': ['T'],
+  'eng1-j8': ['T'],   'eng1-j9': ['F'],   'eng1-j10': ['T'],
+  'eng1-j11': ['T'],   'eng1-j12': ['T'],   'eng1-j13': ['T'],
+  'eng1-j14': ['T'],   'eng1-j15': ['F'],   'eng1-j16': ['T'],
+  /* 考研英语二 */
+  'eng2-s1': ['B'],   'eng2-s2': ['A'],   'eng2-s3': ['C'],
+  'eng2-m1': ['A', 'B', 'C'],   'eng2-j1': ['T'],   'eng2-j2': ['F'],
+  'eng2-s4': ['B'],   'eng2-s5': ['A'],   'eng2-m2': ['A', 'B', 'D'],
+  'eng2-m3': ['A', 'B', 'D'],   'eng2-j3': ['T'],   'eng2-j4': ['F'],
+  'eng2-s6': ['B'],   'eng2-s7': ['B'],   'eng2-s8': ['B'],
+  'eng2-s9': ['C'],   'eng2-s10': ['A'],   'eng2-s11': ['B'],
+  'eng2-s12': ['B'],   'eng2-s13': ['B'],   'eng2-s14': ['A'],
+  'eng2-s15': ['B'],   'eng2-s16': ['A'],   'eng2-s17': ['B'],
+  'eng2-m4': ['A', 'B', 'C', 'D'],   'eng2-m5': ['A', 'B', 'C', 'D'],   'eng2-m6': ['A', 'B', 'C', 'D'],
+  'eng2-m7': ['A', 'B', 'C', 'D'],   'eng2-m8': ['A', 'B', 'C', 'D'],   'eng2-m9': ['A', 'B', 'C'],
+  'eng2-m10': ['A', 'B', 'C'],   'eng2-m11': ['A', 'B', 'C', 'D'],   'eng2-m12': ['A', 'B', 'C', 'D'],
+  'eng2-j5': ['T'],   'eng2-j6': ['T'],   'eng2-j7': ['T'],
+  'eng2-j8': ['F'],   'eng2-j9': ['T'],   'eng2-j10': ['T'],
+  'eng2-j11': ['T'],   'eng2-j12': ['T'],   'eng2-j13': ['T'],
+  'eng2-j14': ['F'],   'eng2-j15': ['T'],   'eng2-j16': ['T']
+};
+
+/* 判断用户名是否为管理员（基于 ADMIN_USERNAMES 环境变量） */
+function isAdminUsername(env, username) {
+  if (!username) return false;
+  const raw = env.ADMIN_USERNAMES || '';
+  const list = raw.split(',').map(s => s.trim()).filter(Boolean);
+  return list.includes(username);
+}
+
+/* --------------------------- 工具函数 --------------------------- */
+
+/* 统一 CORS 头：动态回显请求 Origin，避免 `*` 与 credentials:'include' 冲突。
+   - 浏览器规范：Allow-Origin 为 `*` 时禁止携带 cookie/Authorization，
+     所以必须回显具体 Origin + 加 Allow-Credentials。
+   - 同时带 Vary: Origin，让 CDN/代理不会把某个 Origin 的响应缓存给别的 Origin。 */
+let _currentRequest = null;
+function corsHeaders(request) {
+  const req = request || _currentRequest;
+  const origin = (req && req.headers.get('Origin')) || '';
+  const allowOrigin = origin || '*';
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Credentials': 'true',
+    'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Vary': 'Origin'
+  };
+}
+
+function json(data, init = {}, request = null) {
+  return new Response(JSON.stringify(data), {
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...corsHeaders(request)
+    },
+    ...init
+  });
+}
+
+function error(msg, status = 400, request = null) {
+  return json({ error: msg }, { status }, request);
+}
+
+async function ghFetch(env, path, options = {}) {
+  const res = await fetch(GITHUB_API + path, {
+    ...options,
+    headers: {
+      'User-Agent': 'frontend-notes-worker',
+      'Authorization': 'Bearer ' + env.GITHUB_TOKEN,
+      'Accept': 'application/vnd.github+json',
+      ...(options.headers || {})
+    }
+  });
+  const text = await res.text();
+  let data;
+  try { data = JSON.parse(text); } catch (e) { data = { raw: text }; }
+  if (!res.ok) {
+    const err = new Error(data.message || ('GitHub ' + res.status));
+    /** @type {any} */ (err).status = res.status;
+    /** @type {any} */ (err).data = data;
+    throw err;
+  }
+  return data;
+}
+
+/* ------------------------------------------------------------------
+ * ensureLabels(env, repo, requiredLabels)
+ * ------------------------------------------------------------------
+ * GitHub Issues 的 label 是"仓库级"对象：创建 issue 时如果传入
+ * 一个仓库里不存在的 label，GitHub 会**静默忽略**（或 422），
+ * 最终 issue 上没挂上 `post` label，`GET /issues?labels=post`
+ * 就把它过滤掉 → 别人看不到这篇文章。
+ *
+ * 本函数：
+ *   1. 拉取仓库现有 labels 列表
+ *   2. 算出缺失的 label
+ *   3. 对每个缺失 label 调 POST /repos/:owner/:repo/labels 自动创建
+ *   4. 已存在的 label 不动
+ *
+ * 幂等：重复调用安全，已存在的 label 跳过。
+ * ------------------------------------------------------------------ */
+async function ensureLabels(env, repo, requiredLabels) {
+  if (!Array.isArray(requiredLabels) || requiredLabels.length === 0) return;
+  /* 拉现有 label（一页拿全，私有仓库 label 数量远小于 100） */
+  const existing = await ghFetch(env, `/repos/${repo}/labels?per_page=100`);
+  const existingNames = new Set((existing || []).map(l => String(l.name)));
+  const missing = requiredLabels.filter(name => name && !existingNames.has(name));
+  for (const name of missing) {
+    try {
+      await ghFetch(env, `/repos/${repo}/labels`, {
+        method: 'POST',
+        body: JSON.stringify({
+          name: name,
+          /* 颜色按前缀简单分桶，避免全部默认色 */
+          color: labelColorFor(name),
+          description: name
+        })
+      });
+    } catch (e) {
+      /* 并发重复创建会撞 422，吞掉；其他错误向上抛 */
+      const status = /** @type {any} */ (e).status;
+      if (status !== 422) throw e;
+    }
+  }
+}
+
+/* 给不同前缀的 label 分配不同底色，方便 GitHub 上一眼区分 */
+function labelColorFor(name) {
+  if (name === 'post')       return '2ecc71'; /* 文章：绿 */
+  if (name === 'users')      return '9b59b6'; /* 用户：紫 */
+  if (name.startsWith('user:'))  return '3498db'; /* 作者：蓝 */
+  if (name.startsWith('major:'))  return 'e67e22'; /* 门类：橙 */
+  if (name.startsWith('tag:'))    return 'f1c40f'; /* 标签：黄 */
+  if (name === 'resource')        return '16a085'; /* 资料：青 */
+  if (name.startsWith('res-cat:')) return '1abc9c'; /* 资料分类：浅青 */
+  return 'bdc3c7'; /* 兜底灰 */
+}
+
+/* =====================================================================
+ * 资料共享区（独立模块）
+ * ---------------------------------------------------------------------
+ * 数据模型：一条资料 = 一个 label 为 resource 的 Issue
+ *   labels: resource + res-cat:pdf|report|code + user:<name>
+ *   body 首行: JSON 元数据 { v:1, cat, type, title, desc, ... }
+ * 文件存储：上传文件经 GitHub Contents API 写入仓库 resources/ 目录，
+ *   再由 GET /api/resources/file 代理读取（仓库私有也能访问）。
+ * ===================================================================== */
+const RESOURCE_CATS = ['pdf', 'report', 'code'];
+const RESOURCE_MAX_FILE = 10 * 1024 * 1024;   /* 单文件 10MB */
+const RESOURCE_MAX_CODE = 30000;              /* 代码片段 3 万字符 */
+
+/* 各分类允许的文件扩展名 */
+const RESOURCE_EXT = {
+  pdf: ['pdf'],
+  report: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'md', 'txt', 'csv'],
+  code: ['txt', 'md', 'js', 'ts', 'jsx', 'tsx', 'py', 'java', 'c', 'cpp', 'cc', 'h', 'hpp',
+         'go', 'rs', 'json', 'html', 'css', 'scss', 'sql', 'sh', 'bat', 'ipynb', 'zip', 'rar', '7z']
+};
+
+/* 代理下载时的 Content-Type（文本类统一按纯文本返回，避免上传 HTML 被浏览器执行） */
+const RESOURCE_MIME = {
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  md: 'text/markdown; charset=utf-8',
+  csv: 'text/csv; charset=utf-8',
+  json: 'application/json; charset=utf-8',
+  ipynb: 'application/json; charset=utf-8',
+  zip: 'application/zip',
+  rar: 'application/vnd.rar',
+  '7z': 'application/x-7z-compressed'
+};
+
+function resourceExt(name) {
+  const m = String(name || '').toLowerCase().match(/\.([a-z0-9]+)$/);
+  return m ? m[1] : '';
+}
+
+/* 清洗文件名：去掉目录、危险字符，保留中英文/数字/点/横线/下划线 */
+function safeResourceName(name) {
+  const base = String(name || 'file').split(/[\\/]/).pop();
+  const cleaned = base.replace(/[^\w.\-\u4e00-\u9fa5]+/g, '_').replace(/^\.+/, '').slice(-80);
+  return cleaned || 'file';
+}
+
+function resourceMime(ext) {
+  return RESOURCE_MIME[ext] || 'text/plain; charset=utf-8';
+}
+
+/* 解析 Issue body 首行的元数据；格式不对返回 null（当作非资料 issue 忽略） */
+function parseResourceBody(body) {
+  try {
+    const first = String(body || '').split('\n')[0];
+    const meta = JSON.parse(first);
+    if (meta && meta.v === 1 && RESOURCE_CATS.indexOf(meta.cat) !== -1) return meta;
+  } catch (e) {}
+  return null;
+}
+
+/* --------------------------- 密码哈希 --------------------------- */
+
+async function hashPassword(password, salt) {
+  const enc = new TextEncoder();
+  const mat = await crypto.subtle.importKey('raw', enc.encode(password), { name: 'PBKDF2' }, false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: enc.encode(salt), iterations: 100000, hash: 'SHA-256' },
+    mat, 256
+  );
+  return Array.from(new Uint8Array(bits)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/* 会话 token：用 SESSION_SECRET 做 HMAC，无状态、不用存库 */
+async function signSession(username) {
+  const enc = new TextEncoder();
+  const mat = await crypto.subtle.importKey('raw', enc.encode(SESSION_SECRET_PLACEHOLDER), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', mat, enc.encode(username));
+  return username + '.' + Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function verifySession(token) {
+  if (!token || token.indexOf('.') === -1) return null;
+  const [username, sig] = token.split('.');
+  const expected = await signSession(username);
+  return expected === token ? username : null;
+}
+
+/* Worker 顶层不能直接引用 env，这里用占位，真正取用时从 env 拿 */
+let SESSION_SECRET_PLACEHOLDER = '';
+
+/* =====================================================================
+ * 防刷层：限流（IP 滑动窗口）+ 服务端验证码
+ * ---------------------------------------------------------------------
+ * 为什么用内存而不是 KV：
+ *   - Worker 是按数据中心就近执行的轻量进程，内存窗口在「单次
+ *     暴力尝试」这个量级上已足够（同一台边缘节点的秒级请求会被
+ *     精确拦截）；跨数据中心的分布式精确计数才需要 KV/DO。
+ *   - 验证码用 HMAC 自签发，答案不下发到前端，无状态、零外部依赖。
+ *   - 这样 wrangler deploy 即用，不需要去 Dashboard 建 KV namespace。
+ * ===================================================================== */
+
+/* 限流窗口配置（可按需在 env 覆盖） */
+const LIMITS = {
+  /* 注册/登录：最敏感，每分钟每 IP 最多 5 次 */
+  authPerMin: 5,
+  /* 发文等写接口：每分钟每 IP 最多 20 次 */
+  writePerMin: 20,
+  /* 验证码获取：每小时每 IP 最多 30 次（防止刷验证码接口本身） */
+  captchaPerHour: 30,
+  /* 评论：每分钟每 IP 最多 3 条；每天每 IP 最多 30 条（防灌水） */
+  commentPerMin: 3,
+  commentPerDay: 30,
+  /* AI 大模型代理：每分钟每 IP 最多 10 次，每天 100 次（控制 API 成本） */
+  aiPerMin: 10,
+  aiPerDay: 100
+};
+
+/* =====================================================================
+ * AI 大模型代理（TRAE 比赛主题：AI 智能辅助）
+ * ---------------------------------------------------------------------
+ * 设计要点：
+ *   1. 前端永远拿不到 API Key —— Key 只存在 Worker 环境变量：
+ *        AI_API_KEY  = DeepSeek/豆包 的 key（如 sk-xxx）
+ *        AI_BASE_URL （可选，默认 https://api.deepseek.com）
+ *        AI_MODEL    （可选，默认 deepseek-chat）
+ *   2. 所有 AI 请求都要登录 + 双重限流（每分钟/每天），防止被人
+ *      扫到 URL 后刷爆免费额度。
+ *   3. 内容硬截断（input ≤ 8k tokens 约），防止超大正文把请求打穿。
+ *   4. 支持多端点：
+ *        POST /api/ai/summarize  { title, content, mode: 'summary'|'points'|'expand' }
+ *        POST /api/ai/explain   { question, context? }
+ *        POST /api/ai/ask       { question, notes[] }   ← 轻量 RAG：notes 是
+ *                                前端本地检索出来的相关笔记片段（不做向量库）
+ * ===================================================================== */
+const AI_DEFAULTS = {
+  baseUrl: 'https://api.deepseek.com',
+  model: 'deepseek-chat',
+  maxInputChars: 12000,        /* 单次喂给模型的最大正文字符数 */
+  maxOutputTokens: 1024
+};
+
+/* 统一调用大模型（OpenAI Chat Completions 兼容格式，DeepSeek/豆包 均兼容） */
+async function aiCall(env, systemPrompt, userPrompt) {
+  const key = env.AI_API_KEY;
+  if (!key) {
+    const e = new Error('AI 未配置：请在 Cloudflare Dashboard 给 Worker 设置 AI_API_KEY 环境变量');
+    e.status = 503;
+    throw e;
+  }
+  const base = (env.AI_BASE_URL || AI_DEFAULTS.baseUrl).replace(/\/+$/, '');
+  const model = env.AI_MODEL || AI_DEFAULTS.model;
+
+  /* 输入截断：避免无限长的笔记把 token 打爆 */
+  const safeUser = String(userPrompt == null ? '' : userPrompt).slice(0, AI_DEFAULTS.maxInputChars);
+
+  const resp = await fetch(base + '/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + key
+    },
+    body: JSON.stringify({
+      model: model,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: safeUser }
+      ],
+      temperature: 0.3,
+      max_tokens: AI_DEFAULTS.maxOutputTokens,
+      stream: false
+    })
+  });
+
+  const text = await resp.text();
+  let data;
+  try { data = JSON.parse(text); } catch (e) { data = { raw: text }; }
+  if (!resp.ok) {
+    const msg = (data && (data.error && data.error.message)) || ('AI 服务返回 ' + resp.status);
+    const e = new Error(msg);
+    e.status = resp.status === 401 ? 502 : resp.status;
+    throw e;
+  }
+  const content = data && data.choices && data.choices[0] && data.choices[0].message
+    ? data.choices[0].message.content : '';
+  if (!content) throw new Error('AI 返回内容为空');
+  return String(content).trim();
+}
+
+const AI_PROMPTS = {
+  summarize: `你是一位资深学习助手。请阅读下面这篇学习笔记，并完成用户要求的任务。
+要求：
+- 语言简洁、中文输出，不要客套话。
+- 输出结构清晰（可用 Markdown 小标题/项目符号）。
+- 不要编造原文没有的知识点；如需拓展，明确标注「【拓展】」。`,
+  explain: `你是一位耐心的解题教练。请阅读下面这道题（可能附带用户选中的原文），给出：
+1. 【思路点拨】：这题考什么知识点、第一步该往哪想；
+2. 【解题步骤】：分步骤写出关键推导/分析过程；
+3. 【易错提醒】：最容易踩的坑。
+用中文回答，结构清晰，必要时给出最终结论。`,
+  ask: `你是用户的私人学习助手。下面是从用户自己的笔记库中检索出的相关片段（可能包含多篇笔记的内容）。
+请基于这些片段回答用户的问题：
+- 优先引用笔记片段中的内容回答，并在关键结论后标注来源（用《笔记标题》）；
+- 如果笔记片段不足以回答问题，明确说「你的笔记里暂时没有相关内容」，再给出通识性参考；
+- 不要编造笔记里没有的事实，不要提及「片段」「上下文」这类元信息。`
+};
+
+/* 内存计数器：key = bucket:ip，value = { start: epochMs, count: n } */
+const rateBuckets = new Map();
+
+/* 取客户端真实 IP：优先平台注入的 CF-Connecting-IP，回退 XFF 首段 */
+function clientIp(request) {
+  const cf = request.headers.get('CF-Connecting-IP');
+  if (cf) return cf.trim();
+  const xff = request.headers.get('X-Forwarded-For');
+  if (xff) return String(xff).split(',')[0].trim();
+  return 'unknown';
+}
+
+/* 滑动窗口限流：同一 key 在 windowMs 内最多 limit 次。
+ * 返回 { ok, retryAfter } —— 不阻塞业务，超限时拒绝。 */
+function rateLimit(key, windowMs, limit) {
+  const now = Date.now();
+  let bucket = rateBuckets.get(key);
+  if (!bucket || now - bucket.start >= windowMs) {
+    bucket = { start: now, count: 0 };
+    rateBuckets.set(key, bucket);
+  }
+  bucket.count += 1;
+  /* 顺手清理过期条目，防止 Map 无限增长 */
+  if (rateBuckets.size > 5000) {
+    for (const [k, b] of rateBuckets) {
+      if (now - b.start >= windowMs) rateBuckets.delete(k);
+    }
+  }
+  if (bucket.count > limit) {
+    return { ok: false, retryAfter: Math.ceil((windowMs - (now - bucket.start)) / 1000) };
+  }
+  return { ok: true, retryAfter: 0 };
+}
+
+/* --------------------------- 服务端验证码 --------------------------- */
+
+/* 生成 4 位数字验证码。答案用 SESSION_SECRET 做 HMAC 签名，
+ * 只把「签名后的 id」下发给前端；校验时重新算签名比对，
+ * 攻击者拿不到明文答案，也无法伪造 id。 */
+async function issueCaptcha() {
+  const code = String(Math.floor(1000 + Math.random() * 9000));
+  /* id = 过期时间戳.答案（HMAC 签名防篡改） */
+  const expires = Math.floor(Date.now() / 1000) + 300; /* 5 分钟有效 */
+  const payload = `${expires}.${code}`;
+  const sig = await hmacSign(payload);
+  return { captchaId: `${payload}.${sig}`, code };
+}
+
+/* 校验 captchaId + 用户输入的答案。一次有效（用后即焚由调用方保证）。 */
+async function verifyCaptcha(captchaId, answer) {
+  if (!captchaId || !answer) return false;
+  const parts = String(captchaId).split('.');
+  if (parts.length !== 3) return false;
+  const [expiresStr, , sig] = parts;
+  const expires = Number(expiresStr);
+  if (!expires || Date.now() / 1000 > expires) return false; /* 过期 */
+  const expectedSig = await hmacSign(`${expiresStr}.${parts[1]}`);
+  /* 先验签名，再比答案 —— 用时间安全比较 */
+  if (expectedSig.length !== sig.length) return false;
+  let diff = 0;
+  for (let i = 0; i < sig.length; i++) diff |= sig.charCodeAt(i) ^ expectedSig.charCodeAt(i);
+  if (diff !== 0) return false;
+  /* 答案不区分大小写、去空格 */
+  return String(answer).trim() === parts[1];
+}
+
+async function hmacSign(payload) {
+  const enc = new TextEncoder();
+  const secret = SESSION_SECRET_PLACEHOLDER || 'dev-secret';
+  const mat = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', mat, enc.encode(payload));
+  /* url-safe base64 缩短 */
+  return btoa(String.fromCharCode(...new Uint8Array(sig)))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/* 把验证码画成 SVG 图片（轻量、无外部依赖）。 */
+function captchaSvg(code) {
+  const chars = code.split('');
+  const colors = ['#5b6ee1', '#e15b6e', '#3ba776', '#c98a2b', '#7a5bd6'];
+  const y = 26;
+  const letters = chars.map((c, i) => {
+    const x = 14 + i * 22;
+    const rot = (Math.random() * 30 - 15).toFixed(1);
+    const color = colors[i % colors.length];
+    return `<text x="${x}" y="${y}" transform="rotate(${rot} ${x} ${y})" font-family="monospace" font-size="22" font-weight="700" fill="${color}">${c}</text>`;
+  }).join('');
+  /* 干扰线 */
+  const lines = Array.from({ length: 3 }, () => {
+    const x1 = Math.floor(Math.random() * 90), y1 = Math.floor(Math.random() * 36);
+    const x2 = Math.floor(Math.random() * 90), y2 = Math.floor(Math.random() * 36);
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="rgba(0,0,0,.15)" stroke-width="1"/>`;
+  }).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40"><rect width="100" height="40" fill="rgba(111,135,245,.08)" rx="6"/>${lines}${letters}</svg>`;
+}
+
+/* =====================================================================
+ * RSS Feed / Sitemap / robots.txt 路由（2026-11-28 新增）
+ * 挂在 fetch 最前面：命中 feed/sitemap/robots 就返回，否则继续走原 API
+ * ===================================================================== */
+const FEEDS_SITE = {
+  SITE_URL: 'https://leeyehuai.github.io/modularity',
+  TITLE: '模块学习 MODULARITY',
+  DESCRIPTION: 'CSS 布局、JavaScript 原理、网络缓存、TypeScript 与工程化实践的深度笔记。'
+};
+
+/* 内置文章（新增内置文章时同步这里） */
+const FEEDS_BUILTIN_POSTS = [
+  { slug: 'js-event-loop',              title: '彻底理解 JavaScript 事件循环',                    date: '2026-11-17', desc: '从调用栈、宏任务、微任务到渲染时机，用一个可运行的例子把输出顺序彻底讲清楚。' },
+  { slug: 'css-layout-modern',          title: '现代 CSS 布局：Grid 与 Flexbox 的取舍',            date: '2026-11-15', desc: 'Grid 适合二维、Flexbox 适合一维，两者如何配合。' },
+  { slug: 'http-cache-strategy',        title: 'HTTP 缓存策略完全指南',                              date: '2026-11-12', desc: '强缓存与协商缓存的取舍，Cache-Control / ETag 实战。' },
+  { slug: 'typescript-generics',       title: 'TypeScript 泛型：从入门到实用',                     date: '2026-11-10', desc: '泛型推导、约束、常用工具类型，一篇够用。' },
+  { slug: 'web-performance-checklist', title: 'Web 性能优化清单（2026 版）',                       date: '2026-11-08', desc: '加载、渲染、交互性能的可落地优化清单。' },
+  { slug: 'git-workflow',               title: '团队 Git 工作流实践',                                date: '2026-11-05', desc: '分支策略、代码评审、冲突解决的落地经验。' },
+  { slug: 'english-grammar-basics',     title: '考研英语语法基础：简单句、并列句、名词性从句与写作模板', date: '2026-11-02', desc: '考研英语语法体系化梳理。' },
+  { slug: 'english-long-sentence-analysis', title: '考研英语长难句分析：真题篇章逐句拆解',          date: '2026-10-30', desc: '真题长难句的拆分方法与训练路径。' },
+  { slug: 'power-electronics-review',    title: '电力电子技术复习提纲：核心公式与常考点',           date: '2026-10-28', desc: '电力电子考研核心公式与题型。' },
+  { slug: 'power-system-analysis-review', title: '电力系统分析考研笔记：全书重点、公式与题型速查', date: '2026-10-25', desc: '电力系统分析全书重点速查。' },
+  { slug: 'calculus-final-review',       title: '高等数学期末复习提纲',                              date: '2026-10-20', desc: '高数期末高频考点与典型题。' },
+  { slug: 'kaoyan-math1-gaodengshuxue', title: '考研数学一 · 高等数学',                            date: '2026-10-18', desc: '考研数一高数部分笔记。' },
+  { slug: 'kaoyan-math1-xiandaidaishu', title: '考研数学一 · 线性代数',                            date: '2026-10-15', desc: '考研数一矩阵论与线性空间。' },
+  { slug: 'kaoyan-math1-gailv-tongji',   title: '考研数学一 · 概率统计',                            date: '2026-10-12', desc: '考研数一概率与数理统计。' }
+];
+
+function feedsEsc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+function feedsIso(dateStr) {
+  try {
+    const d = new Date(String(dateStr).length === 10 ? dateStr + 'T00:00:00Z' : dateStr);
+    if (isNaN(d.getTime())) return new Date().toISOString();
+    return d.toISOString();
+  } catch (e) { return new Date().toISOString(); }
+}
+async function feedsFetchRemote() {
+  try {
+    /* Worker 自请求自己的 /api/posts，避免外部触发 */
+    const resp = await fetch('https://notes-api.3229573185.workers.dev/api/posts', { headers: { Accept: 'application/json' } });
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    return Array.isArray(data) ? data : (data.posts || []);
+  } catch (e) { return []; }
+}
+function feedsMerge(remote) {
+  const seen = new Set(FEEDS_BUILTIN_POSTS.map(p => p.slug));
+  const list = FEEDS_BUILTIN_POSTS.slice();
+  (remote || []).forEach(p => {
+    if (!p || !p.slug || seen.has(p.slug)) return;
+    list.push({ slug: p.slug, title: p.title || p.slug, desc: p.desc || '', date: p.date || '2026-01-01' });
+  });
+  return list.sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+async function feedsRouter(request) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  if (path === '/feed' || path === '/feed.xml' || path === '/rss') {
+    const posts = feedsMerge(await feedsFetchRemote());
+    const items = posts.map(p => `    <item>
+      <title>${feedsEsc(p.title)}</title>
+      <link>${FEEDS_SITE.SITE_URL}/#/post/${encodeURIComponent(p.slug)}</link>
+      <guid isPermaLink="false">${FEEDS_SITE.SITE_URL}/#/post/${encodeURIComponent(p.slug)}</guid>
+      <pubDate>${feedsIso(p.date)}</pubDate>
+      <description>${feedsEsc(p.desc || '')}</description>
+    </item>`).join('\n');
+    return new Response(`<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>${feedsEsc(FEEDS_SITE.TITLE)}</title>
+    <link>${FEEDS_SITE.SITE_URL}</link>
+    <atom:link href="${url.origin}/feed" rel="self" type="application/rss+xml" />
+    <description>${feedsEsc(FEEDS_SITE.DESCRIPTION)}</description>
+    <language>zh-CN</language>
+    <lastBuildDate>${posts.length ? feedsIso(posts[0].date) : new Date().toISOString()}</lastBuildDate>
+${items}
+  </channel>
+</rss>`, { headers: { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'public, max-age=300, s-maxage=600' } });
+  }
+  if (path === '/sitemap.xml' || path === '/sitemap') {
+    const posts = feedsMerge(await feedsFetchRemote());
+    const today = new Date().toISOString().slice(0, 10);
+    const urls = [
+      { loc: FEEDS_SITE.SITE_URL + '/', lastmod: today, priority: '1.0' },
+      { loc: FEEDS_SITE.SITE_URL + '/#/about', lastmod: today, priority: '0.4' },
+      ...posts.map(p => ({ loc: FEEDS_SITE.SITE_URL + '/#/post/' + encodeURIComponent(p.slug), lastmod: p.date, priority: '0.8' }))
+    ];
+    return new Response(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map(u => `  <url>
+    <loc>${feedsEsc(u.loc)}</loc>
+    <lastmod>${feedsEsc(u.lastmod)}</lastmod>
+    <priority>${u.priority}</priority>
+  </url>`).join('\n')}
+</urlset>`, { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=300, s-maxage=600' } });
+  }
+  if (path === '/robots.txt') {
+    return new Response(`User-agent: *
+Allow: /
+
+Sitemap: ${url.origin}/sitemap.xml
+`, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=86400' } });
+  }
+  if (path === '/feed.json') {
+    const posts = feedsMerge(await feedsFetchRemote());
+    return new Response(JSON.stringify({
+      version: 'https://jsonfeed.org/version/1.1',
+      title: FEEDS_SITE.TITLE,
+      home_page_url: FEEDS_SITE.SITE_URL,
+      feed_url: url.origin + '/feed.json',
+      description: FEEDS_SITE.DESCRIPTION,
+      items: posts.map(p => ({ id: p.slug, url: FEEDS_SITE.SITE_URL + '/#/post/' + encodeURIComponent(p.slug), title: p.title, content_text: p.desc || '', date_published: feedsIso(p.date) }))
+    }, null, 2), { headers: { 'Content-Type': 'application/feed+json; charset=utf-8', 'Cache-Control': 'public, max-age=300, s-maxage=600' } });
+  }
+  return null;
+}
+
+/* --------------------------- 路由处理 --------------------------- */
+
+/* =====================================================================
+ * 点赞 / 收藏（与评论同存 issue comments，kind 区分）
+ * ---------------------------------------------------------------------
+ * 设计：
+ *   - 一篇文章的点赞 / 收藏也存到 issue comments 里，每条评论首行 JSON 头
+ *     {kind:'like'|'collect'|'unlike'|'uncollect', user:'xxx', at:ts}
+ *   - 同一用户对同一篇文章「再点一次 = 取消」：写一条墓碑评论，
+ *     读的时候按 (user,article) 最新一条判定状态（像事件溯源）
+ *   - 计数：拉文章列表时并发统计所有 issue 评论里的 kind，做短缓存
+ * ===================================================================== */
+const reactionCache = new Map();
+const REACTION_TTL_MS = 30 * 1000;
+
+async function scanReactions(env, repo, issueNumber) {
+  const comments = await ghFetch(env, `/repos/${repo}/issues/${issueNumber}/comments?per_page=100`);
+  const lastLikeBy = new Map();      /* user -> { at: ts, liked: bool } */
+  const lastCollectBy = new Map();
+  for (const c of comments) {
+    const firstLine = String(c.body || '').split('\n')[0];
+    let meta = null;
+    try { meta = JSON.parse(firstLine); } catch (e) { meta = null; }
+    if (!meta || !meta.kind) continue;
+    const user = String(meta.user || '');
+    if (!user) continue;
+    const at = Number(meta.at) || new Date(c.created_at).getTime();
+    if (meta.kind === 'like' || meta.kind === 'unlike') {
+      const prev = lastLikeBy.get(user);
+      if (!prev || at >= prev.at) lastLikeBy.set(user, { at, liked: meta.kind === 'like' });
+    } else if (meta.kind === 'collect' || meta.kind === 'uncollect') {
+      const prev = lastCollectBy.get(user);
+      if (!prev || at >= prev.at) lastCollectBy.set(user, { at, liked: meta.kind === 'collect' });
+    }
+  }
+  let likes = 0, collects = 0;
+  const likedBy = [], collectedBy = [];
+  for (const [u, v] of lastLikeBy) { if (v.liked) { likes += 1; likedBy.push(u); } }
+  for (const [u, v] of lastCollectBy) { if (v.liked) { collects += 1; collectedBy.push(u); } }
+  return { likes, likedBy, collects, collectedBy };
+}
+
+async function getReactions(env, repo, issueNumber) {
+  const now = Date.now();
+  const cached = reactionCache.get(issueNumber);
+  if (cached && now - cached.fetchedAt < REACTION_TTL_MS) return cached.data;
+  const data = await scanReactions(env, repo, issueNumber);
+  reactionCache.set(issueNumber, { fetchedAt: now, data });
+  return data;
+}
+
+async function fetchUserReactions(env, repo, username) {
+  /* 关键修复：不再只过滤 labels=post，改为扫所有 open issue。
+     原因：老 issue 或 ensureLabels 失败时，issue 可能没挂 post label，
+     导致 /api/posts 返回 0、stats 永远 0。
+     判定标准：有 user:xxx label 就算文章（发布时必挂），排除 users label（用户管理 issue）。 */
+  const issues = await ghFetch(env, `/repos/${repo}/issues?state=open&per_page=100&sort=updated&direction=desc`);
+  const articles = issues.filter(i => {
+    const labels = (i.labels || []).map(l => String(l.name));
+    const hasUserLabel = labels.some(n => n.startsWith('user:'));
+    const isUsersMgmt = labels.indexOf('users') !== -1;
+    const isResource = labels.indexOf('resource') !== -1;
+    return hasUserLabel && !isUsersMgmt && !isResource;
+  });
+  const liked = [], collected = [];
+  for (const issue of articles) {
+    try {
+      const r = await getReactions(env, repo, issue.number);
+      if (r.likedBy.indexOf(username) !== -1) {
+        liked.push({ issueNumber: issue.number, slug: 'issue-' + issue.number, title: issue.title, date: (issue.created_at || '').slice(0, 10) });
+      }
+      if (r.collectedBy.indexOf(username) !== -1) {
+        collected.push({ issueNumber: issue.number, slug: 'issue-' + issue.number, title: issue.title, date: (issue.created_at || '').slice(0, 10) });
+      }
+    } catch (e) {}
+  }
+  return { liked, collected };
+}
+
+/* =====================================================================
+ * 题目讨论区（题库每道题的留言 / 问答）
+ * ---------------------------------------------------------------------
+ * 题目不是 GitHub Issue，无法一题一个 issue；
+ * 统一把所有题目讨论存在一个隐藏 issue（标题固定）里，
+ * 每条评论首行元数据带 kind:'quiz-comment' + target:'<题目id>'，
+ * 读取时按 target 过滤，和文章评论互不干扰。
+ * ===================================================================== */
+const QUIZ_ISSUE_TITLE = '[QUIZ] Discussion';
+
+async function findQuizIssue(env, repo) {
+  const issues = await ghFetch(env, `/repos/${repo}/issues?state=all&per_page=100&sort=created&direction=asc`);
+  return issues.find(i => i.title === QUIZ_ISSUE_TITLE) || null;
+}
+
+async function ensureQuizIssue(env, repo) {
+  const existed = await findQuizIssue(env, repo);
+  if (existed) {
+    if (existed.state === 'closed') {
+      await ghFetch(env, `/repos/${repo}/issues/${existed.number}`, {
+        method: 'PATCH', body: JSON.stringify({ state: 'open' })
+      });
+    }
+    return existed.number;
+  }
+  const created = await ghFetch(env, `/repos/${repo}/issues`, {
+    method: 'POST',
+    body: JSON.stringify({
+      title: QUIZ_ISSUE_TITLE,
+      body: '题库每道题的讨论与问答统一存放在这里（由站点自动创建，请勿手动删除）。'
+    })
+  });
+  return created.number;
+}
+
+/* 分页拉取某个 issue 的全部评论（GitHub 单页上限 100） */
+async function fetchAllIssueComments(env, repo, issueNumber, maxPages = 6) {
+  const out = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const list = await ghFetch(env, `/repos/${repo}/issues/${issueNumber}/comments?per_page=100&page=${page}`);
+    if (!Array.isArray(list) || list.length === 0) break;
+    out.push(...list);
+    if (list.length < 100) break;
+  }
+  return out;
+}
+
+/* 统一把 GitHub 评论解析成前端使用的结构（评论 / 题目讨论通用） */
+function parseCommentRecord(c) {
+  const firstLine = String(c.body || '').split('\n')[0];
+  let meta = null;
+  try { meta = JSON.parse(firstLine); } catch (e) { meta = null; }
+  if (!meta) return null;
+  if (meta.kind === 'deleted') return null;
+  if (meta.kind !== 'comment' && meta.kind !== 'quiz-comment') return null;
+  const text = String(c.body || '').slice(firstLine.length).replace(/^\n+/, '').trim();
+  return {
+    id: c.id,
+    user: meta.user || '匿名',
+    text: text,
+    images: Array.isArray(meta.images) ? meta.images : [],
+    at: meta.at || new Date(c.created_at).getTime(),
+    createdAt: c.created_at,
+    parentId: meta.parentId ? String(meta.parentId) : null,
+    kind: meta.kind,
+    target: meta.target || null,
+    note: safeNote(meta.note)
+  };
+}
+
+/* 校验关联笔记：只接受 { slug, title }，长度硬截断防止刷库 */
+function safeNote(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const slug = String(raw.slug == null ? '' : raw.slug).trim().slice(0, 120);
+  if (!slug) return null;
+  const title = String(raw.title == null ? '' : raw.title).trim().slice(0, 80);
+  return { slug: slug, title: title || slug };
+}
+
+/* 某个 issue 内是否存在 parentId 指向 commentId 的回复 */
+function hasChildReplies(comments, commentId) {
+  return comments.some(c => {
+    const meta = parseCommentRecord(c);
+    return meta && meta.parentId === String(commentId);
+  });
+}
+
+/* =====================================================================
+ * 学习圈动态（用户分享每日学习记录）
+ * ---------------------------------------------------------------------
+ * 同样存在一个隐藏 issue 里，每条动态首行元数据 kind:'feed'，
+ * 读取时过滤，不进入文章列表 / 后台评论统计。
+ * ===================================================================== */
+const FEED_ISSUE_TITLE = '[FEED] Study Circle';
+
+async function findFeedIssue(env, repo) {
+  const issues = await ghFetch(env, `/repos/${repo}/issues?state=all&per_page=100&sort=created&direction=asc`);
+  return issues.find(i => i.title === FEED_ISSUE_TITLE) || null;
+}
+
+async function ensureFeedIssue(env, repo) {
+  const existed = await findFeedIssue(env, repo);
+  if (existed) {
+    if (existed.state === 'closed') {
+      await ghFetch(env, `/repos/${repo}/issues/${existed.number}`, {
+        method: 'PATCH', body: JSON.stringify({ state: 'open' })
+      });
+    }
+    return existed.number;
+  }
+  const created = await ghFetch(env, `/repos/${repo}/issues`, {
+    method: 'POST',
+    body: JSON.stringify({
+      title: FEED_ISSUE_TITLE,
+      body: '学习圈动态统一存放在这里（由站点自动创建，请勿手动删除）。'
+    })
+  });
+  return created.number;
+}
+
+/* =====================================================================
+ * 相关笔记（每篇笔记手动挑选「相关笔记」）
+ * ---------------------------------------------------------------------
+ * 同样复用隐藏 issue 的 comments：
+ *   每条记录首行元数据 {kind:'related', slug:'<目标笔记>', list:[{slug,title}]}
+ *   GET  取该 slug 最新一条 → 覆盖式保存语义（POST 直接追加新版本）
+ * ===================================================================== */
+const RELATED_ISSUE_TITLE = '[RELATED] Note Relations';
+
+async function findRelatedIssue(env, repo) {
+  const issues = await ghFetch(env, `/repos/${repo}/issues?state=all&per_page=100&sort=created&direction=asc`);
+  return issues.find(i => i.title === RELATED_ISSUE_TITLE) || null;
+}
+
+async function ensureRelatedIssue(env, repo) {
+  const existed = await findRelatedIssue(env, repo);
+  if (existed) {
+    if (existed.state === 'closed') {
+      await ghFetch(env, `/repos/${repo}/issues/${existed.number}`, {
+        method: 'PATCH', body: JSON.stringify({ state: 'open' })
+      });
+    }
+    return existed.number;
+  }
+  const created = await ghFetch(env, `/repos/${repo}/issues`, {
+    method: 'POST',
+    body: JSON.stringify({
+      title: RELATED_ISSUE_TITLE,
+      body: '笔记之间的相关关系统一存放在这里（由站点自动创建，请勿手动删除）。'
+    })
+  });
+  return created.number;
+}
+
+async function readRelated(env, repo, slug) {
+  const issue = await findRelatedIssue(env, repo);
+  if (!issue) return [];
+  const all = await fetchAllIssueComments(env, repo, issue.number);
+  const hits = all.map(c => {
+    const firstLine = String(c.body || '').split('\n')[0];
+    let meta = null;
+    try { meta = JSON.parse(firstLine); } catch (e) { meta = null; }
+    if (!meta || meta.kind !== 'related' || String(meta.slug || '') !== slug) return null;
+    return { at: meta.at || new Date(c.created_at).getTime(), list: Array.isArray(meta.list) ? meta.list : [] };
+  }).filter(Boolean).sort((a, b) => a.at - b.at);
+  const latest = hits[hits.length - 1];
+  if (!latest) return [];
+  return latest.list.map(safeNote).filter(Boolean).slice(0, 8);
+}
+
+/* 统计整个仓库内全部点赞数 / 收藏数（admin/stats 用） */
+async function aggregateReactions(env, repo, issueNumber) {
+  /* 传了 issueNumber → 只处理单篇；不传 → 扫所有 open issue（给 stats 用） */
+  let targets;
+  if (issueNumber) {
+    targets = [issueNumber];
+  } else {
+    const issues = await ghFetch(env, `/repos/${repo}/issues?state=open&per_page=100`);
+    targets = issues.filter(i => {
+      const labels = (i.labels || []).map(l => String(l.name));
+      const hasUserLabel = labels.some(n => n.startsWith('user:'));
+      const isUsersMgmt = labels.indexOf('users') !== -1;
+      const isResource = labels.indexOf('resource') !== -1;
+      return hasUserLabel && !isUsersMgmt && !isResource;
+    }).map(i => i.number);
+  }
+  let totalLikes = 0, totalCollects = 0, likedBy = [], collectedBy = [];
+  for (const num of targets) {
+    try {
+      const r = await getReactions(env, repo, num);
+      totalLikes += r.likes;
+      totalCollects += r.collects;
+      /* getReactions 已返回 likedBy/collectedBy 列表（单篇才有，批量时拿不到） */
+      if (r.likedBy) likedBy = likedBy.concat(r.likedBy);
+      if (r.collectedBy) collectedBy = collectedBy.concat(r.collectedBy);
+    } catch (e) {}
+  }
+  /* 单 issue 场景返回明细列表；批量场景只返回总数（保持 stats 兼容） */
+  if (issueNumber) return { likes: totalLikes, collects: totalCollects, likedBy, collectedBy };
+  return { totalLikes, totalCollects };
+}
+
+export default {
+  async fetch(request, env) {
+    /* 让 json()/error() 能隐式拿到当前请求的 Origin，
+       不必把 request 透传到 50 处调用点 */
+    _currentRequest = request;
+    SESSION_SECRET_PLACEHOLDER = env.SESSION_SECRET || 'dev-secret';
+
+    /* ---- RSS / Sitemap / robots（公开 GET 路由，优先于所有 API） ---- */
+    if (request.method === 'GET') {
+      try {
+        const feedsResp = await feedsRouter(request);
+        if (feedsResp) return feedsResp;
+      } catch (e) { /* 失败则走原 API 逻辑，不影响主功能 */ }
+    }
+
+
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { headers: corsHeaders(request) });
+    }
+
+    const url = new URL(request.url);
+    const path = url.pathname;
+    const repo = `${env.REPO_OWNER}/${env.REPO_NAME}`;
+    const ip = clientIp(request);
+
+    try {
+      /* ---- 验证码获取（公开接口，单独限流防刷） ---- */
+      if (path === '/api/captcha' && request.method === 'GET') {
+        const limit = rateLimit(`captcha:${ip}`, 3600 * 1000, LIMITS.captchaPerHour);
+        if (!limit.ok) return error(`获取验证码太频繁，请 ${limit.retryAfter} 秒后再试`, 429);
+        const { captchaId, code } = await issueCaptcha();
+        /* 返回 SVG 图片 + 把 captchaId 放在响应头，前端拿图时一并拿到 id */
+        return new Response(captchaSvg(code), {
+          headers: {
+            'Content-Type': 'image/svg+xml',
+            'X-Captcha-Id': captchaId,
+            ...corsHeaders(request),
+            'Access-Control-Expose-Headers': 'X-Captcha-Id',
+            'Cache-Control': 'no-store'
+          }
+        });
+      }
+
+      /* ---- 注册（限流 + 强制验证码） ---- */
+      if (path === '/api/register' && request.method === 'POST') {
+        const limit = rateLimit(`auth:${ip}`, 60 * 1000, LIMITS.authPerMin);
+        if (!limit.ok) return error(`操作太频繁，请 ${limit.retryAfter} 秒后再试`, 429);
+
+        const body = await request.json();
+        const { username, password, captchaId, captchaCode } = body;
+        if (!(await verifyCaptcha(captchaId, captchaCode))) {
+          return error('验证码错误或已过期，请刷新后重试', 400);
+        }
+        if (!username || !/^[\w\u4e00-\u9fa5]{2,24}$/.test(username)) {
+          return error('昵称需为 2-24 位中英文/数字');
+        }
+        if (!password || password.length < 6) return error('密码至少 6 位');
+
+        /* 用一个特殊 Issue 当"用户表"：标题 = user:<name>，body = salt:hash */
+        const users = await ghFetch(env, `/repos/${repo}/issues?state=all&labels=users&per_page=100`);
+        if (users.some(i => i.title === `user:${username}`)) return error('该昵称已被占用', 409);
+
+        const salt = crypto.randomUUID();
+        const hash = await hashPassword(password, salt);
+        /* 注册时用到 `users` label，先确保它存在，否则 issue 创建后挂不上 label */
+        await ensureLabels(env, repo, ['users']);
+        await ghFetch(env, `/repos/${repo}/issues`, {
+          method: 'POST',
+          body: JSON.stringify({
+            title: `user:${username}`,
+            body: `salt:${salt}\nhash:${hash}`,
+            labels: ['users']
+          })
+        });
+        return json({ token: await signSession(username), username, role: isAdminUsername(env, username) ? 'admin' : 'user' });
+      }
+
+      /* ---- 登录（限流 + 强制验证码，防暴力猜密码） ---- */
+      if (path === '/api/login' && request.method === 'POST') {
+        const limit = rateLimit(`auth:${ip}`, 60 * 1000, LIMITS.authPerMin);
+        if (!limit.ok) return error(`操作太频繁，请 ${limit.retryAfter} 秒后再试`, 429);
+
+        const body = await request.json();
+        const { username, password, captchaId, captchaCode } = body;
+        if (!(await verifyCaptcha(captchaId, captchaCode))) {
+          return error('验证码错误或已过期，请刷新后重试', 400);
+        }
+        const users = await ghFetch(env, `/repos/${repo}/issues?state=all&labels=users&per_page=100`);
+        const me = users.find(i => i.title === `user:${username}`);
+        if (!me) return error('昵称或密码错误', 401);
+        const m = /salt:(.*)\nhash:(.*)/.exec(me.body || '');
+        if (!m) return error('账号数据异常', 500);
+        const hash = await hashPassword(password, m[1]);
+        if (hash !== m[2]) return error('昵称或密码错误', 401);
+        return json({ token: await signSession(username), username, role: isAdminUsername(env, username) ? 'admin' : 'user' });
+      }
+
+      /* ---- 鉴权中间件 ---- */
+      const auth = request.headers.get('Authorization') || '';
+      const currentUser = await verifySession(auth.replace(/^Bearer\s+/i, ''));
+
+      /* ---- 文章列表 ---- */
+      if (path === '/api/posts' && request.method === 'GET') {
+        /* 关键修复：扫所有 open issue，靠 user: label 判定文章。
+           原因：老 issue 可能没挂 post label，导致列表为空。 */
+        const allIssues = await ghFetch(env, `/repos/${repo}/issues?state=open&per_page=100&sort=updated&direction=desc`);
+        const issues = allIssues.filter(i => {
+          const labels = (i.labels || []).map(l => String(l.name));
+          const hasUserLabel = labels.some(n => n.startsWith('user:'));
+          const isUsersMgmt = labels.indexOf('users') !== -1;
+          const isResource = labels.indexOf('resource') !== -1;
+          return hasUserLabel && !isUsersMgmt && !isResource;
+        });
+        /* 给每篇文章并发拉一次 reactions 计数；扫描失败时兜底 0，不让一篇文章的反应数据拖垮整个列表 */
+        const posts = await Promise.all(issues.map(async (i) => {
+          const labels = (i.labels || []).map(l => String(l.name));
+          const authorLabel = labels.find(n => n.startsWith('user:'));
+          const majorLabel = labels.find(n => n.startsWith('major:'));
+          const tagLabels = labels.filter(n => n.startsWith('tag:')).map(n => n.slice(4));
+          const category = labels.find(n => n !== 'post' && !n.startsWith('user:') && !n.startsWith('major:') && !n.startsWith('tag:')) || '原创';
+          let likes = 0, collects = 0, liked = false, collected = false;
+          try {
+            const r = await getReactions(env, repo, i.number);
+            likes = r.likes;
+            collects = r.collects;
+            liked = currentUser ? r.likedBy.indexOf(currentUser) !== -1 : false;
+            collected = currentUser ? r.collectedBy.indexOf(currentUser) !== -1 : false;
+          } catch (e) {}
+          return {
+            slug: 'issue-' + i.number,
+            issueNumber: i.number,
+            title: i.title,
+            desc: (i.body || '').replace(/<[^>]+>/g, ' ').slice(0, 90),
+            content: i.body || '',
+            category: category,
+            major: majorLabel ? majorLabel.slice(6) : '编程语言',
+            tags: tagLabels.length ? tagLabels : [category],
+            date: i.created_at.slice(0, 10),
+            updatedAt: new Date(i.updated_at).getTime(),
+            minutes: Math.max(1, Math.round((i.body || '').length / 320)),
+            author: authorLabel ? authorLabel.slice(5) : '未知',
+            isUserPost: true,
+            isMine: currentUser && authorLabel === `user:${currentUser}`,
+            likes: likes,
+            collects: collects,
+            liked: liked,
+            collected: collected
+          };
+        }));
+        return json({ posts, me: currentUser });
+      }
+
+      /* ====================================================================
+       * 资料共享区 API
+       * ==================================================================== */
+
+      /* ---- 资料列表（公开，所有访客可查看） ---- */
+      if (path === '/api/resources' && request.method === 'GET') {
+        const issues = await ghFetch(env, `/repos/${repo}/issues?state=open&labels=resource&per_page=100&sort=created&direction=desc`);
+        const items = (issues || []).map(i => {
+          const meta = parseResourceBody(i.body);
+          if (!meta) return null;
+          const labels = (i.labels || []).map(l => String(l.name));
+          const authorLabel = labels.find(n => n.startsWith('user:'));
+          return {
+            number: i.number,
+            cat: meta.cat,
+            type: meta.type,
+            title: meta.title,
+            desc: meta.desc || '',
+            url: meta.url || '',
+            path: meta.path || '',
+            filename: meta.filename || '',
+            size: meta.size || 0,
+            lang: meta.lang || '',
+            /* 代码片段直接返回正文，前端用 <pre> 展示；文件与链接不返回二进制 */
+            content: meta.type === 'code' ? String(meta.content || '').slice(0, RESOURCE_MAX_CODE) : '',
+            author: meta.user || (authorLabel ? authorLabel.slice(5) : '未知'),
+            isMine: !!currentUser && meta.user === currentUser,
+            at: meta.at || i.created_at
+          };
+        }).filter(Boolean);
+        return json({ items });
+      }
+
+      /* ---- 上传 / 贴链接 / 代码片段（需登录） ---- */
+      if (path === '/api/resources' && request.method === 'POST') {
+        if (!currentUser) return error('请先登录', 401);
+        const rlimit = rateLimit(`resource:${ip}`, 60 * 1000, LIMITS.writePerMin);
+        if (!rlimit.ok) return error(`操作太频繁，请 ${rlimit.retryAfter} 秒后再试`, 429);
+
+        const body = await request.json().catch(() => ({}));
+        const cat = String(body.cat || '');
+        if (RESOURCE_CATS.indexOf(cat) === -1) return error('资料分类不正确');
+        const type = String(body.type || '');
+        if (['file', 'link', 'code'].indexOf(type) === -1) return error('资料类型不正确');
+        const title = String(body.title || '').trim().slice(0, 120);
+        if (!title) return error('标题不能为空');
+        const desc = String(body.desc || '').trim().slice(0, 300);
+
+        const meta = { v: 1, cat, type, title, desc, user: currentUser, at: Date.now() };
+
+        if (type === 'link') {
+          const u = String(body.url || '').trim();
+          if (!/^https?:\/\/[^\s]+$/i.test(u)) return error('请输入以 http(s):// 开头的有效链接');
+          meta.url = u.slice(0, 1000);
+        } else if (type === 'code') {
+          const content = String(body.content || '');
+          if (!content.trim()) return error('代码内容不能为空');
+          if (content.length > RESOURCE_MAX_CODE) return error(`代码片段过长（上限 ${RESOURCE_MAX_CODE} 字符）`);
+          meta.content = content;
+          /* 语言标识只保留安全字符，避免注入 */
+          meta.lang = String(body.lang || '').trim().slice(0, 24).replace(/[^\w+#.-]/g, '');
+        } else {
+          const filename = safeResourceName(body.filename);
+          const ext = resourceExt(filename);
+          if (!ext || RESOURCE_EXT[cat].indexOf(ext) === -1) {
+            return error('文件扩展名不符合所选分类');
+          }
+          const b64 = String(body.fileBase64 || '').replace(/^data:[^;]*;base64,/, '');
+          if (!b64) return error('文件内容为空');
+          const size = Math.floor(b64.replace(/=+$/, '').length * 3 / 4);
+          if (size > RESOURCE_MAX_FILE) return error('文件过大（上限 10MB）');
+
+          /* 写入仓库 resources/ 目录（目录不存在时 Contents API 会自动创建） */
+          const key = `resources/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${filename}`;
+          const encodedPath = key.split('/').map(encodeURIComponent).join('/');
+          await ghFetch(env, `/repos/${repo}/contents/${encodedPath}`, {
+            method: 'PUT',
+            body: JSON.stringify({ message: `resource: ${title}`, content: b64 })
+          });
+          meta.filename = filename;
+          meta.size = size;
+          meta.path = key;
+          meta.mime = String(body.mime || '').slice(0, 100);
+        }
+
+        const labels = ['resource', `res-cat:${cat}`, `user:${currentUser}`];
+        await ensureLabels(env, repo, labels);
+        const issue = await ghFetch(env, `/repos/${repo}/issues`, {
+          method: 'POST',
+          body: JSON.stringify({ title, body: JSON.stringify(meta), labels })
+        });
+        return json({ ok: true, number: issue.number });
+      }
+
+      /* ---- 删除资料（上传者或管理员） ---- */
+      if (/^\/api\/resources\/\d+$/.test(path) && request.method === 'DELETE') {
+        if (!currentUser) return error('请先登录', 401);
+        const dlimit = rateLimit(`resource-del:${ip}`, 60 * 1000, LIMITS.writePerMin);
+        if (!dlimit.ok) return error(`操作太频繁，请 ${dlimit.retryAfter} 秒后再试`, 429);
+
+        const num = path.split('/').pop();
+        const issue = await ghFetch(env, `/repos/${repo}/issues/${num}`);
+        const labels = (issue.labels || []).map(l => String(l.name));
+        if (labels.indexOf('resource') === -1) return error('该资料不存在', 404);
+
+        const meta = parseResourceBody(issue.body);
+        const authorLabel = labels.find(n => n.startsWith('user:'));
+        const owner = (meta && meta.user) || (authorLabel ? authorLabel.slice(5) : '');
+        if (owner !== currentUser && !isAdminUsername(env, currentUser)) {
+          return error('只能删除自己分享的资料', 403);
+        }
+
+        /* 清理仓库里的文件；文件已不存在或删除失败时不阻塞 issue 关闭 */
+        if (meta && meta.path && /^resources\/[^/]+$/.test(meta.path)) {
+          try {
+            const encodedPath = meta.path.split('/').map(encodeURIComponent).join('/');
+            const info = await ghFetch(env, `/repos/${repo}/contents/${encodedPath}`);
+            await ghFetch(env, `/repos/${repo}/contents/${encodedPath}`, {
+              method: 'DELETE',
+              body: JSON.stringify({ message: `delete resource #${num}`, sha: info.sha })
+            });
+          } catch (e) {}
+        }
+
+        await ghFetch(env, `/repos/${repo}/issues/${num}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ state: 'closed' })
+        });
+        return json({ ok: true });
+      }
+
+      /* ---- 文件下载代理（公开；仓库私有也能读到） ---- */
+      if (path === '/api/resources/file' && request.method === 'GET') {
+        const p = url.searchParams.get('p') || '';
+        if (!/^resources\/[^/]+$/.test(p)) return error('文件路径不合法', 400);
+        const encodedPath = p.split('/').map(encodeURIComponent).join('/');
+        let fileRes;
+        try {
+          fileRes = await fetch(`${GITHUB_API}/repos/${repo}/contents/${encodedPath}`, {
+            headers: {
+              'User-Agent': 'frontend-notes-worker',
+              'Authorization': 'Bearer ' + env.GITHUB_TOKEN,
+              'Accept': 'application/vnd.github.raw'
+            }
+          });
+        } catch (e) {
+          return error('文件读取失败', 502);
+        }
+        if (!fileRes.ok) return error('文件不存在或已删除', 404);
+        const ext = resourceExt(p);
+        const name = encodeURIComponent(p.split('/').pop());
+        const headers = {
+          ...corsHeaders(request),
+          'Content-Type': resourceMime(ext),
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'public, max-age=3600',
+          'Content-Disposition': (ext === 'pdf' ? 'inline' : 'attachment') + `; filename*=UTF-8''${name}`
+        };
+        return new Response(await fileRes.arrayBuffer(), { headers });
+      }
+
+      /* ---- 题库自动判卷（公开接口，按题目 id 在 Worker 端匹配标准答案） ----
+       * 设计要点：标准答案只存在于 Worker 端（本文件 QUIZ_ANSWERS），前端拿不到，
+       * 防止用户通过 devtools 偷看答案；判卷逻辑收敛在服务端，便于统一升级题库。
+       * 请求：POST /api/quiz/grade  { items: [ { qid, picked: ['B', …] }, … ] }
+       * 响应：{ results: [ { qid, correct: bool }, … ] }
+       */
+      if (path === '/api/quiz/grade' && request.method === 'POST') {
+        const glimit = rateLimit(`quiz:${ip}`, 60 * 1000, 60);
+        if (!glimit.ok) return error(`判卷太频繁，请 ${glimit.retryAfter} 秒后再试`, 429);
+        const body = await request.json().catch(() => ({}));
+        const items = Array.isArray(body && body.items) ? body.items.slice(0, 100) : [];
+        const results = items.map(it => {
+          const qid = String((it && it.qid) || '');
+          const ans = QUIZ_ANSWERS[qid];
+          if (!ans) return { qid, correct: false, unknown: true };
+          const picked = (Array.isArray(it.picked) ? it.picked : []).map(x => String(x)).sort().join(',');
+          const correct = picked === ans.slice().sort().join(',');
+          return { qid, correct };
+        });
+        return json({ results, serverTime: Date.now() });
+      }
+
+      /* ---- 版本探测（跨设备同步确认） ----
+       * 返回：
+       *   staticCommit = 静态网站仓库最新 commit SHA（外观/写死笔记改动即变化）
+       *   postsMaxAt   = 文章库最新更新时间戳（用户发文/改文即变化）
+       * 前端轮询此接口，任一字段变化即触发对应刷新。
+       */
+      if (path === '/api/version' && request.method === 'GET') {
+        let staticCommit = '';
+        /* 静态网站仓库：默认同账号下的 modularity，可用环境变量覆盖 */
+        const modRepo = (env.MOD_REPO || `${env.REPO_OWNER}/modularity`).replace(/^\/+|\/+$/g, '');
+        try {
+          const branch = env.MOD_BRANCH || 'main';
+          const ref = await ghFetch(env, `/repos/${modRepo}/commits/${branch}`);
+          staticCommit = (ref.sha || '').slice(0, 10);
+        } catch (e) {
+          /* 仓库不可访问时返回空字符串，前端不强制刷新 */
+        }
+        let postsMaxAt = 0;
+        try {
+          const issues = await ghFetch(env, `/repos/${repo}/issues?state=open&labels=post&per_page=1&sort=updated&direction=desc`);
+          if (issues && issues[0]) postsMaxAt = new Date(issues[0].updated_at).getTime();
+        } catch (e) {}
+        return json({ staticCommit, postsMaxAt, now: Date.now() });
+      }
+
+      /* ---- 发文（已登录，加写限流防灌水） ---- */
+      if (path === '/api/posts' && request.method === 'POST') {
+        if (!currentUser) return error('请先登录', 401);
+        const wlimit = rateLimit(`write:${ip}`, 60 * 1000, LIMITS.writePerMin);
+        if (!wlimit.ok) return error(`发帖太频繁，请 ${wlimit.retryAfter} 秒后再试`, 429);
+        const { title, content, category, major, tags } = await request.json();
+        if (!title || !content) return error('标题和正文不能为空');
+        const labels = ['post', `user:${currentUser}`];
+        /* 门类：major:xxx（工科/英语/数学/编程语言） */
+        if (major) labels.push(`major:${String(major).slice(0, 30)}`);
+        /* 子分类标签 */
+        if (category) labels.push(String(category).slice(0, 30));
+        /* 用户标签：tag:xxx（最多 3 个，每个 ≤ 30 字符） */
+        if (Array.isArray(tags)) {
+          tags.slice(0, 3).forEach(t => labels.push(`tag:${String(t).slice(0, 30)}`));
+        }
+        /* 关键：发文前把所有要挂的 label 在仓库里建出来，
+           否则 GitHub 会静默忽略不存在的 label → issue 没 `post` → 别人搜不到 */
+        await ensureLabels(env, repo, labels);
+        const issue = await ghFetch(env, `/repos/${repo}/issues`, {
+          method: 'POST',
+          body: JSON.stringify({ title, body: content, labels })
+        });
+        return json({ slug: 'issue-' + issue.number, issueNumber: issue.number });
+      }
+
+      /* ---- 改文 / 删文 ---- */
+      let m;
+      if ((m = path.match(/^\/api\/posts\/(\d+)$/)) && request.method === 'PUT') {
+        if (!currentUser) return error('请先登录', 401);
+        const num = m[1];
+        const issue = await ghFetch(env, `/repos/${repo}/issues/${num}`);
+        const authorLabel = (issue.labels || []).find(l => String(l.name).startsWith('user:'));
+        if (!authorLabel || authorLabel.name !== `user:${currentUser}`) {
+          return error('只能修改自己发布的文章', 403);
+        }
+        const { title, content, category, major, tags } = await request.json();
+        /* 重建 labels：保留 post + user:xxx，替换 major:/tag:/category */
+        const labels = ['post', `user:${currentUser}`];
+        if (major) labels.push(`major:${String(major).slice(0, 30)}`);
+        if (category) labels.push(String(category).slice(0, 30));
+        if (Array.isArray(tags)) {
+          tags.slice(0, 3).forEach(t => labels.push(`tag:${String(t).slice(0, 30)}`));
+        }
+        /* 改文同样可能引入新 label（换门类/换标签），先确保存在 */
+        await ensureLabels(env, repo, labels);
+        await ghFetch(env, `/repos/${repo}/issues/${num}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            title: title || issue.title,
+            body: content || issue.body,
+            labels
+          })
+        });
+        return json({ ok: true });
+      }
+
+      if ((m = path.match(/^\/api\/posts\/(\d+)$/)) && request.method === 'DELETE') {
+        if (!currentUser) return error('请先登录', 401);
+        const num = m[1];
+        const issue = await ghFetch(env, `/repos/${repo}/issues/${num}`);
+        const authorLabel = (issue.labels || []).find(l => String(l.name).startsWith('user:'));
+        if (!authorLabel || authorLabel.name !== `user:${currentUser}`) {
+          return error('只能删除自己发布的文章', 403);
+        }
+        await ghFetch(env, `/repos/${repo}/issues/${num}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ state: 'closed' })
+        });
+        return json({ ok: true });
+      }
+
+      /* ---- 附件（作为 issue 评论存元数据，dataURL 太大不入 GitHub） ---- */
+      if ((m = path.match(/^\/api\/posts\/(\d+)\/attachments$/)) && request.method === 'GET') {
+        const comments = await ghFetch(env, `/repos/${repo}/issues/${m[1]}/comments?per_page=100`);
+        const attachments = comments
+          .map(c => {
+            try { return JSON.parse(c.body); } catch (e) { return null; }
+          })
+          .filter(a => a && a.kind === 'attachment');
+        return json({ attachments });
+      }
+
+      /* ====================================================================
+       * 点赞 / 收藏 的接口路由（实现见本文件顶部的 reaction* 辅助函数）
+       * ==================================================================== */
+
+      /* 切换某个动作的状态（liked/collected 取反） */
+      if ((m = path.match(/^\/api\/posts\/(\d+)\/(like|collect)$/)) && request.method === 'POST') {
+        if (!currentUser) return error('请先登录', 401);
+        const num = m[1];
+        const kind = m[2];   /* 'like' | 'collect' */
+
+        /* 简单写限流：登录用户每分钟最多 60 次切换 */
+        const wlimit = rateLimit(`react-${kind}:${ip}`, 60 * 1000, 60);
+        if (!wlimit.ok) return error(`操作太频繁，请 ${wlimit.retryAfter} 秒后再试`, 429);
+
+        /* 校验文章存在且 open */
+        const issue = await ghFetch(env, `/repos/${repo}/issues/${num}`);
+        if (issue.state !== 'open') return error('该文章不存在或已关闭', 404);
+
+        const r = await scanReactions(env, repo, num);
+        const isLike = kind === 'like';
+        const already = isLike ? (r.likedBy.indexOf(currentUser) !== -1)
+                               : (r.collectedBy.indexOf(currentUser) !== -1);
+        const newState = !already;   /* toggle */
+
+        /* 写一条墓碑：body 只有一行 JSON，不带正文，避免和真实评论混淆 */
+        const header = JSON.stringify({
+          kind: newState ? kind : (isLike ? 'unlike' : 'uncollect'),
+          user: currentUser,
+          at: Date.now()
+        });
+        await ghFetch(env, `/repos/${repo}/issues/${num}/comments`, {
+          method: 'POST',
+          body: JSON.stringify({ body: header })
+        });
+        /* 让缓存失效，下次读取按新结果 */
+        reactionCache.delete(num);
+        return json({
+          ok: true,
+          liked: isLike ? newState : undefined,
+          collected: !isLike ? newState : undefined,
+          likes: isLike ? (already ? r.likes - 1 : r.likes + 1) : r.likes,
+          collects: isLike ? r.collects : (already ? r.collects - 1 : r.collects + 1)
+        });
+      }
+
+      /* 查询某文章当前的点赞/收藏状态 + 计数（公开） */
+      if ((m = path.match(/^\/api\/posts\/(\d+)\/reactions$/)) && request.method === 'GET') {
+        const num = m[1];
+        const r = await getReactions(env, repo, num);
+        return json({
+          likes: r.likes,
+          collects: r.collects,
+          liked: currentUser ? (r.likedBy.indexOf(currentUser) !== -1) : false,
+          collected: currentUser ? (r.collectedBy.indexOf(currentUser) !== -1) : false
+        });
+      }
+
+      /* 当前登录用户「我点赞过的 / 我收藏的」文章列表（个人主页用） */
+      if (path === '/api/me/reactions' && request.method === 'GET') {
+        if (!currentUser) return error('请先登录', 401);
+        const data = await fetchUserReactions(env, repo, currentUser);
+        return json(data);
+      }
+
+      /* ---- 评论：一篇文章一个评论区，复用 issue comments 存储
+       *   GET  /api/posts/:number/comments  → 拉取该文章全部评论（公开）
+       *   POST /api/posts/:number/comments  → 发表评论（需登录 + 双重限流防灌水）
+       * 评论体约定：首行放 JSON 元数据头 {kind:'comment',user:'xxx',at:123}，
+       * 真实评论文字换行后跟着；读取时识别 kind 字段过滤，与附件评论互不干扰。
+       * ---- */
+      if ((m = path.match(/^\/api\/posts\/(\d+)\/comments$/))) {
+        const num = m[1];
+
+        if (request.method === 'GET') {
+          const comments = await fetchAllIssueComments(env, repo, num);
+          const list = comments
+            .map(parseCommentRecord)
+            .filter(c => c && c.kind === 'comment')
+            .map(c => ({
+              id: c.id, user: c.user, text: c.text, images: c.images,
+              at: c.at, createdAt: c.createdAt, parentId: c.parentId, note: c.note
+            }));
+          return json({ comments: list });
+        }
+
+        if (request.method === 'POST') {
+          if (!currentUser) return error('请先登录后再发表评论', 401);
+
+          /* 双重限流：每分钟每 IP 3 条 + 每天每 IP 30 条，防灌水 */
+          const minLimit = rateLimit(`comment-min:${ip}`, 60 * 1000, LIMITS.commentPerMin);
+          if (!minLimit.ok) return error(`评论太频繁，请 ${minLimit.retryAfter} 秒后再发`, 429);
+          const dayLimit = rateLimit(`comment-day:${ip}`, 24 * 3600 * 1000, LIMITS.commentPerDay);
+          if (!dayLimit.ok) return error('今日评论已达上限，请明天再来', 429);
+
+          const body = await request.json();
+          const { text, images } = body;
+          const clean = String(text == null ? '' : text).trim().slice(0, 500); /* 文字 ≤ 500 字 */
+          const parentId = body.parentId ? String(body.parentId) : '';
+
+          /* 图片：只接受 data:image/* base64，单张 ≤ 400KB，最多 3 张
+             （前端已经用 canvas 压缩过；Worker 这里再做一道硬闸，防止绕过前端） */
+          const safeImages = [];
+          if (Array.isArray(images)) {
+            for (const raw of images.slice(0, 3)) {
+              const s = String(raw || '');
+              if (!s.startsWith('data:image/')) continue;
+              /* 粗算 base64 大小 */
+              const b64 = s.split(',')[1] || '';
+              if (b64.length * 0.75 > 400 * 1024) continue;
+              safeImages.push(s);
+            }
+          }
+
+          if (!clean && safeImages.length === 0) return error('评论需要文字或至少一张图片');
+
+          /* 回复：校验父评论确实存在且属于当前文章 */
+          if (parentId) {
+            const all = await fetchAllIssueComments(env, repo, num);
+            const parent = all.find(c => String(c.id) === parentId);
+            const pm = parent ? parseCommentRecord(parent) : null;
+            if (!pm || pm.kind !== 'comment' || !pm.user) return error('要回复的评论不存在', 404);
+          }
+
+          /* 确认文章存在且是 open 的 post（避免往不存在的 issue 灌评论） */
+          const issue = await ghFetch(env, `/repos/${repo}/issues/${num}`);
+          if (issue.state !== 'open') return error('该文章不存在或已关闭', 404);
+
+          /* 写评论：首行 JSON 元数据头 + 真实文字（图片列表写进元数据） */
+          const header = JSON.stringify({
+            kind: 'comment', user: currentUser, at: Date.now(),
+            images: safeImages,
+            parentId: parentId || undefined,
+            note: safeNote(body.note) || undefined
+          });
+          await ghFetch(env, `/repos/${repo}/issues/${num}/comments`, {
+            method: 'POST',
+            body: JSON.stringify({ body: header + (clean ? '\n' + clean : '') })
+          });
+          return json({ ok: true });
+        }
+      }
+
+      /* 删除评论（仅评论作者本人，物理删除不留痕）：
+       *   DELETE /api/posts/:number/comments/:commentId
+       *   身份从 token 解析（currentUser），不接受前端传 userId，防伪造。
+       */
+      if ((m = path.match(/^\/api\/posts\/(\d+)\/comments\/(\d+)$/)) && request.method === 'DELETE') {
+        if (!currentUser) return error('请先登录', 401);
+        const num2 = m[1];
+        const commentId = m[2];
+
+        /* 拉取该评论，校验作者身份 */
+        const comments = await fetchAllIssueComments(env, repo, num2);
+        const target = comments.find(c => String(c.id) === commentId);
+        if (!target) return error('评论不存在或已删除', 404);
+        const firstLine = String(target.body || '').split('\n')[0];
+        let meta = null;
+        try { meta = JSON.parse(firstLine); } catch (e) { meta = null; }
+        if (!meta || meta.user !== currentUser) {
+          return error('只能删除自己发布的评论', 403);
+        }
+        /* 有回复的评论先不允许删除，避免把别人的回复变成孤儿 */
+        if (hasChildReplies(comments, commentId)) {
+          return error('该评论已有回复，暂不能删除', 409);
+        }
+
+        /* 物理删除：直接调 GitHub DELETE comments/:id */
+        await ghFetch(env, `/repos/${repo}/issues/comments/${commentId}`, { method: 'DELETE' });
+        return json({ ok: true });
+      }
+
+      /* ---- 题目讨论区：所有题目讨论共用一个隐藏 issue，按 target 过滤 ----
+       *   GET    /api/quiz/:qid/comments           → 拉取该题的全部讨论（公开）
+       *   POST   /api/quiz/:qid/comments           → 发表提问 / 回复（需登录）
+       *   DELETE /api/quiz/:qid/comments/:commentId → 删除自己的留言
+       * ---- */
+      if ((m = path.match(/^\/api\/quiz\/([\w.-]{1,80})\/comments$/))) {
+        const qid = m[1];
+        const target = 'quiz:' + qid;
+
+        if (request.method === 'GET') {
+          const issue = await findQuizIssue(env, repo);
+          if (!issue) return json({ comments: [] });
+          const all = await fetchAllIssueComments(env, repo, issue.number);
+          const list = all
+            .map(parseCommentRecord)
+            .filter(c => c && c.kind === 'quiz-comment' && c.target === target)
+            .map(c => ({
+              id: c.id, user: c.user, text: c.text, images: c.images,
+              at: c.at, createdAt: c.createdAt, parentId: c.parentId, note: c.note
+            }));
+          return json({ comments: list });
+        }
+
+        if (request.method === 'POST') {
+          if (!currentUser) return error('请先登录后再发表评论', 401);
+
+          const minLimit = rateLimit(`comment-min:${ip}`, 60 * 1000, LIMITS.commentPerMin);
+          if (!minLimit.ok) return error(`评论太频繁，请 ${minLimit.retryAfter} 秒后再发`, 429);
+          const dayLimit = rateLimit(`comment-day:${ip}`, 24 * 3600 * 1000, LIMITS.commentPerDay);
+          if (!dayLimit.ok) return error('今日评论已达上限，请明天再来', 429);
+
+          let body;
+          try { body = await request.json(); } catch (e) { return error('请求体不是合法 JSON'); }
+          const clean = String(body.text == null ? '' : body.text).trim().slice(0, 500);
+          const parentId = body.parentId ? String(body.parentId) : '';
+
+          const safeImages = [];
+          if (Array.isArray(body.images)) {
+            for (const raw of body.images.slice(0, 3)) {
+              const s = String(raw || '');
+              if (!s.startsWith('data:image/')) continue;
+              const b64 = s.split(',')[1] || '';
+              if (b64.length * 0.75 > 400 * 1024) continue;
+              safeImages.push(s);
+            }
+          }
+          if (!clean && safeImages.length === 0) return error('评论需要文字或至少一张图片');
+
+          const issueNumber = await ensureQuizIssue(env, repo);
+          if (parentId) {
+            const all = await fetchAllIssueComments(env, repo, issueNumber);
+            const parent = all.find(c => String(c.id) === parentId);
+            const pm = parent ? parseCommentRecord(parent) : null;
+            if (!pm || pm.kind !== 'quiz-comment' || pm.target !== target) {
+              return error('要回复的评论不存在', 404);
+            }
+          }
+
+          const header = JSON.stringify({
+            kind: 'quiz-comment', target: target, user: currentUser,
+            at: Date.now(), images: safeImages,
+            parentId: parentId || undefined,
+            note: safeNote(body.note) || undefined
+          });
+          await ghFetch(env, `/repos/${repo}/issues/${issueNumber}/comments`, {
+            method: 'POST',
+            body: JSON.stringify({ body: header + (clean ? '\n' + clean : '') })
+          });
+          return json({ ok: true });
+        }
+      }
+
+      if ((m = path.match(/^\/api\/quiz\/([\w.-]{1,80})\/comments\/(\d+)$/)) && request.method === 'DELETE') {
+        if (!currentUser) return error('请先登录', 401);
+        const qid = m[1];
+        const target = 'quiz:' + qid;
+        const commentId = m[2];
+
+        const issue = await findQuizIssue(env, repo);
+        if (!issue) return error('评论不存在或已删除', 404);
+        const all = await fetchAllIssueComments(env, repo, issue.number);
+        const hit = all.find(c => String(c.id) === commentId);
+        const meta = hit ? parseCommentRecord(hit) : null;
+        if (!meta || meta.kind !== 'quiz-comment' || meta.target !== target) {
+          return error('评论不存在或已删除', 404);
+        }
+        if (meta.user !== currentUser) return error('只能删除自己发布的评论', 403);
+        if (hasChildReplies(all, commentId)) return error('该评论已有回复，暂不能删除', 409);
+
+        await ghFetch(env, `/repos/${repo}/issues/comments/${commentId}`, { method: 'DELETE' });
+        return json({ ok: true });
+      }
+
+      /* ---- 学习圈动态 ----
+       *   GET    /api/feed           → 全部学习记录（公开，最新在前）
+       *   POST   /api/feed           → 发布学习记录（需登录 + 限流）
+       *   DELETE /api/feed/:id       → 删除自己的学习记录
+       * ---- */
+      if (path === '/api/feed') {
+        if (request.method === 'GET') {
+          const issue = await findFeedIssue(env, repo);
+          if (!issue) return json({ posts: [] });
+          const all = await fetchAllIssueComments(env, repo, issue.number);
+          const posts = all.map(c => {
+            const firstLine = String(c.body || '').split('\n')[0];
+            let meta = null;
+            try { meta = JSON.parse(firstLine); } catch (e) { meta = null; }
+            if (!meta || meta.kind !== 'feed') return null;
+            const text = String(c.body || '').slice(firstLine.length).replace(/^\n+/, '').trim();
+            return {
+              id: c.id,
+              user: meta.user || '匿名',
+              text: text,
+              images: Array.isArray(meta.images) ? meta.images : [],
+              at: meta.at || new Date(c.created_at).getTime(),
+              createdAt: c.created_at,
+              note: safeNote(meta.note)
+            };
+          }).filter(Boolean).sort((a, b) => b.at - a.at);
+          return json({ posts: posts });
+        }
+
+        if (request.method === 'POST') {
+          if (!currentUser) return error('请先登录后再发布学习记录', 401);
+
+          const minLimit = rateLimit(`feed-min:${ip}`, 60 * 1000, LIMITS.commentPerMin);
+          if (!minLimit.ok) return error(`发布太频繁，请 ${minLimit.retryAfter} 秒后再试`, 429);
+          const dayLimit = rateLimit(`feed-day:${ip}`, 24 * 3600 * 1000, LIMITS.commentPerDay);
+          if (!dayLimit.ok) return error('今日发布已达上限，请明天再来', 429);
+
+          let body;
+          try { body = await request.json(); } catch (e) { return error('请求体不是合法 JSON'); }
+          const clean = String(body.text == null ? '' : body.text).trim().slice(0, 300);
+
+          const safeImages = [];
+          if (Array.isArray(body.images)) {
+            for (const raw of body.images.slice(0, 3)) {
+              const s = String(raw || '');
+              if (!s.startsWith('data:image/')) continue;
+              const b64 = s.split(',')[1] || '';
+              if (b64.length * 0.75 > 400 * 1024) continue;
+              safeImages.push(s);
+            }
+          }
+          if (!clean && safeImages.length === 0) return error('写点内容再发布吧');
+
+          const issueNumber = await ensureFeedIssue(env, repo);
+          const header = JSON.stringify({
+            kind: 'feed', user: currentUser, at: Date.now(), images: safeImages,
+            note: safeNote(body.note) || undefined
+          });
+          await ghFetch(env, `/repos/${repo}/issues/${issueNumber}/comments`, {
+            method: 'POST',
+            body: JSON.stringify({ body: header + (clean ? '\n' + clean : '') })
+          });
+          return json({ ok: true });
+        }
+      }
+
+      if ((m = path.match(/^\/api\/feed\/(\d+)$/)) && request.method === 'DELETE') {
+        if (!currentUser) return error('请先登录', 401);
+        const commentId = m[1];
+        const issue = await findFeedIssue(env, repo);
+        if (!issue) return error('动态不存在或已删除', 404);
+        const all = await fetchAllIssueComments(env, repo, issue.number);
+        const hit = all.find(c => String(c.id) === commentId);
+        if (!hit) return error('动态不存在或已删除', 404);
+        const firstLine = String(hit.body || '').split('\n')[0];
+        let meta = null;
+        try { meta = JSON.parse(firstLine); } catch (e) { meta = null; }
+        if (!meta || meta.kind !== 'feed') return error('动态不存在或已删除', 404);
+        if (meta.user !== currentUser) return error('只能删除自己发布的动态', 403);
+        await ghFetch(env, `/repos/${repo}/issues/comments/${commentId}`, { method: 'DELETE' });
+        return json({ ok: true });
+      }
+
+      /* ---- 相关笔记 ----
+       *   GET  /api/related/:slug  → 该笔记的相关笔记列表（公开）
+       *   POST /api/related/:slug  → 覆盖式保存（需登录），最多 8 篇
+       * ---- */
+      if ((m = path.match(/^\/api\/related\/([^/]{1,160})$/))) {
+        let slug = '';
+        try { slug = decodeURIComponent(m[1]); } catch (e) { slug = m[1]; }
+        slug = String(slug).trim().slice(0, 120);
+        if (!slug) return error('笔记标识无效');
+
+        if (request.method === 'GET') {
+          const list = await readRelated(env, repo, slug);
+          return json({ slug: slug, list: list });
+        }
+
+        if (request.method === 'POST') {
+          if (!currentUser) return error('请先登录后再编辑相关笔记', 401);
+          let body;
+          try { body = await request.json(); } catch (e) { return error('请求体不是合法 JSON'); }
+          const list = [];
+          if (Array.isArray(body.list)) {
+            for (const raw of body.list.slice(0, 8)) {
+              const item = safeNote(raw);
+              if (!item) continue;
+              if (item.slug === slug) continue;                 /* 不把自己列为相关笔记 */
+              if (list.some(x => x.slug === item.slug)) continue;
+              list.push(item);
+            }
+          }
+          const issueNumber = await ensureRelatedIssue(env, repo);
+          const header = JSON.stringify({
+            kind: 'related', slug: slug, user: currentUser,
+            at: Date.now(), list: list
+          });
+          await ghFetch(env, `/repos/${repo}/issues/${issueNumber}/comments`, {
+            method: 'POST',
+            body: JSON.stringify({ body: header })
+          });
+          return json({ ok: true, list: list });
+        }
+      }
+
+      /* ====================================================================
+       * /api/ai/* —— AI 智能辅助（TRAE 比赛主题）
+       * --------------------------------------------------------------------
+       * 登录 + 双重限流（每分钟 / 每天），Key 不出 Worker。
+       * ==================================================================== */
+      if (path.startsWith('/api/ai/') && request.method === 'POST') {
+        if (!currentUser) return error('请先登录后使用 AI 助手', 401);
+
+        /* 双重限流：每分钟 10 次 + 每天 100 次 */
+        const aiMin = rateLimit(`ai-min:${ip}`, 60 * 1000, LIMITS.aiPerMin);
+        if (!aiMin.ok) return error(`AI 请求太频繁，请 ${aiMin.retryAfter} 秒后再试`, 429);
+        const aiDay = rateLimit(`ai-day:${ip}`, 24 * 3600 * 1000, LIMITS.aiPerDay);
+        if (!aiDay.ok) return error('今日 AI 使用次数已达上限，请明天再来', 429);
+
+        let body;
+        try { body = await request.json(); } catch (e) { return error('请求体不是合法 JSON'); }
+
+        try {
+          if (path === '/api/ai/summarize') {
+            const title = String(body.title || '').trim().slice(0, 120);
+            const content = String(body.content || '').trim();
+            const mode = body.mode === 'points' ? 'points' : (body.mode === 'expand' ? 'expand' : 'summary');
+            if (!content) return error('笔记内容为空，无法生成摘要');
+
+            /* 正文去 HTML 标签，只喂纯文本给模型 */
+            const plain = content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+            const taskMap = {
+              summary: '请生成一篇约 300 字的中文摘要，概括这篇笔记的核心内容与结论。',
+              points: '请提取这篇笔记的「核心考点」，按 5-8 条项目符号列出，每条一句话。',
+              expand: '请围绕这篇笔记的主题，补充 3-5 个拓展知识点（标注【拓展】），帮助读者举一反三。'
+            };
+            const userPrompt = `【笔记标题】${title}\n【笔记正文】${plain}\n\n【任务】${taskMap[mode]}`;
+            const out = await aiCall(env, AI_PROMPTS.summarize, userPrompt);
+            return json({ text: out, mode: mode });
+          }
+
+          if (path === '/api/ai/explain') {
+            const question = String(body.question || '').trim();
+            const context = String(body.context || '').trim();
+            if (!question) return error('请先输入要讲解的题目');
+
+            const ctxPlain = context.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+            const userPrompt = ctxPlain
+              ? `【题目】${question}\n\n【用户选中的原文】${ctxPlain}\n\n请基于题目（必要时参考原文）给出讲解。`
+              : `【题目】${question}\n\n请给出完整的解题讲解。`;
+            const out = await aiCall(env, AI_PROMPTS.explain, userPrompt);
+            return json({ text: out });
+          }
+
+          if (path === '/api/ai/ask') {
+            const question = String(body.question || '').trim();
+            const notes = Array.isArray(body.notes) ? body.notes : [];
+            if (!question) return error('请先输入你的问题');
+
+            /* 前端先做本地检索，把 top-N 相关笔记片段传上来。
+               不在这里做向量库 —— 笔记总量小，关键词检索足够。 */
+            const safeNotes = notes.slice(0, 5).map(n => ({
+              title: String(n.title || '').slice(0, 80),
+              text: String(n.text || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 1500)
+            })).filter(n => n.text);
+
+            if (!safeNotes.length) {
+              return json({ text: '你的笔记库里暂时没有检索到与「' + question.slice(0, 40) + '」相关的内容，可以换个关键词试试，或者先去收藏几篇笔记。', usedNotes: [] });
+            }
+            const notesBlock = safeNotes.map((n, i) => `《${n.title}》：${n.text}`).join('\n\n');
+            const userPrompt = `【用户问题】${question}\n\n【相关笔记片段】\n${notesBlock}\n\n请回答上面的问题。`;
+            const out = await aiCall(env, AI_PROMPTS.ask, userPrompt);
+            return json({ text: out, usedNotes: safeNotes.map(n => n.title) });
+          }
+
+          return error('未知的 AI 接口', 404);
+        } catch (e) {
+          return error(e.message || 'AI 服务暂时不可用', e.status || 502);
+        }
+      }
+
+      /* ====================================================================
+       * /api/admin/* —— 管理员后台接口（仅 ADMIN_USERNAMES 命中的用户）
+       * 所有接口前置一道 admin 鉴权：currentUser 必须在管理员白名单里
+       * ==================================================================== */
+      const isAdmin = isAdminUsername(env, currentUser);
+
+      /* 当前登录用户信息（admin.html 启动时校验身份） */
+      if (path === '/api/admin/me' && request.method === 'GET') {
+        if (!currentUser) return error('请先登录', 401);
+        return json({
+          username: currentUser,
+          role: isAdmin ? 'admin' : 'user',
+          isAdmin: isAdmin
+        });
+      }
+
+      /* 管理员专用：删除任意人的文章（不再校验 user:xxx label） */
+      if ((m = path.match(/^\/api\/admin\/posts\/(\d+)$/)) && request.method === 'DELETE') {
+        if (!isAdmin) return error('需要管理员权限', 403);
+        const num = m[1];
+        await ghFetch(env, `/repos/${repo}/issues/${num}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ state: 'closed' })
+        });
+        return json({ ok: true });
+      }
+
+      /* 管理员专用：删除任意人的评论（不再校验 meta.user === currentUser） */
+      if ((m = path.match(/^\/api\/admin\/posts\/(\d+)\/comments\/(\d+)$/)) && request.method === 'DELETE') {
+        if (!isAdmin) return error('需要管理员权限', 403);
+        const commentId = m[2];
+        await ghFetch(env, `/repos/${repo}/issues/comments/${commentId}`, { method: 'DELETE' });
+        return json({ ok: true });
+      }
+
+      /* 管理员专用：聚合所有云端文章的评论，用于评论管理列表
+       * 返回 { list: [{ issueNumber, postTitle, commentId, user, text, at, images }] } */
+      if (path === '/api/admin/comments' && request.method === 'GET') {
+        if (!isAdmin) return error('需要管理员权限', 403);
+        /* 1) 拉所有 post issue */
+        const issues = await ghFetch(env, `/repos/${repo}/issues?state=open&labels=post&per_page=100&sort=updated&direction=desc`);
+        /* 2) 并发拉每个 issue 的评论（限制并发数量级：单页最多 100 个 issue，串行也能接受） */
+        const list = [];
+        for (const issue of issues) {
+          let comments;
+          try {
+            comments = await ghFetch(env, `/repos/${repo}/issues/${issue.number}/comments?per_page=100`);
+          } catch (e) {
+            continue; /* 单 issue 拉评论失败不影响整体 */
+          }
+          for (const c of comments) {
+            const firstLine = String(c.body || '').split('\n')[0];
+            let meta = null;
+            try { meta = JSON.parse(firstLine); } catch (e) { meta = null; }
+            if (!meta || meta.kind !== 'comment') continue;
+            const text = String(c.body || '').slice(firstLine.length).replace(/^\n+/, '').trim();
+            list.push({
+              issueNumber: issue.number,
+              postTitle: issue.title,
+              commentId: c.id,
+              user: meta.user || '匿名',
+              text: text,
+              images: Array.isArray(meta.images) ? meta.images : [],
+              at: meta.at || new Date(c.created_at).getTime(),
+              createdAt: c.created_at
+            });
+          }
+        }
+        /* 按时间倒序，最新在前 */
+        list.sort((a, b) => b.at - a.at);
+        return json({ comments: list, total: list.length });
+      }
+
+      /* 管理员专用：数据概览统计 */
+      if (path === '/api/admin/stats' && request.method === 'GET') {
+        if (!isAdmin) return error('需要管理员权限', 403);
+        /* 文章总数：扫所有 open issue，靠 user: label 判定（与 /api/posts 一致） */
+        const allIssues = await ghFetch(env, `/repos/${repo}/issues?state=open&per_page=100`);
+        const issues = allIssues.filter(i => {
+          const labels = (i.labels || []).map(l => String(l.name));
+          const hasUserLabel = labels.some(n => n.startsWith('user:'));
+          const isUsersMgmt = labels.indexOf('users') !== -1;
+          const isResource = labels.indexOf('resource') !== -1;
+          return hasUserLabel && !isUsersMgmt && !isResource;
+        });
+        const postCount = issues.length;
+        /* 用户总数 */
+        const users = await ghFetch(env, `/repos/${repo}/issues?state=all&labels=users&per_page=100`);
+        const userCount = users.length;
+        /* 评论总数：遍历所有 post issue 的评论数 */
+        let commentCount = 0;
+        for (const issue of issues) {
+          try {
+            const cs = await ghFetch(env, `/repos/${repo}/issues/${issue.number}/comments?per_page=100`);
+            for (const c of cs) {
+              const firstLine = String(c.body || '').split('\n')[0];
+              let meta = null;
+              try { meta = JSON.parse(firstLine); } catch (e) { meta = null; }
+              if (meta && meta.kind === 'comment') commentCount += 1;
+            }
+          } catch (e) {}
+        }
+        /* 点赞 / 收藏总数 */
+        let totalLikes = 0, totalCollects = 0;
+        try {
+          const agg = await aggregateReactions(env, repo);
+          totalLikes = agg.totalLikes;
+          totalCollects = agg.totalCollects;
+        } catch (e) {}
+        return json({ postCount, commentCount, userCount, totalLikes, totalCollects });
+      }
+
+      /* 管理员专用：学习圈动态列表（与公开 /api/feed 同逻辑，但可做管理动作） */
+      if (path === '/api/admin/feed' && request.method === 'GET') {
+        if (!isAdmin) return error('需要管理员权限', 403);
+        const issue = await findFeedIssue(env, repo);
+        if (!issue) return json({ posts: [] });
+        const all = await fetchAllIssueComments(env, repo, issue.number);
+        const posts = all.map(c => {
+          const firstLine = String(c.body || '').split('\n')[0];
+          let meta = null;
+          try { meta = JSON.parse(firstLine); } catch (e) { meta = null; }
+          if (!meta || meta.kind !== 'feed') return null;
+          const text = String(c.body || '').slice(firstLine.length).replace(/^\n+/, '').trim();
+          return {
+            id: c.id,
+            user: meta.user || '匿名',
+            text: text,
+            images: Array.isArray(meta.images) ? meta.images.length : 0,
+            at: meta.at || new Date(c.created_at).getTime()
+          };
+        }).filter(Boolean).sort((a, b) => b.at - a.at);
+        return json({ posts: posts, total: posts.length });
+      }
+
+      /* 管理员专用：删除任意人的学习圈动态 */
+      if ((m = path.match(/^\/api\/admin\/feed\/(\d+)$/)) && request.method === 'DELETE') {
+        if (!isAdmin) return error('需要管理员权限', 403);
+        const commentId = m[1];
+        await ghFetch(env, `/repos/${repo}/issues/comments/${commentId}`, { method: 'DELETE' });
+        return json({ ok: true });
+      }
+
+      /* 管理员专用：互动明细（每篇文章的点赞者 / 收藏者） */
+      if (path === '/api/admin/reactions' && request.method === 'GET') {
+        if (!isAdmin) return error('需要管理员权限', 403);
+        const allIssues = await ghFetch(env, `/repos/${repo}/issues?state=open&per_page=100`);
+        const issues = allIssues.filter(i => {
+          const labels = (i.labels || []).map(l => String(l.name));
+          const hasUserLabel = labels.some(n => n.startsWith('user:'));
+          const isUsersMgmt = labels.indexOf('users') !== -1;
+          const isResource = labels.indexOf('resource') !== -1;
+          return hasUserLabel && !isUsersMgmt && !isResource;
+        });
+        const detail = [];
+        for (const issue of issues) {
+          try {
+            const r = await aggregateReactions(env, repo, issue.number);
+            if (r.likes === 0 && r.collects === 0) continue;
+            const likesList = r.likedBy.slice(0, 20); /* 每篇最多返回 20 个，避免响应过大 */
+            const collectsList = r.collectedBy.slice(0, 20);
+            detail.push({
+              issueNumber: issue.number,
+              slug: 'issue-' + issue.number,
+              title: issue.title,
+              likes: r.likes,
+              collects: r.collects,
+              likedBy: likesList,
+              collectedBy: collectsList
+            });
+          } catch (e) { continue; }
+        }
+        detail.sort((a, b) => (b.likes + b.collects) - (a.likes + a.collects));
+        return json({ posts: detail, total: detail.length });
+      }
+
+      /* 管理员专用：注册用户列表（从 users label 的 issue 聚合） */
+      if (path === '/api/admin/users' && request.method === 'GET') {
+        if (!isAdmin) return error('需要管理员权限', 403);
+        const users = await ghFetch(env, `/repos/${repo}/issues?state=all&labels=users&per_page=100`);
+        const list = users.map(u => {
+          const firstLine = String(u.body || '').split('\n')[0];
+          let meta = null;
+          try { meta = JSON.parse(firstLine); } catch (e) { meta = null; }
+          const username = (meta && meta.username) || String(u.title || '').replace(/^\[USER\]\s*/, '');
+          const isUserAdmin = isAdminUsername(env, username);
+          return {
+            username: username,
+            isAdmin: isUserAdmin,
+            createdAt: u.created_at,
+            updatedAt: u.updated_at,
+            state: u.state
+          };
+        }).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        return json({ users: list, total: list.length });
+      }
+
+      return error('Not Found', 404);
+    } catch (e) {
+      const err = /** @type {any} */ (e);
+      return error(err.message || 'Server Error', err.status || 500);
+    }
+  }
+};
