@@ -1,10 +1,8 @@
 /* ============================================================
- * 启动封面 Splash v6 —— 直接播放原 MP4 视频，1:1 复刻动画
+ * 启动封面 Splash v7 —— 纯 CSS 模块方块拼合动画（≈2KB，秒开）
+ * 替代 852KB 的 splash.mp4，移动端秒秒不会卡
  * ========================================================== */
 
-body:has(.splash) { background: #f7f1e6; }
-
-/* 只读模式（?guest=1）：不播封面，直接进主界面 */
 html[data-skip-splash="1"] .splash { display: none; }
 
 html[data-soft-enter="1"] body {
@@ -14,7 +12,6 @@ html[data-soft-enter="1"] body {
   from { opacity: 0; transform: translateY(14px) scale(.995); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
-/* 动画结束后清除 transform，避免创建 containing block 导致 position:fixed 失效 */
 html[data-soft-enter="1"] body.soft-enter-done {
   animation: none;
   transform: none;
@@ -25,65 +22,94 @@ html[data-soft-enter="1"] body.soft-enter-done {
   inset: 0;
   z-index: 9000;
   overflow: hidden;
+  background: #FFFFFF;
   display: flex;
   align-items: center;
   justify-content: center;
-  /* 跟视频底色一致的浅米白，避免视频加载闪黑 */
-  background: #f5f1ea;
   opacity: 1;
 }
 
-/* 视频：居中、完整覆盖、不变形 */
-.splash-video {
+/* 模块方块网格：4x4 共 16 个小方块，依次飞入 */
+.splash-grid {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
+  width: 220px; height: 220px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  gap: 6px;
+}
+.splash-grid span {
+  border-radius: 5px;
+  background: #153A72;
+  opacity: 0;
+  transform: translateY(24px) scale(.6);
+  animation: blockIn .42s cubic-bezier(.22,.8,.3,1) forwards;
+}
+/* 交错延迟：让 16 块像拼积木一样依次落位 */
+.splash-grid span:nth-child(1)  { animation-delay: 0.00s; background: #153A72; }
+.splash-grid span:nth-child(2)  { animation-delay: 0.05s; background: #2E6AB8; }
+.splash-grid span:nth-child(3)  { animation-delay: 0.10s; background: #153A72; }
+.splash-grid span:nth-child(4)  { animation-delay: 0.15s; background: #2E6AB8; }
+.splash-grid span:nth-child(5)  { animation-delay: 0.20s; background: #F2A154; }
+.splash-grid span:nth-child(6)  { animation-delay: 0.25s; background: #153A72; }
+.splash-grid span:nth-child(7)  { animation-delay: 0.30s; background: #2DD4BF; }
+.splash-grid span:nth-child(8)  { animation-delay: 0.35s; background: #153A72; }
+.splash-grid span:nth-child(9)  { animation-delay: 0.40s; background: #2E6AB8; }
+.splash-grid span:nth-child(10) { animation-delay: 0.45s; background: #14B8A6; }
+.splash-grid span:nth-child(11) { animation-delay: 0.50s; background: #2E6AB8; }
+.splash-grid span:nth-child(12) { animation-delay: 0.55s; background: #F2A154; }
+.splash-grid span:nth-child(13) { animation-delay: 0.60s; background: #153A72; }
+.splash-grid span:nth-child(14) { animation-delay: 0.65s; background: #2E6AB8; }
+.splash-grid span:nth-child(15) { animation-delay: 0.70s; background: #153A72; }
+.splash-grid span:nth-child(16) { animation-delay: 0.75s; background: #2DD4BF; }
+@keyframes blockIn {
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* ---------- 底部呼吸圆点 ---------- */
+/* 拼完后整体收缩成 logo 位置：中心位置 80px（留 logo + 文案空间） */
+.splash.splash-settled .splash-grid {
+  animation: gridCollapse .35s cubic-bezier(.22,.8,.3,1) forwards;
+  animation-delay: .5s;
+}
+@keyframes gridCollapse {
+  to {
+    width: 40px; height: 40px; gap: 2px;
+    transform: translateY(30px);
+    opacity: 0.3;
+  }
+}
+
+/* ---------- 中心 logo + 文案 ---------- */
 .splash-loading {
   position: absolute;
-  bottom: 36px;
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  z-index: 2;
+  opacity: 0;
+  animation: splashLogoIn .5s ease-out .6s forwards;
+}
+.splash-logo-svg {
+  width: 48px; height: 48px;
+  filter: drop-shadow(0 4px 12px rgba(47,90,245,.22));
+}
+.splash-logo-svg svg { width: 100%; height: 100%; display: block; }
+.splash-loading .txt {
   font-size: 12px;
   letter-spacing: .2em;
-  color: rgba(96, 78, 48, .55);
-  opacity: 0;
-  animation: subIn .8s ease-out 1s forwards;
-  z-index: 2;
+  color: #153A72;
+  font-weight: 500;
 }
-.splash-loading .dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #c9a96a;
-  animation: dotBounce 1.4s ease-in-out infinite;
-}
-.splash-loading .dot:nth-child(2) { animation-delay: .18s; background: #a88a4a; }
-.splash-loading .dot:nth-child(3) { animation-delay: .36s; background: #8a6f3a; }
-@keyframes subIn {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-@keyframes dotBounce {
-  0%, 100% { transform: translateY(0); opacity: .4; }
-  50%      { transform: translateY(-6px); opacity: 1; }
+@keyframes splashLogoIn {
+  from { opacity: 0; transform: translateY(10px) scale(.9); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* ---------- 整体淡出（加快到 0.45s，更利落） ---------- */
+/* ---------- 整体淡出 ---------- */
 .splash.splash-out {
-  animation: splashFadeOut .45s ease-in forwards;
+  animation: splashFadeOut .42s ease-in forwards;
 }
 @keyframes splashFadeOut {
   to { opacity: 0; visibility: hidden; }
-}
-.splash.splash-settled {
-  /* JS 计时标记 */
 }
