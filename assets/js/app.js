@@ -389,6 +389,61 @@
   }
 
   /* ---------------- sidebar ---------------- */
+  /* 门类 → Lucide 图标映射 */
+  var MAJOR_ICON = {
+    '工科': 'zap', '英语': 'languages', '数学': 'sigma', '编程语言': 'code'
+  };
+  var NAV_ICONS = { home: 'home', quiz: 'clipboard-list', feed: 'sparkles', resources: 'folder-open', about: 'info' };
+
+  /* 默认全展开（fresh start），让用户一眼看到所有笔记 */
+  function defaultMajorOpen() {
+    var o = {};
+    MAJORS.forEach(function (m) { o[m] = true; });
+    return o;
+  }
+
+  /* 学习进度：本地存储访问记录，计算本周已学天数 / 连续天数 */
+  var LS_PROGRESS = 'fn-progress-days';
+  function loadProgressDays() {
+    try { return JSON.parse(localStorage.getItem(LS_PROGRESS) || '{}'); } catch (e) { return {}; }
+  }
+  function markTodayStudied() {
+    try {
+      var days = loadProgressDays();
+      var today = new Date().toISOString().slice(0, 10);
+      days[today] = true;
+      /* 只保留最近 90 天 */
+      Object.keys(days).forEach(function (k) {
+        if (new Date(k).getTime() < Date.now() - 90 * 86400000) delete days[k];
+      });
+      localStorage.setItem(LS_PROGRESS, JSON.stringify(days));
+    } catch (e) {}
+  }
+  function computeProgress() {
+    var days = loadProgressDays();
+    /* 本周一到今天 */
+    var now = new Date();
+    var dow = (now.getDay() + 6) % 7; /* 周一=0 */
+    var monday = new Date(now); monday.setHours(0, 0, 0, 0); monday.setDate(now.getDate() - dow);
+    var weekDays = 0;
+    for (var i = 0; i <= dow; i++) {
+      var d = new Date(monday); d.setDate(monday.getDate() + i);
+      if (days[d.toISOString().slice(0, 10)]) weekDays++;
+    }
+    /* 连续天数（昨天开始往回数） */
+    var streak = 0;
+    var cur = new Date(); cur.setHours(0, 0, 0, 0);
+    if (days[cur.toISOString().slice(0, 10)]) streak++;
+    for (var j = 1; j < 60; j++) {
+      var prev = new Date(cur); prev.setDate(cur.getDate() - j);
+      if (days[prev.toISOString().slice(0, 10)]) streak++;
+      else break;
+    }
+    return { weekDays: weekDays, streak: streak };
+  }
+  /* 每次路由变更都打个学习标记 */
+  window.addEventListener('hashchange', markTodayStudied);
+
   function renderSidebar(activeSlug) {
     /* 按门类（major）分组：工科 / 英语 / 数学 / 编程语言 */
     var groups = {};
@@ -399,64 +454,84 @@
       groups[m].push(p);
     });
 
-    var html = '<div class="sidebar-group"><div class="sidebar-title">' + t('side.nav') + '</div>' +
-      '<a class="nav-item' + (!activeSlug ? ' active' : '') + '" href="#/">' +
-      '<span class="idx">§</span>' + t('side.home') + '</a>' +
-      '<a class="nav-item' + (activeSlug === '__quiz' ? ' active' : '') + '" href="#/quiz">' +
-      '<span class="idx">✎</span>' + t('side.quiz') + '</a>' +
-      '<a class="nav-item' + (activeSlug === '__feed' ? ' active' : '') + '" href="#/feed">' +
-      '<span class="idx">✦</span>' + t('side.feed') + '</a>' +
-      '<a class="nav-item' + (activeSlug === '__resources' ? ' active' : '') + '" href="#/resources">' +
-      '<span class="idx">▤</span>' + t('side.resources') + '</a>' +
-      '<a class="nav-item' + (activeSlug === '__about' ? ' active' : '') + '" href="#/about">' +
-      '<span class="idx">?</span>' + t('side.about') + '</a></div>';
+    /* 导航入口：全部用 Lucide 图标，单行省略 */
+    var navBtn = function (cls, href, iconKey, label) {
+      return '<a class="nav-item' + cls + '" href="' + href + '" title="' + esc(label) + '">' +
+        '<i data-lucide="' + iconKey + '" class="nav-ic"></i>' +
+        '<span class="nav-label">' + esc(label) + '</span></a>';
+    };
 
-    var majorOpen = loadMajorOpen();
+    var html = '<div class="sidebar-group"><div class="sidebar-title">' + t('side.nav') + '</div>' +
+      navBtn(!activeSlug ? ' active' : '', '#/', NAV_ICONS.home, t('side.home')) +
+      navBtn(activeSlug === '__quiz' ? ' active' : '', '#/quiz', NAV_ICONS.quiz, t('side.quiz')) +
+      navBtn(activeSlug === '__feed' ? ' active' : '', '#/feed', NAV_ICONS.feed, t('side.feed')) +
+      navBtn(activeSlug === '__resources' ? ' active' : '', '#/resources', NAV_ICONS.resources, t('side.resources')) +
+      navBtn(activeSlug === '__about' ? ' active' : '', '#/about', NAV_ICONS.about, t('side.about')) + '</div>';
+
+    /* 折叠/展开：默认全展开，保留用户手动折叠 */
+    var savedOpen = loadMajorOpen();
+    var majorOpen = {};
+    MAJORS.forEach(function (m) {
+      majorOpen[m] = savedOpen[m] !== undefined ? !!savedOpen[m] : true;
+    });
+
     MAJORS.forEach(function (m) {
       var list = groups[m] || [];
       if (!list.length) {
-        /* 空门类仍保留入口，便于后续新增 */
         html += '<div class="sidebar-group"><div class="sidebar-title">' + esc(majorLabel(m)) + '</div>' +
           '<div class="sidebar-empty">' + t('side.empty') + '</div></div>';
         return;
       }
-      /* 折叠/展开：默认收起，只显示门类标题（隐藏的具体文章由 <details> 折叠）；
-         当前在读文章所在门类自动展开 */
+      /* 当前在读文章所在门类强制展开 */
       var isOpen = !!majorOpen[m] || list.some(function (p) { return p.slug === activeSlug; });
+      var iconKey = MAJOR_ICON[m] || 'file-text';
       html += '<div class="sidebar-group' + (isOpen ? ' open' : '') + '">' +
         '<details class="major-details"' + (isOpen ? ' open' : '') + '>' +
         '<summary class="sidebar-title major-toggle" data-major="' + esc(m) + '">' +
+        '<i data-lucide="' + iconKey + '" class="major-ic"></i>' +
         '<span>' + esc(majorLabel(m)) + '</span>' +
         '<span class="major-count">' + list.length + '</span>' +
-        '<span class="major-arrow" aria-hidden="true">▾</span></summary>' +
+        '<i data-lucide="chevron-down" class="major-arrow"></i></summary>' +
         '<div class="major-list">';
       list.forEach(function (p, i) {
         var active = p.slug === activeSlug ? ' active' : '';
-        html += '<a class="nav-item' + active + '" href="#/post/' + esc(p.slug) + '" title="' + esc(postTitle(p)) + '">' +
-          '<span>' + esc(postTitle(p)) + '</span></a>';
+        html += '<a class="nav-item nav-item-nested' + active + '" href="#/post/' + esc(p.slug) + '" title="' + esc(postTitle(p)) + '">' +
+          '<span class="nav-label">' + esc(postTitle(p)) + '</span></a>';
       });
       html += '</div></details></div>';
     });
 
+    /* 底部：学习进度卡 + 状态点 */
+    var prog = computeProgress();
+    html += '<div class="sidebar-foot">' +
+      '<div class="progress-card">' +
+      '<div class="progress-head">' +
+      '<i data-lucide="flame" class="progress-ic"></i>' +
+      '<span>' + t('side.progressTitle') + '</span>' +
+      '</div>' +
+      '<div class="progress-stats">' +
+      '<div class="progress-item"><b>' + prog.streak + '</b><span>' + t('side.streak') + '</span></div>' +
+      '<div class="progress-item"><b>' + prog.weekDays + '</b><span>' + t('side.weekDays') + '</span></div>' +
+      '</div>' +
+      '</div>' +
+      '<div class="sidebar-foot-line">' +
+      '<span class="status-dot"></span>' +
+      '<b id="postCount">' + POSTS.length + '</b> <span data-i18n="side.count">' + t('side.count') + '</span>' +
+      '</div></div>';
+
     el.nav.innerHTML = html;
     el.postCount.textContent = String(POSTS.length);
 
-    /* 点击门类标题：折叠/展开该门类的文章列表；手风琴模式（只展开一个） */
+    /* Lucide 替换 */
+    if (window.lucide) {
+      try { window.lucide.createIcons({ scope: el.nav }); } catch (e) {}
+    }
+
+    /* 点击门类标题：折叠/展开；手风琴模式只保留用户主动打开的 */
     el.nav.querySelectorAll('.major-details').forEach(function (details) {
       details.addEventListener('toggle', function () {
         var m = details.querySelector('.major-toggle').getAttribute('data-major');
         var open = details.open;
-        if (open) {
-          /* 收起其它已展开的门类 */
-          el.nav.querySelectorAll('.major-details[open]').forEach(function (other) {
-            if (other !== details) other.open = false;
-            var om = other.querySelector('.major-toggle').getAttribute('data-major');
-            var st = loadMajorOpen();
-            st[om] = false;
-            saveMajorOpen(st);
-            other.parentNode.classList.remove('open');
-          });
-        }
         var st = loadMajorOpen();
         st[m] = open;
         saveMajorOpen(st);
@@ -548,20 +623,29 @@
     var list = POSTS.filter(matches);
     var featured = list[0] || null;
 
+    /* Hero 标题里把最后几个字（"可查的资产"）用主色高亮 */
+    var heroTitle = t('home.heroTitle');
+    var heroHL = t('home.heroTitleHL');
+    var heroHeadHtml = heroTitle.replace(heroHL, '<span class="hero-hl">' + esc(heroHL) + '</span>');
+
     var html = '';
     html += '<section class="hero hero-split">' +
       '<div class="hero-text">' +
-      '<span class="hero-eyebrow">MODULARITY</span>' +
-      '<h1>' + t('home.heroTitle') + '</h1>' +
+      '<span class="hero-eyebrow"><i data-lucide="sparkles"></i>MODULARITY</span>' +
+      '<h1>' + heroHeadHtml + '</h1>' +
       '<p>' + t('home.heroDesc') + '</p>' +
+      '<div class="hero-cta">' +
+      '<a class="btn primary" href="#/quiz"><i data-lucide="clipboard-list"></i>' + t('home.ctaQuiz') + '</a>' +
+      '<a class="btn ghost" href="#/cat-grid">' + t('home.ctaBrowse') + '</a>' +
+      '</div>' +
       '<div class="hero-stats">' +
-      '<div><b>' + (state.major ? list.length : POSTS.length) + '</b><span>' + t('home.notesUnit') + '</span></div>' +
-      '<div><b>' + scopedTags.length + '</b><span>' + t('home.tagsUnit') + '</span></div>' +
-      '<div><b>' + POSTS.reduce(function (n, p) { return n + p.minutes; }, 0) + '</b><span>' + t('home.readingUnit') + '</span></div>' +
+      '<div class="stat-card"><i data-lucide="file-text"></i><div><b data-count="' + (state.major ? list.length : POSTS.length) + '">0</b><span>' + t('home.notesUnit') + '</span></div></div>' +
+      '<div class="stat-card"><i data-lucide="tags"></i><div><b data-count="' + scopedTags.length + '">0</b><span>' + t('home.tagsUnit') + '</span></div></div>' +
+      '<div class="stat-card"><i data-lucide="clock"></i><div><b data-count="' + POSTS.reduce(function (n, p) { return n + p.minutes; }, 0) + '">0</b><span>' + t('home.readingUnit') + '</span></div></div>' +
       '</div></div>' +
       '<div class="hero-code" aria-hidden="true">' +
       '<div class="code-window">' +
-      '<div class="cw-bar"><span></span><span></span><span></span><em>layout.css</em></div>' +
+      '<div class="cw-bar"><span></span><span></span><span></span><em>layout.css</em><button type="button" class="cw-copy" data-cp="layout.css">复制</button></div>' +
       '<pre class="cw-body"><code><span class="cw-k">.grid</span> {' + '\n' +
       '  <span class="cw-p">display</span>: <span class="cw-v">grid</span>;' + '\n' +
       '  <span class="cw-p">grid-template</span>: <span class="cw-v">1fr auto</span>;' + '\n' +
@@ -571,12 +655,16 @@
       '</div>' +
       '</div></section>';
 
-    /* 分类入口宫格：按门类（major）展示 4 大分类 */
+    /* 分类入口宫格：带 Lucide 图标 + 门类专属浅色底 + → 箭头 */
     var cats = MAJORS.slice();
-    html += '<div class="cat-grid">' + cats.map(function (c, i) {
+    html += '<div class="cat-grid" id="cat-grid">' + cats.map(function (c, i) {
       var n = POSTS.filter(function (p) { return majorOf(p) === c; }).length;
-      return '<button class="cat-tile' + (state.major === c ? ' on' : '') + '" type="button" data-cattile="' + esc(c) + '">' +
-        '<b>' + esc(majorLabel(c)) + '</b><span>' + n + t('home.catNotes') + '</span></button>';
+      var iconKey = MAJOR_ICON[c] || 'file-text';
+      return '<button class="cat-tile cat-tile-' + esc(c) + (state.major === c ? ' on' : '') + '" type="button" data-cattile="' + esc(c) + '">' +
+        '<div class="cat-ic-wrap"><i data-lucide="' + iconKey + '"></i></div>' +
+        '<div class="cat-body"><b>' + esc(majorLabel(c)) + '</b><span>' + n + t('home.catNotes') + '</span></div>' +
+        '<i data-lucide="arrow-right" class="cat-arrow"></i>' +
+        '</button>';
     }).join('') + '</div>';
 
     /* 题库与自动测评入口（仅在默认视图显示） */
@@ -623,6 +711,49 @@
     }
 
     el.view.innerHTML = html;
+
+    /* Lucide 替换：home 区块 + 分类卡片 */
+    if (window.lucide) {
+      try { window.lucide.createIcons({ scope: el.view }); } catch (e) {}
+    }
+
+    /* 统计数字滚动动画（视口内触发，600ms） */
+    el.view.querySelectorAll('[data-count]').forEach(function (el2) {
+      var target = parseInt(el2.getAttribute('data-count'), 10) || 0;
+      el2.textContent = '0';
+      var started = false;
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting && !started) {
+            started = true;
+            var start = performance.now();
+            var dur = 600;
+            function tick(now) {
+              var t = Math.min(1, (now - start) / dur);
+              var ease = 1 - Math.pow(1 - t, 3); /* easeOutCubic */
+              el2.textContent = String(Math.round(target * ease));
+              if (t < 1) requestAnimationFrame(tick);
+            }
+            requestAnimationFrame(tick);
+          }
+        });
+      }, { threshold: 0.4 });
+      io.observe(el2);
+    });
+
+    /* 代码窗口复制按钮 */
+    el.view.querySelectorAll('.cw-copy').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var code = btn.closest('.code-window').querySelector('.cw-body')?.textContent || '';
+        try {
+          navigator.clipboard.writeText(code).then(function () {
+            btn.textContent = t('home.copied') || '已复制';
+            setTimeout(function () { btn.textContent = '复制'; }, 1500);
+          });
+        } catch (e) { btn.textContent = t('home.copyFail') || '复制失败'; }
+      });
+    });
+
     el.view.querySelectorAll('.chip').forEach(function (btn) {
       btn.addEventListener('click', function () {
         state.tag = btn.getAttribute('data-tag');

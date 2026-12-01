@@ -55,6 +55,9 @@
       'side.about': '关于本站',
       'side.empty': '暂无笔记',
       'side.count': '篇 · 持续更新',
+      'side.progressTitle': '学习进度',
+      'side.streak': '连续天数',
+      'side.weekDays': '本周已学',
 
       /* 资料共享区 */
       'res.breadcrumb': '资料共享',
@@ -125,6 +128,10 @@
       'feed.compressFail': '图片压缩失败：{name}',
       'feed.count': '{n} 条动态',
       'feed.imgAlt': '学习记录图片',
+      'feed.checkinToday': '今日已打卡',
+      'feed.emptyTitle': '学习圈还是一片空白',
+      'feed.emptyHint': '第一个发布者就是「今日榜样」，来写下今天学了什么吧。',
+      'feed.emptyCta': '去发布',
 
       /* 笔记互链 */
       'note.none': '（不关联笔记）',
@@ -166,12 +173,17 @@
       'cat.yuanchuang': '原创',
 
       /* 首页 */
-      'home.heroTitle': '把笔记写成<br>可查的资产',
+      'home.heroTitle': '把笔记写成可查的资产',
+      'home.heroTitleHL': '可查的资产',
       'home.heroDesc': '这里记录了 CSS 布局、JavaScript 原理、HTTP 缓存、TypeScript 与工程化实践中的关键结论。每篇都尽量给出可运行的代码，而不是概念堆砌。',
+      'home.ctaQuiz': '开始刷题',
+      'home.ctaBrowse': '浏览全部笔记',
       'home.notesUnit': '篇笔记',
       'home.tagsUnit': '个标签',
       'home.readingUnit': '分钟阅读量',
       'home.codeComment': '/* 踩过的坑，写成手记 */',
+      'home.copied': '已复制',
+      'home.copyFail': '复制失败',
       'home.catNotes': '篇笔记',
       'home.searchResult': '搜索结果',
       'home.allArticles': '全部文章',
@@ -517,6 +529,7 @@
       'quiz.unitBank': '个科目',
       'quiz.unitWrong': '道错题',
       'quiz.acc': '累计正确率',
+      'quiz.progressDone': '已完成',
       'quiz.bankQ': '{n} 题',
       'quiz.bankWrong': '错 {n}',
       'quiz.wrongBook': '📕 错题本',
@@ -770,6 +783,9 @@
       'side.about': 'About this site',
       'side.empty': 'No notes yet',
       'side.count': 'notes · updated regularly',
+      'side.progressTitle': 'Study progress',
+      'side.streak': 'days in a row',
+      'side.weekDays': 'this week',
 
       /* Resource hub */
       'res.breadcrumb': 'Resources',
@@ -840,6 +856,10 @@
       'feed.compressFail': 'Failed to compress image: {name}',
       'feed.count': '{n} posts',
       'feed.imgAlt': 'Study log image',
+      'feed.checkinToday': 'Checked in today',
+      'feed.emptyTitle': 'The study circle is still empty',
+      'feed.emptyHint': 'Be the first to post — the "today’s role model". Write what you learned today.',
+      'feed.emptyCta': 'Post now',
 
       /* Note links */
       'note.none': '(No linked note)',
@@ -881,12 +901,17 @@
       'cat.yuanchuang': 'Original',
 
       /* Home */
-      'home.heroTitle': 'Turn notes into<br>a searchable asset',
+      'home.heroTitle': 'Turn notes into a searchable asset',
+      'home.heroTitleHL': 'a searchable asset',
       'home.heroDesc': 'Key takeaways from CSS layout, JavaScript internals, HTTP caching, TypeScript and engineering practice. Every note comes with runnable code rather than vague concepts.',
+      'home.ctaQuiz': 'Start quizzing',
+      'home.ctaBrowse': 'Browse all notes',
       'home.notesUnit': 'notes',
       'home.tagsUnit': 'tags',
       'home.readingUnit': 'minutes of reading',
       'home.codeComment': '/* lessons learned, written down */',
+      'home.copied': 'Copied',
+      'home.copyFail': 'Copy failed',
       'home.catNotes': ' notes',
       'home.searchResult': 'Search results',
       'home.allArticles': 'All notes',
@@ -1232,6 +1257,7 @@
       'quiz.unitBank': 'subjects',
       'quiz.unitWrong': 'wrong',
       'quiz.acc': 'overall accuracy',
+      'quiz.progressDone': 'Completed',
       'quiz.bankQ': '{n} questions',
       'quiz.bankWrong': '{n} wrong',
       'quiz.wrongBook': '📕 Wrong-answer book',

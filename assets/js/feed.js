@@ -95,23 +95,24 @@
 
   function renderComposer() {
     if (isGuest()) {
-      return '<div class="feed-composer feed-locked"><p>' + t('feed.guest') + '</p></div>';
+      return '<div class="feed-composer feed-locked"><i data-lucide="lock"></i><p>' + t('feed.guest') + '</p></div>';
     }
     if (!isLoggedIn()) {
-      return '<div class="feed-composer feed-locked"><p>' + t('feed.login') + '</p></div>';
+      return '<div class="feed-composer feed-locked"><i data-lucide="log-in"></i><p>' + t('feed.login') + '</p></div>';
     }
     return '<div class="feed-composer">' +
       '  <textarea class="feed-input" id="feedInput" rows="3" maxlength="300" placeholder="' + t('feed.placeholder') + '"></textarea>' +
-      '  <div class="note-pick-row">' +
-      '    <label class="note-pick-label" for="feedNoteSelect">' + t('note.linkLabel') + '</label>' +
-      '    <select class="note-pick-select" id="feedNoteSelect">' +
-      (window.FNNotes ? window.FNNotes.optionsHtml('note.none') : '') +
-      '    </select>' +
-      '  </div>' +
       '  <div class="feed-tools">' +
-      '    <label class="cmt-attach-btn">' + t('feed.attach') + '<input type="file" id="feedImgInput" accept="image/*" multiple hidden></label>' +
+      '    <label class="feed-tool-btn" title="' + t('feed.attach') + '"><i data-lucide="image-plus"></i><input type="file" id="feedImgInput" accept="image/*" multiple hidden></label>' +
+      '    <div class="feed-note-picker">' +
+      '      <i data-lucide="link"></i>' +
+      '      <select class="note-pick-select" id="feedNoteSelect">' +
+      (window.FNNotes ? window.FNNotes.optionsHtml('note.none') : '') +
+      '      </select>' +
+      '    </div>' +
+      '    <span class="feed-count-badge" id="feedCount">0/300</span>' +
       '    <span class="feed-hint" id="feedState"></span>' +
-      '    <button type="button" class="btn primary sm" id="feedSubmit">' + t('feed.publish') + '</button>' +
+      '    <button type="button" class="btn primary sm" id="feedSubmit" disabled><i data-lucide="send"></i>' + t('feed.publish') + '</button>' +
       '  </div>' +
       '  <div class="feed-preview" id="feedPreview"></div>' +
       '</div>';
@@ -128,16 +129,16 @@
       : '';
     return '<article class="feed-card" data-id="' + esc(p.id) + '">' +
       '  <div class="feed-card-head">' +
-      '    <span class="feed-user">✦ ' + esc(uname) + (mine ? t('cmt.me') : '') + '</span>' +
+      '    <span class="feed-user"><i data-lucide="sparkles"></i> ' + esc(uname) + (mine ? t('cmt.me') : '') + '</span>' +
       '    <span class="feed-time">' + esc(relTime(p.at)) + '</span>' +
       '  </div>' +
       (p.text ? '<div class="feed-text">' + linkify(p.text) + '</div>' : '') +
       (p.note && p.note.slug
-        ? '<a class="note-chip note-chip-sm" href="#/post/' + encodeURIComponent(p.note.slug) + '">📎 ' +
+        ? '<a class="note-chip note-chip-sm" href="#/post/' + encodeURIComponent(p.note.slug) + '"><i data-lucide="paperclip"></i> ' +
           esc((window.FNNotes && window.FNNotes.titleBySlug(p.note.slug)) || p.note.title || p.note.slug) + '</a>'
         : '') +
       imgs +
-      (mine ? '<button type="button" class="feed-del" data-id="' + esc(p.id) + '">' + t('feed.del') + '</button>' : '') +
+      (mine ? '<button type="button" class="feed-del" data-id="' + esc(p.id) + '"><i data-lucide="trash-2"></i></button>' : '') +
       '</article>';
   }
 
@@ -147,10 +148,14 @@
     view.innerHTML =
       '<div class="feed-page">' +
       '  <div class="feed-hero">' +
-      '    <span class="quiz-eyebrow">' + t('feed.eyebrow') + '</span>' +
-      '    <h1>' + t('feed.title') + '</h1>' +
-      '    <p>' + t('feed.sub') + '</p>' +
-      '  </div>' +
+      '    <div class="feed-hero-main">' +
+      '      <div class="feed-title-row">' +
+      '        <h1>' + t('feed.title') + '</h1>' +
+      '        <span class="feed-checkin"><i data-lucide="flame"></i>' + t('feed.checkinToday') + '</span>' +
+      '      </div>' +
+      '      <p>' + t('feed.sub') + '</p>' +
+      '    </div>' +
+      '</div>' +
       renderComposer() +
       '  <div class="feed-count" id="feedCount"></div>' +
       '  <div class="feed-grid" id="feedGrid"><div class="cmt-loading">' + t('feed.loading') + '</div></div>' +
@@ -177,13 +182,60 @@
         state.posts = data.posts || [];
         grid.innerHTML = state.posts.length
           ? state.posts.map(renderCard).join('')
-          : '<div class="cmt-empty">' + t('feed.empty') + '</div>';
+          : '<div class="feed-empty"><i data-lucide="sparkles"></i>' +
+            '<b>' + t('feed.emptyTitle') + '</b>' +
+            '<span>' + t('feed.emptyHint') + '</span>' +
+            '<button type="button" class="btn primary sm feed-empty-btn"><i data-lucide="edit-3"></i>' + t('feed.emptyCta') + '</button></div>';
         if (countEl) countEl.textContent = state.posts.length ? t('feed.count', { n: state.posts.length }) : '';
+        /* 动态加载后也要重新注入 Lucide */
+        if (window.lucide) {
+          try { window.lucide.createIcons({ scope: grid }); } catch (e) {}
+        }
       } catch (e) {
         grid.innerHTML = '<div class="cmt-empty">' + t('feed.loadFail') + '</div>';
       }
     }
     load();
+
+    /* 空状态 CTA：点击聚焦到发布框 textarea */
+    view.addEventListener('click', function (ev) {
+      var btn = ev.target.closest('.feed-empty-btn');
+      if (btn && input) {
+        input.focus();
+        input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+
+    /* Lucide 初始注入 */
+    if (window.lucide) {
+      try { window.lucide.createIcons({ scope: view }); } catch (e) {}
+    }
+
+    /* 发布框：字数实时反馈 + 禁用态 + 聚焦展开 */
+    var input = view.querySelector('#feedInput');
+    var subBtn = view.querySelector('#feedSubmit');
+    var countBadge = view.querySelector('#feedCount');
+    if (input && subBtn) {
+      function updateBtn() {
+        var text = input.value.trim();
+        subBtn.disabled = !text && !state.pendingImages.length;
+      }
+      function updateCount() {
+        var n = input.value.length;
+        if (countBadge) {
+          countBadge.textContent = n + '/300';
+          countBadge.classList.toggle('warn', n >= 270);
+        }
+        updateBtn();
+      }
+      input.addEventListener('input', updateCount);
+      input.addEventListener('focus', function () { input.setAttribute('rows', '6'); });
+      input.addEventListener('blur', function () {
+        /* 空且失焦收起；有文字保持展开 */
+        if (!input.value) input.setAttribute('rows', '3');
+      });
+      updateBtn();
+    }
 
     /* 选择图片 */
     var imgInput = view.querySelector('#feedImgInput');

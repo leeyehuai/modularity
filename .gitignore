@@ -1,6 +1,9 @@
 # ---- Cloudflare Worker 后端（走 wrangler 部署，不上传 Pages） ----
 worker/
 
+# ---- 题库原始资料（PDF/TXT，只本地保留，不进部署仓库） ----
+quiz-source/
+
 # ---- 本地工具 / 临时文件（不公开） ----
 _preview_server.js
 _preview_server.ps1

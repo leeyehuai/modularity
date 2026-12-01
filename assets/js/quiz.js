@@ -118,6 +118,28 @@
     return (window.FNI18N && window.FNI18N.isEn() && BANK_EN[b.id]) ? BANK_EN[b.id].desc : b.desc;
   }
 
+  /* 科目 → Lucide 图标映射（覆盖 quiz-data.js 里的字符 icon） */
+  var BANK_ICONS = {
+    'circuit': 'zap',
+    'power-electronics': 'plug',
+    'power-system': 'radio-tower',
+    'sensor': 'gauge',
+    'plc': 'cog',
+    'electric-motor': 'settings',
+    'math1': 'sigma',
+    'english': 'languages'
+  };
+  var BANK_COLOR = {
+    'circuit': 'var(--major-gongke)',
+    'power-electronics': 'var(--major-gongke)',
+    'power-system': 'var(--major-gongke)',
+    'sensor': 'var(--major-gongke)',
+    'plc': 'var(--major-gongke)',
+    'electric-motor': 'var(--major-gongke)',
+    'math1': 'var(--major-shuxue)',
+    'english': 'var(--major-yingyu)'
+  };
+
   /* =====================================================================
    * 总览页
    * ===================================================================== */
@@ -127,30 +149,50 @@
     var totalQ = allQuestions().length;
     var totalWrong = Object.keys(wrong).length;
     var acc = stats.done > 0 ? Math.round(stats.correct * 100 / stats.done) : 0;
+    var pctDone = totalQ > 0 ? Math.round(stats.done * 100 / totalQ) : 0;
+    var wrongTone = totalWrong > 0 ? ' tone-danger' : '';
+    var pulse = totalWrong > 0 ? '<span class="qb-pulse"></span>' : '';
 
     var html = '<div class="quiz-page">' +
       '<div class="quiz-hero">' +
-      '  <span class="quiz-eyebrow">' + t('quiz.eyebrow') + '</span>' +
+      '  <span class="quiz-eyebrow"><i data-lucide="clipboard-list"></i>' + t('quiz.eyebrow') + '</span>' +
       '  <h1>' + t('quiz.title') + '</h1>' +
       '  <p class="quiz-sub">' + t('quiz.sub') + '</p>' +
+      '  <div class="quiz-progress">' +
+      '    <div class="quiz-progress-label"><span>' + t('quiz.progressDone') + '</span><b>' + (stats.done || 0) + ' / ' + totalQ + '</b></div>' +
+      '    <div class="quiz-progress-bar"><div style="width:' + pctDone + '%"></div></div>' +
+      '  </div>' +
       '  <div class="quiz-hero-stats">' +
-      '    <div><b>' + totalQ + '</b><span>' + t('quiz.unitQ') + '</span></div>' +
-      '    <div><b>' + (window.QUIZ_BANKS || []).length + '</b><span>' + t('quiz.unitBank') + '</span></div>' +
-      '    <div><b>' + totalWrong + '</b><span>' + t('quiz.unitWrong') + '</span></div>' +
-      '    <div><b>' + acc + '%</b><span>' + t('quiz.acc') + '</span></div>' +
+      '    <div class="qs-card"><i data-lucide="file-text"></i><div><b>' + totalQ + '</b><span>' + t('quiz.unitQ') + '</span></div></div>' +
+      '    <div class="qs-card"><i data-lucide="layers"></i><div><b>' + (window.QUIZ_BANKS || []).length + '</b><span>' + t('quiz.unitBank') + '</span></div></div>' +
+      '    <div class="qs-card' + wrongTone + '"><i data-lucide="alert-triangle"></i><div><b>' + totalWrong + '</b><span>' + t('quiz.unitWrong') + '</span></div>' + pulse + '</div>' +
+      '    <div class="qs-card qs-acc"><i data-lucide="trending-up"></i><div><b>' + acc + '%</b><span>' + t('quiz.acc') + '</span></div></div>' +
       '  </div>' +
       '</div>';
 
-    /* 科目卡片 */
+    /* 科目卡片：Lucide 图标 + 专属浅色底 + 底部进度条 + 状态角标 */
     html += '<div class="quiz-bank-grid">';
     (window.QUIZ_BANKS || []).forEach(function (b) {
       var wrongN = (b.questions || []).filter(function (q) { return wrong[q.id]; }).length;
+      var bankStats = stats.banks && stats.banks[b.id] || { done: 0, correct: 0 };
+      var bankTotal = (b.questions || []).length;
+      var bankPct = bankTotal > 0 ? Math.round(bankStats.done * 100 / bankTotal) : 0;
+      var bankAcc = bankStats.done > 0 ? Math.round(bankStats.correct * 100 / bankStats.done) : 0;
+      var bankIcon = BANK_ICONS[b.id] || 'book-open';
+      var bankTone = BANK_COLOR[b.id] || 'var(--bg-soft)';
+      var statusBadge = bankPct >= 100 ? '<span class="qb-badge qb-done"><i data-lucide="check"></i></span>'
+        : bankPct > 0 ? '<span class="qb-badge qb-doing"></span>'
+        : '<span class="qb-badge qb-idle"></span>';
       html += '<button class="quiz-bank-card" type="button" data-bank="' + esc(b.id) + '">' +
-        '<div class="qb-icon">' + esc(b.icon) + '</div>' +
+        statusBadge +
+        '<div class="qb-ic-wrap" style="background:' + bankTone + '"><i data-lucide="' + bankIcon + '"></i></div>' +
         '<b>' + esc(bankName(b)) + '</b>' +
         '<p>' + esc(bankDesc(b)) + '</p>' +
-        '<div class="qb-meta"><span>' + t('quiz.bankQ', { n: (b.questions || []).length }) + '</span>' +
-        (wrongN ? '<span class="qb-wrong">' + t('quiz.bankWrong', { n: wrongN }) + '</span>' : '<span>—</span>') + '</div>' +
+        '<div class="qb-meta"><span><b>' + (b.questions || []).length + '</b> ' + t('quiz.unitQ') + '</span>' +
+        '<span class="qb-acc"><i data-lucide="target"></i> ' + bankAcc + '%</span>' +
+        (wrongN ? '<span class="qb-wrong"><i data-lucide="x-circle"></i> ' + wrongN + '</span>' : '') +
+        '</div>' +
+        '<div class="qb-progress"><div style="width:' + bankPct + '%"></div></div>' +
         '</button>';
     });
     html += '</div>';
@@ -169,6 +211,11 @@
     html += '</div>';
 
     view.innerHTML = html;
+
+    /* Lucide 注入 */
+    if (window.lucide) {
+      try { window.lucide.createIcons({ scope: view }); } catch (e) {}
+    }
 
     /* 绑定科目卡片 → 进入刷题 */
     $all('[data-bank]', view).forEach(function (card) {
