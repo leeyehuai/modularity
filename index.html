@@ -8,7 +8,7 @@
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"Blog","name":"模块学习 MODULARITY","url":"https://leeyehuai.github.io/modularity/","description":"CSS 布局、JavaScript 原理、网络缓存、TypeScript 与工程化实践的深度笔记。"}
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=35">
+<link rel="stylesheet" href="assets/css/style.css?v=36">
 <link rel="stylesheet" href="assets/css/splash.css?v=17">
 <!-- highlight.js：代码语法高亮增强（自研 highlight.js 仍作为兜底） -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/styles/github.min.css">
@@ -91,6 +91,12 @@
         <i data-lucide="trash-2"></i>
         <span class="trash-badge" id="trashBadge" hidden="">0</span>
       </button>
+      <button class="icon-btn" id="searchBtn" type="button" aria-label="全站搜索" data-i18n-aria="topbar.searchBtn" data-i18n-title="topbar.searchBtn" title="全站搜索">
+        <i data-lucide="search"></i>
+      </button>
+      <button class="icon-btn" id="notifyBtn" type="button" aria-label="通知中心" data-i18n-aria="topbar.notify" data-i18n-title="topbar.notify" title="通知中心">
+        <i data-lucide="bell"></i>
+      </button>
       <button class="btn ghost topbar-auth" id="authBtn" type="button" data-i18n="topbar.auth">登录 / 注册</button>
       <button class="icon-btn lang-btn" id="langBtn" type="button" aria-label="界面语言" data-i18n-aria="topbar.lang" data-i18n-title="topbar.lang" title="界面语言">
         <span class="lang-current">中</span>
@@ -103,10 +109,6 @@
 <div class="layout">
   <aside class="sidebar" id="sidebar">
     <nav class="sidebar-inner" id="sidebarNav" aria-label="文章目录" data-i18n-aria="side.nav"></nav>
-    <div class="sidebar-foot">
-      <span class="status-dot"></span>
-      <span><b id="postCount">—</b> <span data-i18n="side.count">篇 · 持续更新</span></span>
-    </div>
   </aside>
   <div class="scrim" id="scrim" hidden=""></div>
 
@@ -145,7 +147,7 @@
 <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/common.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" defer></script>
-<script src="assets/js/i18n.js?v=12"></script>
+<script src="assets/js/i18n.js?v=13"></script>
 <script src="assets/js/annotation.js?v=13"></script>
 <script src="assets/js/views.js?v=1"></script>
 <script src="assets/js/community.js?v=31"></script>
@@ -158,7 +160,7 @@
 <script src="assets/js/quiz.js?v=10"></script>
 <script src="assets/js/feed.js?v=3"></script>
 <script src="assets/js/resources.js?v=2"></script>
-<script src="assets/js/app.js?v=42"></script>
+<script src="assets/js/app.js?v=43"></script>
 <script src="assets/js/splash.js?v=14"></script>
 <script>/* Lucide：全站统一替换 <i data-lucide=""> 为 SVG 图标 */
   if (window.lucide) lucide.createIcons();

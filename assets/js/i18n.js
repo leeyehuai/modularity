@@ -39,6 +39,8 @@
       'topbar.auth': '登录 / 注册',
       'topbar.about': '关于',
       'topbar.lang': '界面语言',
+      'topbar.searchBtn': '全站搜索',
+      'topbar.notify': '通知中心',
 
       /* 主题按钮 title（三态循环） */
       'theme.light': '日间模式',
@@ -263,8 +265,67 @@
       'nf.docTitle': '404 · 模块笔记',
 
       /* 个人中心 / 用户菜单 */
+      'user.menuProfile': '我的主页',
+      'user.menuStats': '学习统计',
+      'user.menuSearch': '全站搜索',
+      'user.menuNotify': '通知中心',
       'user.menuSettings': '⚙ 设置',
       'user.menuLogout': '↪ 退出登录',
+
+      /* 我的主页 */
+      'prof.docTitle': '个人主页',
+      'prof.anonymous': '学习爱好者',
+      'prof.sub': '持续学习，默默成长。',
+      'prof.statsBtn': '查看学习统计',
+      'prof.quizBtn': '去刷题',
+      'prof.kpiNotes': '我的笔记',
+      'prof.kpiAcc': '正确率',
+      'prof.kpiStreak': '连续天数',
+      'prof.kpiWeek': '本周已学',
+      'prof.recentPosts': '最近发布',
+      'prof.noPosts': '还没有发布过笔记，写一篇吧？',
+      'prof.writeOne': '写第一篇笔记',
+
+      /* 学习统计 */
+      'stats.docTitle': '学习统计',
+      'stats.title': '学习统计',
+      'stats.sub': '按科目跟踪刷题量、正确率与本周学习节奏。',
+      'stats.done': '已答题',
+      'stats.acc': '累计正确率',
+      'stats.wrong': '错题数',
+      'stats.streak': '连续天数',
+      'stats.byBank': '各科目刷题量',
+      'stats.week': '本周学习节奏（小时）',
+      'stats.ctaQuiz': '继续刷题',
+
+      /* 全站搜索 */
+      'search.docTitle': '全站搜索',
+      'search.title': '全站搜索',
+      'search.sub': '输入关键词，跨笔记标题/正文、题库题干与解析同步检索。',
+      'search.ph': '输入关键词…',
+      'search.go': '搜索',
+      'search.noteGroup': '相关笔记 · {n}',
+      'search.quizGroup': '相关题目 · {n}',
+      'search.noResultTitle': '没有找到相关内容',
+      'search.noResultHint': '换一个更短的关键词试试，比如单个英文单词或数学符号。',
+
+      /* 通知中心 */
+      'notify.docTitle': '通知中心',
+      'notify.title': '通知中心',
+      'notify.sub': '错题重做提醒、学习圈互动、系统公告都在这里。',
+      'notify.clearAll': '全部清空',
+      'notify.view': '查看',
+      'notify.welcomeTitle': '欢迎来到模块笔记',
+      'notify.welcomeBody': '先登录，就可以发布自己的笔记、在学习圈打卡、和同学交流讨论。',
+      'notify.suggestTitle': '今天还没刷题？',
+      'notify.suggestBody': '题库里有 380 道题，挑一个科目开始 10 分钟。',
+      'notify.suggestFeedTitle': '写下今天学了什么吧',
+      'notify.suggestFeedBody': '学习圈里一条动态，就是明天的自己最棒的奖励。',
+
+      /* 侧栏新增 */
+      'side.progressTitle': '学习进度',
+      'side.streak': '连续天数',
+      'side.weekDays': '本周已学',
       'user.profileTitle': '个人中心',
       'user.pfEmail': '邮箱（保密）',
       'user.pfNick': '当前昵称',
@@ -991,8 +1052,66 @@
       'nf.docTitle': '404 · Module Notes',
 
       /* User menu / profile */
+      'user.menuProfile': 'My page',
+      'user.menuStats': 'Study stats',
+      'user.menuSearch': 'Search',
+      'user.menuNotify': 'Notifications',
       'user.menuSettings': '⚙ Settings',
       'user.menuLogout': '↪ Sign out',
+
+      /* Profile page */
+      'prof.docTitle': 'My page',
+      'prof.anonymous': 'Learner',
+      'prof.sub': 'Keep learning, keep growing.',
+      'prof.statsBtn': 'View study stats',
+      'prof.quizBtn': 'Start quizzing',
+      'prof.kpiNotes': 'My notes',
+      'prof.kpiAcc': 'Accuracy',
+      'prof.kpiStreak': 'Days in a row',
+      'prof.kpiWeek': 'This week',
+      'prof.recentPosts': 'Recent posts',
+      'prof.noPosts': 'No posts yet. Write your first one!',
+      'prof.writeOne': 'Write my first note',
+
+      /* Stats */
+      'stats.docTitle': 'Study stats',
+      'stats.title': 'Study stats',
+      'stats.sub': 'Track quizzes, accuracy, and weekly rhythm per subject.',
+      'stats.done': 'Questions done',
+      'stats.acc': 'Overall accuracy',
+      'stats.wrong': 'Wrong answers',
+      'stats.streak': 'Days in a row',
+      'stats.byBank': 'Questions per subject',
+      'stats.week': 'Weekly study rhythm (hours)',
+      'stats.ctaQuiz': 'Keep quizzing',
+
+      /* Search */
+      'search.docTitle': 'Search',
+      'search.title': 'Search',
+      'search.sub': 'Search across notes, quiz banks, and feed posts.',
+      'search.ph': 'Type a keyword…',
+      'search.go': 'Search',
+      'search.noteGroup': 'Notes · {n}',
+      'search.quizGroup': 'Quiz questions · {n}',
+      'search.noResultTitle': 'Nothing found',
+      'search.noResultHint': 'Try a shorter keyword or a single English word.',
+
+      /* Notify */
+      'notify.docTitle': 'Notifications',
+      'notify.title': 'Notifications',
+      'notify.sub': 'Wrong-answer reminders, feed likes, and system announcements.',
+      'notify.clearAll': 'Clear all',
+      'notify.view': 'Open',
+      'notify.welcomeTitle': 'Welcome to MODULARITY',
+      'notify.welcomeBody': 'Sign in to publish notes, post in the study circle, and chat with peers.',
+      'notify.suggestTitle': 'No quizzes done today yet?',
+      'notify.suggestBody': '380 questions waiting — pick a subject and spend 10 minutes.',
+      'notify.suggestFeedTitle': 'Write what you learned today',
+      'notify.suggestFeedBody': 'One post in the study circle is the best reward for tomorrow’s you.',
+
+      'side.progressTitle': 'Study progress',
+      'side.streak': 'in a row',
+      'side.weekDays': 'this week',
       'user.profileTitle': 'Profile',
       'user.pfEmail': 'Email (private)',
       'user.pfNick': 'Current nickname',

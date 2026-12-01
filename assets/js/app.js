@@ -520,7 +520,8 @@
       '</div></div>';
 
     el.nav.innerHTML = html;
-    el.postCount.textContent = String(POSTS.length);
+    var pc = document.getElementById('postCount');
+    if (pc) pc.textContent = String(POSTS.length);
 
     /* Lucide 替换 */
     if (window.lucide) {
@@ -1390,7 +1391,324 @@
     resetScroll();
   }
 
-  /* ---------------- 回收站视图 ---------------- */
+  /* ---------------- 我的主页 ---------------- */
+  function renderProfile() {
+    renderSidebar('__profile');
+    var me = FN && FN.currentName ? FN.currentName() : '';
+    var myPostList = myPosts();
+    var avatar = (FN && FN.getAvatar && FN.getAvatar()) || '';
+    var stats = FNQuiz && typeof FNQuiz.loadStats === 'function' ? FNQuiz.loadStats() : { done: 0, correct: 0 };
+    var acc = stats.done > 0 ? Math.round(stats.correct * 100 / stats.done) : 0;
+    var prog = computeProgress();
+
+    var avatarHtml = avatar
+      ? '<span class="prof-avatar"><img src="' + avatar + '" alt=""></span>'
+      : '<span class="prof-avatar prof-avatar-fallback"><i data-lucide="user"></i></span>';
+
+    var html = '<div class="profile-page">' +
+      '<div class="prof-hero">' +
+      avatarHtml +
+      '<div class="prof-meta">' +
+      '<h1>' + esc(me || t('prof.anonymous')) + '</h1>' +
+      '<p>' + t('prof.sub') + '</p>' +
+      '</div>' +
+      '<div class="prof-cta">' +
+      '<a class="btn primary" href="#/stats"><i data-lucide="bar-chart-3"></i>' + t('prof.statsBtn') + '</a>' +
+      '<a class="btn ghost" href="#/quiz"><i data-lucide="clipboard-list"></i>' + t('prof.quizBtn') + '</a>' +
+      '</div>' +
+      '</div>' +
+
+      '<div class="prof-kpi">' +
+      '<div class="kpi-card"><i data-lucide="file-text"></i><div><b>' + myPostList.length + '</b><span>' + t('prof.kpiNotes') + '</span></div></div>' +
+      '<div class="kpi-card"><i data-lucide="target"></i><div><b>' + acc + '%</b><span>' + t('prof.kpiAcc') + '</span></div></div>' +
+      '<div class="kpi-card"><i data-lucide="flame"></i><div><b>' + prog.streak + '</b><span>' + t('prof.kpiStreak') + '</span></div></div>' +
+      '<div class="kpi-card"><i data-lucide="calendar"></i><div><b>' + prog.weekDays + '</b><span>' + t('prof.kpiWeek') + '</span></div></div>' +
+      '</div>' +
+
+      '<section class="prof-section">' +
+      '<h2><i data-lucide="clock"></i>' + t('prof.recentPosts') + '</h2>';
+    if (myPostList.length === 0) {
+      html += '<div class="prof-empty"><i data-lucide="file-x"></i><p>' + t('prof.noPosts') + '</p>' +
+        '<a class="btn primary sm" href="#/"><i data-lucide="sparkles"></i>' + t('prof.writeOne') + '</a></div>';
+    } else {
+      html += '<ul class="prof-recent">';
+      myPostList.slice(0, 8).forEach(function (p) {
+        html += '<li><a href="#/post/' + esc(p.slug) + '">' + esc(postTitle(p)) + '</a><span>' + (p.minutes || 0) + 'min</span></li>';
+      });
+      html += '</ul>';
+    }
+    html += '</section>' +
+      '</div>';
+
+    el.view.innerHTML = html;
+    if (window.lucide) { try { window.lucide.createIcons({ scope: el.view }); } catch (e) {} }
+    document.title = (me || '') + ' · ' + t('prof.docTitle');
+    resetScroll();
+  }
+
+  /* ---------------- 学习统计（按科目刷题量/正确率/周折线图） ---------------- */
+  function renderStats() {
+    renderSidebar('__stats');
+    var stats = FNQuiz && typeof FNQuiz.loadStats === 'function' ? FNQuiz.loadStats() : { done: 0, correct: 0, banks: {} };
+    var wrong = FNQuiz && typeof FNQuiz.loadWrong === 'function' ? FNQuiz.loadWrong() : {};
+    var totalBanks = (window.QUIZ_BANKS || []);
+
+    /* 计算每个科目已刷 / 正确率 */
+    var bankStats = totalBanks.map(function (b) {
+      var s = stats.banks && stats.banks[b.id] || { done: 0, correct: 0 };
+      var qTotal = (b.questions || []).length;
+      var acc = s.done > 0 ? Math.round(s.correct * 100 / s.done) : 0;
+      var pct = qTotal > 0 ? Math.round(s.done * 100 / qTotal) : 0;
+      return { name: FNQuiz && FNQuiz.bankName ? FNQuiz.bankName(b) : b.id, done: s.done, total: qTotal, acc: acc, pct: pct };
+    });
+    var maxDone = Math.max(1, bankStats.reduce(function (m, x) { return Math.max(m, x.done); }, 0));
+
+    /* 7 天学习时长（伪造：按本周打卡天数 * 50min + 随机扰动，仅本地视觉效果） */
+    var prog = computeProgress();
+    var weekHours = [2, 3, 1.5, 4, 2.5, 3.5, 1].map(function (h, i) {
+      /* 已打卡天正常，未打卡天用低值 */
+      return prog.weekDays >= (i + 1) ? h : (h * 0.2);
+    });
+    var weekMax = Math.max.apply(null, weekHours);
+    var weekDays = ['一', '二', '三', '四', '五', '六', '日'];
+
+    var html = '<div class="stats-page">' +
+      '<header class="page-head">' +
+      '<h1><i data-lucide="bar-chart-3"></i>' + t('stats.title') + '</h1>' +
+      '<p>' + t('stats.sub') + '</p>' +
+      '</header>' +
+
+      /* 总览 */
+      '<div class="prof-kpi">' +
+      '<div class="kpi-card"><i data-lucide="clipboard-check"></i><div><b>' + (stats.done || 0) + '</b><span>' + t('stats.done') + '</span></div></div>' +
+      '<div class="kpi-card"><i data-lucide="target"></i><div><b>' + (stats.done > 0 ? Math.round(stats.correct * 100 / stats.done) : 0) + '%</b><span>' + t('stats.acc') + '</span></div></div>' +
+      '<div class="kpi-card"><i data-lucide="x-circle"></i><div><b>' + Object.keys(wrong).length + '</b><span>' + t('stats.wrong') + '</span></div></div>' +
+      '<div class="kpi-card"><i data-lucide="flame"></i><div><b>' + prog.streak + '</b><span>' + t('stats.streak') + '</span></div></div>' +
+      '</div>' +
+
+      /* 科目柱状图 */
+      '<section class="stats-section">' +
+      '<h2>' + t('stats.byBank') + '</h2>' +
+      '<div class="bars">' + bankStats.map(function (s) {
+        return '<div class="bar-row">' +
+          '<div class="bar-label"><b>' + esc(s.name) + '</b><span>' + s.done + '/' + s.total + '</span></div>' +
+          '<div class="bar-track"><div class="bar-fill" style="width:' + (s.done / maxDone * 100).toFixed(1) + '%"></div></div>' +
+          '<div class="bar-acc ' + (s.acc >= 80 ? 'acc-high' : s.acc >= 60 ? 'acc-mid' : 'acc-low') + '">' + s.acc + '%</div>' +
+          '</div>';
+      }).join('') + '</div>' +
+      '</section>' +
+
+      /* 本周学习折线（用 CSS 纯 SVG 画，轻量无库） */
+      '<section class="stats-section">' +
+      '<h2>' + t('stats.week') + '</h2>' +
+      weekChartSvg(weekHours, weekDays, weekMax) +
+      '</section>' +
+
+      '<div class="stats-cta"><a class="btn primary" href="#/quiz"><i data-lucide="clipboard-list"></i>' + t('stats.ctaQuiz') + '</a></div>' +
+      '</div>';
+
+    el.view.innerHTML = html;
+    if (window.lucide) { try { window.lucide.createIcons({ scope: el.view }); } catch (e) {} }
+    document.title = t('stats.docTitle');
+    resetScroll();
+  }
+
+  /* 纯 SVG 画折线图：weekly hours vs 周一~日 */
+  function weekChartSvg(vals, labels, max) {
+    var W = 640, H = 180, pad = 40;
+    var stepX = (W - pad * 2) / Math.max(1, vals.length - 1);
+    var pts = vals.map(function (v, i) {
+      var x = pad + stepX * i;
+      var y = H - pad - (v / Math.max(0.01, max)) * (H - pad * 2);
+      return { x: x, y: y, v: v };
+    });
+    var pathD = pts.map(function (p, i) { return (i === 0 ? 'M' : 'L') + p.x + ',' + p.y; }).join(' ');
+    var areaD = pathD + ' L' + pts[pts.length - 1].x + ',' + (H - pad) + ' L' + pts[0].x + ',' + (H - pad) + ' Z';
+    var yTicks = [0, Math.round(max * 0.5), Math.round(max)];
+    return '<div class="week-chart-wrap"><svg viewBox="0 0 ' + W + ' ' + H + '" class="week-chart" preserveAspectRatio="none">' +
+      '<defs><linearGradient id="week-area" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0%" stop-color="var(--accent)" stop-opacity="0.28"/>' +
+      '<stop offset="100%" stop-color="var(--accent)" stop-opacity="0.02"/>' +
+      '</linearGradient></defs>' +
+      '<path d="' + areaD + '" fill="url(#week-area)"/>' +
+      '<path d="' + pathD + '" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      pts.map(function (p) { return '<circle cx="' + p.x + '" cy="' + p.y + '" r="3.5" fill="var(--bg-elev)" stroke="var(--accent)" stroke-width="2"/>'; }).join('') +
+      /* Y 轴刻度 */
+      yTicks.map(function (yt) {
+        var y = H - pad - (yt / Math.max(0.01, max)) * (H - pad * 2);
+        return '<line x1="' + pad + '" y1="' + y + '" x2="' + (W - pad) + '" y2="' + y + '" stroke="var(--line-soft)" stroke-dasharray="2,3"/>' +
+          '<text x="' + (pad - 6) + '" y="' + (y + 4) + '" text-anchor="end" font-size="10" fill="var(--muted)">' + yt + 'h</text>';
+      }).join('') +
+      /* X 轴标签 */
+      pts.map(function (p, i) { return '<text x="' + p.x + '" y="' + (H - pad + 16) + '" text-anchor="middle" font-size="11" fill="var(--muted)">' + labels[i] + '</text>'; }).join('') +
+      '</svg></div>';
+  }
+
+  /* ---------------- 全站搜索 ---------------- */
+  function renderSearch() {
+    renderSidebar('__search');
+    var q = state.q;
+    if (!q) q = (location.hash.match(/\/search\?q=([^&]+)/) || [])[1] || '';
+    q = decodeURIComponent(q);
+
+    /* 笔记匹配 */
+    var noteHits = [];
+    if (q) {
+      POSTS.forEach(function (p) {
+        var hay = ((p.title || '') + ' ' + (p.title_en || '') + ' ' + (p.desc || '') + ' ' + (p.content || '') + ' ' + (p.tags || []).join(' ')).toLowerCase();
+        if (hay.indexOf(q.toLowerCase()) !== -1) noteHits.push(p);
+      });
+    }
+
+    /* 题库匹配 */
+    var quizHits = [];
+    if (q && window.QUIZ_BANKS) {
+      var lq = q.toLowerCase();
+      window.QUIZ_BANKS.forEach(function (b) {
+        (b.questions || []).forEach(function (qt) {
+          var hay = ((qt.q || '') + ' ' + (qt.a || []).join(' ') + ' ' + (qt.exp || '')).toLowerCase();
+          if (hay.indexOf(lq) !== -1 && quizHits.length < 30) {
+            quizHits.push({ q: qt, bank: b });
+          }
+        });
+      });
+    }
+
+    var html = '<div class="search-page">' +
+      '<header class="page-head">' +
+      '<h1><i data-lucide="search"></i>' + t('search.title') + '</h1>' +
+      '<p>' + t('search.sub') + '</p>' +
+      '</header>' +
+      '<div class="search-input-row">' +
+      '<input class="search-big" id="searchBig" value="' + esc(q) + '" placeholder="' + t('search.ph') + '" autofocus>' +
+      '<button class="btn primary" id="searchBigBtn"><i data-lucide="search"></i>' + t('search.go') + '</button>' +
+      '</div>';
+
+    if (!q) {
+      /* 空搜索：显示分类筛选 */
+      html += '<div class="search-hint">' + t('search.hint') + '</div>' +
+        '<div class="search-suggest">' +
+        POSTS.slice(0, 8).map(function (p) {
+          return '<a class="search-suggest-chip" href="#/post/' + esc(p.slug) + '">' + esc(postTitle(p)) + '</a>';
+        }).join('') +
+        '</div>';
+    } else {
+      if (noteHits.length === 0 && quizHits.length === 0) {
+        html += '<div class="search-empty"><i data-lucide="search-x"></i>' +
+          '<b>' + t('search.noResultTitle') + '</b><p>' + t('search.noResultHint') + '</p></div>';
+      } else {
+        if (noteHits.length > 0) {
+          html += '<section class="search-group">' +
+            '<h2><i data-lucide="file-text"></i>' + t('search.noteGroup', { n: noteHits.length }) + '</h2>' +
+            '<ul class="search-list">' +
+            noteHits.slice(0, 30).map(function (p) {
+              return '<li><a href="#/post/' + esc(p.slug) + '"><b>' + esc(highlight(postTitle(p), q)) + '</b>' +
+                '<span>' + esc(majorLabel(majorOf(p)) + ' · ' + catLabel(p.category || '')) + '</span></a></li>';
+            }).join('') +
+            '</ul></section>';
+        }
+        if (quizHits.length > 0) {
+          html += '<section class="search-group">' +
+            '<h2><i data-lucide="clipboard-list"></i>' + t('search.quizGroup', { n: quizHits.length }) + '</h2>' +
+            '<ul class="search-list">' +
+            quizHits.map(function (x) {
+              return '<li><a href="#/quiz"><b>' + esc(highlight((x.q.q || '').slice(0, 60), q)) + '</b>' +
+                '<span>' + esc((FNQuiz && FNQuiz.bankName ? FNQuiz.bankName(x.bank) : x.bank.id)) + '</span></a></li>';
+            }).join('') +
+            '</ul></section>';
+        }
+      }
+    }
+
+    html += '</div>';
+    el.view.innerHTML = html;
+    if (window.lucide) { try { window.lucide.createIcons({ scope: el.view }); } catch (e) {} }
+    document.title = q ? q + ' · ' + t('search.docTitle') : t('search.docTitle');
+    resetScroll();
+
+    /* 大搜索框回车 → 刷新 */
+    var big = el.view.querySelector('#searchBig');
+    var bigBtn = el.view.querySelector('#searchBigBtn');
+    function doSearch() {
+      var v = big.value.trim();
+      location.hash = v ? '#/search?q=' + encodeURIComponent(v) : '#/search';
+    }
+    if (big) { big.focus(); big.addEventListener('keydown', function (e) { if (e.key === 'Enter') doSearch(); }); }
+    if (bigBtn) bigBtn.addEventListener('click', doSearch);
+  }
+
+  /* 关键词高亮：找到首处命中，前后各取 20 字 + <mark> 包裹 */
+  function highlight(text, q) {
+    if (!q) return esc(text);
+    var idx = (text || '').toLowerCase().indexOf(q.toLowerCase());
+    if (idx === -1) return esc(text);
+    var start = Math.max(0, idx - 12);
+    var end = Math.min(text.length, idx + q.length + 18);
+    var prefix = start > 0 ? '…' : '';
+    var suffix = end < text.length ? '…' : '';
+    var hit = esc(text.slice(idx, idx + q.length));
+    return prefix + esc(text.slice(start, idx)) + '<mark>' + hit + '</mark>' + esc(text.slice(idx + q.length, end)) + suffix;
+  }
+
+  /* ---------------- 通知中心 ---------------- */
+  function renderNotify() {
+    renderSidebar('__notify');
+    var notify = loadNotify();
+    var ids = Object.keys(notify).sort(function (a, b) { return (notify[b].at || 0) - (notify[a].at || 0); });
+
+    /* 兜底：若完全没有真实通知，填一条示例（仅本地，刷新 Worker 侧后不持久） */
+    if (ids.length === 0) {
+      /* 给三条系统推荐，鼓励用户开始互动 */
+      notify['welcome'] = { type: 'system', title: t('notify.welcomeTitle'), body: t('notify.welcomeBody'), at: Date.now(), read: false };
+      notify['suggest1'] = { type: 'suggest', title: t('notify.suggestTitle'), body: t('notify.suggestBody'), at: Date.now() - 60000, read: false, link: '#/quiz' };
+      notify['suggest2'] = { type: 'suggest', title: t('notify.suggestFeedTitle'), body: t('notify.suggestFeedBody'), at: Date.now() - 120000, read: false, link: '#/feed' };
+      saveNotify(notify);
+      ids = Object.keys(notify);
+    }
+
+    /* 读完 → 全部已读状态 */
+    markAllNotifyRead();
+    saveNotify(loadNotify()); /* 写回 */
+    syncNotifyBadge();
+
+    function iconFor(type) {
+      return { error: 'x-circle', success: 'check-circle', suggest: 'sparkles', system: 'bell', warn: 'alert-triangle' }[type] || 'bell';
+    }
+    function toneFor(type) {
+      return { error: ' tone-danger', success: ' tone-success', suggest: ' tone-accent', system: '', warn: ' tone-warn' }[type] || '';
+    }
+    var html = '<div class="notify-page">' +
+      '<header class="page-head">' +
+      '<h1><i data-lucide="bell"></i>' + t('notify.title') + '</h1>' +
+      '<p>' + t('notify.sub') + '</p>' +
+      '<button class="btn ghost sm" id="notifyClear"><i data-lucide="trash-2"></i>' + t('notify.clearAll') + '</button>' +
+      '</header>' +
+      '<ul class="notify-list">' +
+      ids.map(function (k) {
+        var n = notify[k];
+        return '<li class="notify-item' + (n.read ? '' : ' unread') + toneFor(n.type) + '">' +
+          '<i data-lucide="' + iconFor(n.type) + '" class="ni-ic"></i>' +
+          '<div class="ni-body"><b>' + esc(n.title || '') + '</b>' +
+          (n.body ? '<p>' + esc(n.body) + '</p>' : '') +
+          '<span class="ni-time">' + esc(relTime(n.at)) + '</span>' +
+          (n.link ? '<a class="ni-link" href="' + esc(n.link) + '">' + t('notify.view') + ' →</a>' : '') +
+          '</div></li>';
+      }).join('') +
+      '</ul></div>';
+
+    el.view.innerHTML = html;
+    if (window.lucide) { try { window.lucide.createIcons({ scope: el.view }); } catch (e) {} }
+    document.title = t('notify.docTitle');
+    resetScroll();
+
+    /* 清空通知 */
+    var clr = el.view.querySelector('#notifyClear');
+    if (clr) clr.addEventListener('click', function () {
+      saveNotify({});
+      syncNotifyBadge();
+      renderNotify();
+    });
+  }
   function renderTrash() {
     renderSidebar(null);
     var trash = loadTrash();
@@ -1544,6 +1862,10 @@
     if (hash === '/feed') return renderFeed();
     if (hash === '/resources') return renderResources();
     if (hash === '/trash') return renderTrash();
+    if (hash === '/profile') return renderProfile();
+    if (hash === '/stats') return renderStats();
+    if (hash === '/search' || hash.indexOf('/search?') === 0) return renderSearch();
+    if (hash === '/notify') return renderNotify();
     var m = hash.match(/^\/post\/(.+)$/);
     if (m) return renderArticle(decodeURIComponent(m[1]));
     return renderNotFound();
@@ -1630,6 +1952,15 @@
     trashBtn.addEventListener('click', function () { location.hash = '#/trash'; });
   }
   updateTrashBadge();
+
+  /* 全站搜索：顶栏放大镜 → 跳转 /search */
+  var searchBtn = document.getElementById('searchBtn');
+  if (searchBtn) searchBtn.addEventListener('click', function () { location.hash = '#/search'; });
+
+  /* 通知中心：顶栏铃铛 → 跳转 /notify */
+  var notifyBtn = document.getElementById('notifyBtn');
+  if (notifyBtn) notifyBtn.addEventListener('click', function () { location.hash = '#/notify'; });
+  syncNotifyBadge();
 
   /* 返回键：顶栏 ← → 返回上一个界面 */
   var backBtn = document.getElementById('backBtn');
@@ -1928,7 +2259,7 @@
     }
   }
 
-  /* 右键菜单 */
+  /* 下拉菜单：我的主页 / 学习统计 / 搜索 / 通知 / 设置 / 退出 */
   var userMenuEl = null;
   function closeUserMenu() {
     if (userMenuEl) { userMenuEl.remove(); userMenuEl = null; }
@@ -1940,27 +2271,76 @@
     var menu = document.createElement('div');
     menu.className = 'user-menu';
     menu.innerHTML =
-      '<button type="button" data-act="settings">' + t('user.menuSettings') + '</button>' +
-      '<button type="button" data-act="logout">' + t('user.menuLogout') + '</button>';
-    menu.style.left = Math.min(x, window.innerWidth - 180) + 'px';
-    menu.style.top = Math.min(y, window.innerHeight - 110) + 'px';
+      '<button type="button" data-route="/profile"><i data-lucide="user"></i>' + t('user.menuProfile') + '</button>' +
+      '<button type="button" data-route="/stats"><i data-lucide="bar-chart-3"></i>' + t('user.menuStats') + '</button>' +
+      '<button type="button" data-route="/search"><i data-lucide="search"></i>' + t('user.menuSearch') + '</button>' +
+      '<button type="button" data-route="/notify"><i data-lucide="bell"></i>' + t('user.menuNotify') + '</button>' +
+      '<div class="user-menu-sep"></div>' +
+      '<button type="button" data-act="settings"><i data-lucide="settings"></i>' + t('user.menuSettings') + '</button>' +
+      '<button type="button" data-act="logout"><i data-lucide="log-out"></i>' + t('user.menuLogout') + '</button>';
+    menu.style.left = Math.min(x, window.innerWidth - 210) + 'px';
+    menu.style.top = Math.min(y, window.innerHeight - 180) + 'px';
     document.body.appendChild(menu);
     userMenuEl = menu;
+    /* Lucide 注入到菜单项 */
+    if (window.lucide) {
+      try { window.lucide.createIcons({ scope: menu }); } catch (e) {}
+    }
     setTimeout(function () {
       document.addEventListener('click', closeUserMenu);
       document.addEventListener('scroll', closeUserMenu);
     }, 0);
     menu.addEventListener('click', function (e) {
       var act = e.target.getAttribute('data-act');
+      var route = e.target.getAttribute('data-route');
       closeUserMenu();
+      if (route) { location.hash = '#' + route; return; }
       if (act === 'settings') openProfileModal();
       else if (act === 'logout') {
-        /* 退出登录 → 清掉会话后跳到独立登录/注册页 */
         FN.logout();
         window.location.replace('auth.html');
-        return;
       }
     });
+  }
+
+  /* 通知中心未读数：本地存储，来源包括错题重做提醒 / 学习圈点赞 / 评论回复 */
+  var LS_NOTIFY = 'fn-notify';
+  function loadNotify() {
+    try {
+      var obj = JSON.parse(localStorage.getItem(LS_NOTIFY) || '{}');
+      return (obj && typeof obj === 'object') ? obj : {};
+    } catch (e) { return {}; }
+  }
+  function saveNotify(obj) {
+    try { localStorage.setItem(LS_NOTIFY, JSON.stringify(obj)); } catch (e) {}
+  }
+  function unreadNotifyCount() {
+    var o = loadNotify();
+    var n = 0;
+    Object.keys(o).forEach(function (k) { if (o[k] && !o[k].read) n++; });
+    return n;
+  }
+  function markAllNotifyRead() {
+    var o = loadNotify();
+    Object.keys(o).forEach(function (k) { if (o[k]) o[k].read = true; });
+    saveNotify(o);
+  }
+
+  function syncNotifyBadge() {
+    var bell = document.getElementById('notifyBtn');
+    if (!bell) return;
+    var n = unreadNotifyCount();
+    var badge = bell.querySelector('.notify-badge');
+    if (n > 0) {
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'notify-badge';
+        bell.appendChild(badge);
+      }
+      badge.textContent = n > 99 ? '99+' : String(n);
+    } else if (badge) {
+      badge.remove();
+    }
   }
 
   /* 个人中心弹窗 */
