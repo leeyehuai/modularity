@@ -150,6 +150,145 @@
   }
   function refreshPosts() { POSTS = buildPosts(); }
 
+  /* ---------------- 笔记互链 ----------------
+   * 语法：[[slug]] / [[标题]] / [[slug|显示文字]]
+   * 标题支持中英文标题匹配；解析不到时保留原文并标红。
+   * 反向链接：扫描全部笔记正文，谁引用了当前笔记就列出来。
+   * 相关笔记：手动挑选，存 Worker 隐藏 issue，公开可见。 */
+  var NOTE_LINK_RE = /\[\[([^\[\]\n]{1,160})\]\]/g;
+
+  function findNoteByRef(ref) {
+    var key = String(ref == null ? '' : ref).trim();
+    if (!key) return null;
+    var direct = bySlug(key);
+    if (direct) return direct;
+    var lower = key.toLowerCase();
+    for (var i = 0; i < POSTS.length; i++) {
+      var p = POSTS[i];
+      if ((p.title && p.title.toLowerCase() === lower) ||
+          (p.title_en && p.title_en.toLowerCase() === lower)) return p;
+    }
+    return null;
+  }
+
+  function renderNoteLinks(html) {
+    var src = String(html == null ? '' : html);
+    if (src.indexOf('[[') === -1) return src;
+    return src.replace(NOTE_LINK_RE, function (whole, inner) {
+      var parts = inner.split('|');
+      var p = findNoteByRef(parts[0]);
+      var label = (parts[1] || '').trim();
+      if (!p) {
+        return '<span class="note-inline note-missing" title="' + esc(t('note.notFound')) + '">[[' + esc(inner) + ']]</span>';
+      }
+      return '<a class="note-inline" href="#/post/' + encodeURIComponent(p.slug) + '">' +
+        esc(label || postTitle(p)) + '</a>';
+    });
+  }
+
+  /* 正文中引用到的笔记（用于反向链接） */
+  function noteRefsIn(html) {
+    var out = [];
+    var src = String(html == null ? '' : html);
+    if (src.indexOf('[[') === -1) return out;
+    var re = new RegExp(NOTE_LINK_RE.source, 'g');
+    var m;
+    while ((m = re.exec(src)) !== null) {
+      var p = findNoteByRef(m[1].split('|')[0]);
+      if (p) out.push(p);
+    }
+    return out;
+  }
+
+  function renderBacklinks(post) {
+    var seen = {};
+    var items = [];
+    POSTS.forEach(function (p) {
+      if (p.slug === post.slug) return;
+      var hit = noteRefsIn(p.content).some(function (x) { return x.slug === post.slug; });
+      if (hit && !seen[p.slug]) { seen[p.slug] = true; items.push(p); }
+    });
+    if (!items.length) return '';
+    return '<section class="note-related note-backlinks"><h3>' + t('note.backlinks') + '</h3>' +
+      '<div class="note-rel-list">' + items.map(function (p) {
+        return '<a class="note-chip" href="#/post/' + encodeURIComponent(p.slug) + '">↩ ' + esc(postTitle(p)) + '</a>';
+      }).join('') + '</div></section>';
+  }
+
+  function relatedChip(item) {
+    var p = bySlug(item.slug);
+    var title = p ? postTitle(p) : (item.title || item.slug);
+    return '<a class="note-chip" href="#/post/' + encodeURIComponent(item.slug) + '">📎 ' + esc(title) + '</a>';
+  }
+
+  function renderRelated(post, list) {
+    var box = document.getElementById('relatedBlock');
+    if (!box) return;
+    var canEdit = !!(FN && FN.isLoggedIn && FN.isLoggedIn()) && !/[?&]guest=1/.test(location.search);
+    var chips = list && list.length
+      ? list.map(relatedChip).join('')
+      : '<span class="note-rel-empty">' + t('note.relatedEmpty') + '</span>';
+    box.innerHTML = '<section class="note-related"><h3>' + t('note.related') +
+      (canEdit ? ' <button type="button" class="note-rel-edit" id="noteRelEdit">' + t('note.relatedEdit') + '</button>' : '') +
+      '</h3><div class="note-rel-list">' + chips + '</div></section>';
+    var btn = document.getElementById('noteRelEdit');
+    if (btn) btn.addEventListener('click', function () { openRelatedPicker(post, list || []); });
+  }
+
+  function mountRelated(post) {
+    renderRelated(post, []);
+    if (!FN || !FN.fetchRelated) return;
+    FN.fetchRelated(post.slug).then(function (list) {
+      renderRelated(post, list || []);
+    }).catch(function () {});
+  }
+
+  function openRelatedPicker(post, current) {
+    var max = 8;
+    var selected = {};
+    (current || []).forEach(function (x) { selected[x.slug] = true; });
+    var rows = POSTS.filter(function (p) { return p.slug !== post.slug; }).map(function (p) {
+      return '<label class="note-rel-pick-row"><input type="checkbox" value="' + esc(p.slug) + '"' +
+        (selected[p.slug] ? ' checked' : '') + '> <span>' + esc(postTitle(p)) + '</span></label>';
+    }).join('');
+    var mask = document.createElement('div');
+    mask.className = 'ed-mask';
+    mask.innerHTML = '<div class="ed-modal note-rel-modal">' +
+      '<div class="ed-head"><b>' + t('note.relatedPick') + '</b><button type="button" class="ed-x">×</button></div>' +
+      '<div class="ed-body"><div class="note-rel-pick-list">' + rows + '</div>' +
+      '<div class="note-rel-state" id="relPickState"></div></div>' +
+      '<div class="ed-foot"><span></span><span class="ed-actions">' +
+      '<button type="button" class="btn ghost" id="relPickCancel">' + t('note.cancel') + '</button>' +
+      '<button type="button" class="btn primary" id="relPickSave">' + t('note.save') + '</button>' +
+      '</span></div></div>';
+    document.body.appendChild(mask);
+    var $ = function (s) { return mask.querySelector(s); };
+    function close() { mask.remove(); }
+    $('.ed-x').addEventListener('click', close);
+    $('#relPickCancel').addEventListener('click', close);
+    $('#relPickSave').addEventListener('click', async function () {
+      var checks = Array.prototype.slice.call(
+        mask.querySelectorAll('.note-rel-pick-list input[type=checkbox]:checked'));
+      if (checks.length > max) {
+        $('#relPickState').textContent = t('note.relatedMax', { n: max });
+        return;
+      }
+      var list = checks.map(function (c) {
+        var p = bySlug(c.value);
+        return { slug: c.value, title: p ? postTitle(p) : c.value };
+      });
+      this.disabled = true;
+      try {
+        await FN.saveRelated(post.slug, list);
+        close();
+        renderRelated(post, list);
+      } catch (e) {
+        $('#relPickState').textContent = '⚠ ' + (e && e.message ? e.message : t('note.relatedFail'));
+        this.disabled = false;
+      }
+    });
+  }
+
   /* 权限：远端模式下 Worker 已返回 isMine；降级模式下按本机笔名判断 */
   function isMine(post) {
     if (!post || !post.isUserPost) return false;
@@ -673,7 +812,7 @@
         : (post.isUserPost ? '<div class="owner-bar readonly"><span class="owner-note">' + t('art.ownerReadOnly') + '</span></div>' : '')) +
       '</header>' +
       buildFontSizeCtrl() +
-      '<div class="prose" id="prose">' + post.content + '</div>' +
+      '<div class="prose" id="prose">' + renderNoteLinks(post.content) + '</div>' +
       '<div id="aiBar"></div>' +
       (post.attachments && post.attachments.length
         ? '<div class="attach-block"><h3>' + t('art.attachments', { n: post.attachments.length }) + '</h3><div class="attach-list">' +
@@ -692,6 +831,10 @@
       ? '<a class="next" href="#/post/' + esc(next.slug) + '"><span class="dir">' + t('art.next') + '</span><span class="ttl">' + esc(postTitle(next)) + '</span></a>'
       : '<a class="next" href="#/"><span class="dir">' + t('art.backDir') + '</span><span class="ttl">' + t('art.homeDir') + '</span></a>';
     html += '</nav>';
+
+    /* 反向链接 + 相关笔记 */
+    html += renderBacklinks(post);
+    html += '<div id="relatedBlock"></div>';
 
     /* 评论区：挂在文章正文底部、上下篇导航之上 */
     html += '<div id="commentsAnchor"></div>';
@@ -802,6 +945,9 @@
     if (window.FNAI) {
       window.FNAI.mountArticle(post);
     }
+
+    /* 挂载「相关笔记」（公开读取，登录后可编辑） */
+    mountRelated(post);
 
     /* 挂载评论区（一篇文章一个评论区，按 issueNumber 隔离） */
     if (window.Comments) {
@@ -1928,6 +2074,30 @@
       }
     });
   }
+
+  /* 对外暴露笔记列表，供编辑器 / 评论 / 学习圈复用（脚本加载顺序在 app.js 之前，
+     但调用都发生在用户交互之后，此时 window.FNNotes 已就绪） */
+  window.FNNotes = {
+    list: function () {
+      return POSTS.map(function (p) { return { slug: p.slug, title: postTitle(p) }; });
+    },
+    titleBySlug: function (slug) {
+      var p = bySlug(slug);
+      return p ? postTitle(p) : '';
+    },
+    /* 生成「选择笔记」下拉选项 HTML；noneKey 可自定义空选项文案 */
+    optionsHtml: function (noneKey) {
+      return '<option value="">' + esc(t(noneKey || 'note.none')) + '</option>' +
+        POSTS.map(function (p) {
+          return '<option value="' + esc(p.slug) + '">' + esc(postTitle(p)) + '</option>';
+        }).join('');
+    },
+    /* 把 slug 解析成 {slug,title}；解析不到返回 null */
+    resolve: function (slug) {
+      var p = bySlug(slug);
+      return p ? { slug: p.slug, title: postTitle(p) } : null;
+    }
+  };
 
   initTheme();
   setFs(loadFs());

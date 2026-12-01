@@ -69,6 +69,13 @@
     }).join('') + '</div>';
   }
 
+  /* 关联笔记小卡片（评论可挂一篇笔记） */
+  function renderNoteChip(note) {
+    if (!note || !note.slug) return '';
+    var title = (window.FNNotes && window.FNNotes.titleBySlug(note.slug)) || note.title || note.slug;
+    return '<a class="note-chip note-chip-sm" href="#/post/' + encodeURIComponent(note.slug) + '">📎 ' + esc(title) + '</a>';
+  }
+
   /* 渲染单条评论（含回复按钮 / 删除按钮） */
   function renderItem(c, ctx) {
     var mine = ctx.me && c.user === ctx.me;
@@ -92,6 +99,7 @@
       '    </span>' +
       '  </div>' +
       (c.text ? '<div class="cmt-text">' + linkify(c.text) + '</div>' : '') +
+      renderNoteChip(c.note) +
       renderImages(c.images) +
       renderFiles(c.files) +
       '</div>';
@@ -154,6 +162,12 @@
       '    <span class="cmt-hint">' + t('cmt.hint') + '</span>' +
       '  </div>' +
       '  <div class="cmt-preview" id="cmtPreview"></div>' +
+      '  <div class="note-pick-row">' +
+      '    <label class="note-pick-label" for="cmtNoteSelect">' + t('note.linkLabel') + '</label>' +
+      '    <select class="note-pick-select" id="cmtNoteSelect">' +
+      (window.FNNotes ? window.FNNotes.optionsHtml('note.none') : '') +
+      '    </select>' +
+      '  </div>' +
       '  <div class="cmt-foot">' +
       '    <span class="cmt-hint">' + t('cmt.postAs', { name: esc(FN.currentName()) }) + '</span>' +
       '    <button type="button" class="btn primary sm" id="cmtSubmitBtn">' + t('cmt.submit') + '</button>' +
@@ -404,6 +418,7 @@
     /* 发表评论 */
     var submitBtn = container.querySelector('#cmtSubmitBtn');
     var input = container.querySelector('#cmtInput');
+    var noteSel = container.querySelector('#cmtNoteSelect');
     if (submitBtn && input) {
       submitBtn.addEventListener('click', async function () {
         var text = input.value.trim();
@@ -411,11 +426,16 @@
           if (stateBox) stateBox.textContent = t('cmt.needContent');
           return;
         }
+        var note = null;
+        if (noteSel && noteSel.value) {
+          note = (window.FNNotes && window.FNNotes.resolve(noteSel.value)) ||
+            { slug: noteSel.value, title: noteSel.value };
+        }
         submitBtn.disabled = true;
         submitBtn.textContent = t('cmt.posting');
         if (stateBox) stateBox.textContent = '';
         try {
-          await FN.postComment(target, text, pendingImages.slice());
+          await FN.postComment(target, text, pendingImages.slice(), '', note);
 
           /* 文件类附件仅在本机保存（远端不支持，体积过大） */
           if (pendingFiles.length) {
@@ -434,6 +454,7 @@
           input.value = '';
           pendingImages = [];
           pendingFiles = [];
+          if (noteSel) noteSel.value = '';
           refreshPreview();
           if (stateBox) { stateBox.textContent = t('cmt.posted'); stateBox.className = 'cmt-state ok'; }
           refresh();

@@ -595,7 +595,7 @@
    *  - 游客/未登录时抛 need-login，由调用方弹登录框
    *  - parentId 非空表示回复某条评论
    */
-  async function postComment(target, text, images, parentId) {
+  async function postComment(target, text, images, parentId, note) {
     var key = commentKey(target);
     if (!key) throw new Error(t('c.errNoPost'));
     var clean = String(text == null ? '' : text).trim();
@@ -605,12 +605,16 @@
     if (!clean && safeImages.length === 0) throw new Error(t('c.errCommentNeedContent'));
     if (clean.length > 500) throw new Error(t('c.errCommentTooLong'));
     var pid = parentId ? String(parentId) : '';
+    var safeNote = (note && note.slug)
+      ? { slug: String(note.slug).slice(0, 120), title: String(note.title || '').slice(0, 80) }
+      : null;
 
     /* 远端 → 走 Worker */
     if (isRemoteTarget(target)) {
       if (!state.token) throw new Error('need-login');
       var data = await api(commentEndpoint(target), {
-        method: 'POST', body: { text: clean, images: safeImages, parentId: pid || undefined }
+        method: 'POST',
+        body: { text: clean, images: safeImages, parentId: pid || undefined, note: safeNote || undefined }
       });
       return data;
     }
@@ -623,7 +627,8 @@
       images: safeImages,
       at: Date.now(),
       createdAt: new Date().toISOString(),
-      parentId: pid || null
+      parentId: pid || null,
+      note: safeNote || null
     });
     saveLocalComments(key, list);
     return { ok: true };
@@ -649,6 +654,20 @@
     list.splice(idx, 1);
     saveLocalComments(key, list);
     return { ok: true };
+  }
+
+  /* ---------------- 相关笔记（公开读取 / 登录后覆盖保存） ---------------- */
+  async function fetchRelated(slug) {
+    if (!API_BASE || !slug) return [];
+    var data = await api('/api/related/' + encodeURIComponent(slug));
+    return Array.isArray(data.list) ? data.list : [];
+  }
+  async function saveRelated(slug, list) {
+    if (!state.token) throw new Error('need-login');
+    var data = await api('/api/related/' + encodeURIComponent(slug), {
+      method: 'POST', body: { list: Array.isArray(list) ? list : [] }
+    });
+    return Array.isArray(data.list) ? data.list : [];
   }
 
   /* ---------------- 编辑器弹窗（含登录/注册） ---------------- */
@@ -898,6 +917,13 @@
       '    </div>' +
       '    <label class="ed-label">' + t('ed.body') + ' <span class="ed-hint">' + t('ed.bodyHint') + '</span></label>' +
       '    <textarea class="ed-textarea" id="edBody" rows="14" placeholder="' + t('ed.bodyPlaceholder') + '"></textarea>' +
+      '    <div class="note-insert-row">' +
+      '      <select class="ed-input note-insert-select" id="edNotePick">' +
+      (window.FNNotes ? window.FNNotes.optionsHtml('note.pick') : '') +
+      '      </select>' +
+      '      <button type="button" class="btn ghost sm" id="edNoteInsert">' + t('note.insert') + '</button>' +
+      '    </div>' +
+      '    <div class="ed-hint note-insert-hint">' + t('note.insertHint') + '</div>' +
       '    <label class="ed-label">' + t('ed.attachments') + '</label>' +
       '    <input type="file" id="edFile" multiple>' +
       '    <div class="ed-filelist" id="edFileList"></div>' +
@@ -930,6 +956,26 @@
     function esc(s) {
       return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+      });
+    }
+
+    /* ---------------- 插入笔记链接（[[标题]]，渲染时自动变成站内链接） ---------------- */
+    var notePick = $('#edNotePick');
+    var noteInsertBtn = $('#edNoteInsert');
+    if (notePick && noteInsertBtn) {
+      noteInsertBtn.addEventListener('click', function () {
+        var slug = notePick.value;
+        if (!slug) { stateI.textContent = t('note.pickFirst'); return; }
+        var title = (window.FNNotes && window.FNNotes.titleBySlug(slug)) || slug;
+        var token = '[[' + title + ']]';
+        var start = bodyI.selectionStart || 0;
+        var end = bodyI.selectionEnd || 0;
+        var val = bodyI.value;
+        bodyI.value = val.slice(0, start) + token + val.slice(end);
+        var pos2 = start + token.length;
+        bodyI.focus();
+        bodyI.setSelectionRange(pos2, pos2);
+        stateI.textContent = t('note.inserted');
       });
     }
 
@@ -1333,6 +1379,8 @@
     fetchComments: fetchComments,
     postComment: postComment,
     deleteComment: deleteComment,
+    fetchRelated: fetchRelated,
+    saveRelated: saveRelated,
     /* 点赞 / 收藏 */
     fetchReactions: fetchReactions,
     toggleReaction: toggleReaction,

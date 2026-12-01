@@ -126,6 +126,25 @@
       'feed.count': '{n} 条动态',
       'feed.imgAlt': '学习记录图片',
 
+      /* 笔记互链 */
+      'note.none': '（不关联笔记）',
+      'note.pick': '选择要链接的笔记…',
+      'note.linkLabel': '关联笔记',
+      'note.insert': '插入笔记链接',
+      'note.insertHint': '在光标处插入 [[笔记标题]]，发布后自动变成站内链接',
+      'note.inserted': '✓ 已插入笔记链接',
+      'note.pickFirst': '⚠ 请先选择一篇笔记',
+      'note.notFound': '找不到对应的笔记',
+      'note.backlinks': '被这些笔记引用',
+      'note.related': '相关笔记',
+      'note.relatedEmpty': '还没有相关笔记',
+      'note.relatedEdit': '编辑',
+      'note.relatedPick': '挑选相关笔记（最多 8 篇）',
+      'note.relatedMax': '⚠ 最多选择 {n} 篇',
+      'note.relatedFail': '保存失败',
+      'note.save': '保存',
+      'note.cancel': '取消',
+
       /* 门类名称（major） */
       'major.gongke': '工科',
       'major.yingyu': '英语',
@@ -821,6 +840,25 @@
       'feed.compressFail': 'Failed to compress image: {name}',
       'feed.count': '{n} posts',
       'feed.imgAlt': 'Study log image',
+
+      /* Note links */
+      'note.none': '(No linked note)',
+      'note.pick': 'Choose a note to link…',
+      'note.linkLabel': 'Linked note',
+      'note.insert': 'Insert note link',
+      'note.insertHint': 'Insert [[Note title]] at the cursor; it becomes an in-site link after publishing.',
+      'note.inserted': '✓ Note link inserted',
+      'note.pickFirst': '⚠ Choose a note first',
+      'note.notFound': 'Linked note not found',
+      'note.backlinks': 'Referenced by',
+      'note.related': 'Related notes',
+      'note.relatedEmpty': 'No related notes yet',
+      'note.relatedEdit': 'Edit',
+      'note.relatedPick': 'Pick related notes (up to 8)',
+      'note.relatedMax': '⚠ Up to {n} notes',
+      'note.relatedFail': 'Failed to save',
+      'note.save': 'Save',
+      'note.cancel': 'Cancel',
 
       /* Major categories */
       'major.gongke': 'Engineering',

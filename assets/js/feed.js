@@ -102,6 +102,12 @@
     }
     return '<div class="feed-composer">' +
       '  <textarea class="feed-input" id="feedInput" rows="3" maxlength="300" placeholder="' + t('feed.placeholder') + '"></textarea>' +
+      '  <div class="note-pick-row">' +
+      '    <label class="note-pick-label" for="feedNoteSelect">' + t('note.linkLabel') + '</label>' +
+      '    <select class="note-pick-select" id="feedNoteSelect">' +
+      (window.FNNotes ? window.FNNotes.optionsHtml('note.none') : '') +
+      '    </select>' +
+      '  </div>' +
       '  <div class="feed-tools">' +
       '    <label class="cmt-attach-btn">' + t('feed.attach') + '<input type="file" id="feedImgInput" accept="image/*" multiple hidden></label>' +
       '    <span class="feed-hint" id="feedState"></span>' +
@@ -126,6 +132,10 @@
       '    <span class="feed-time">' + esc(relTime(p.at)) + '</span>' +
       '  </div>' +
       (p.text ? '<div class="feed-text">' + linkify(p.text) + '</div>' : '') +
+      (p.note && p.note.slug
+        ? '<a class="note-chip note-chip-sm" href="#/post/' + encodeURIComponent(p.note.slug) + '">📎 ' +
+          esc((window.FNNotes && window.FNNotes.titleBySlug(p.note.slug)) || p.note.title || p.note.slug) + '</a>'
+        : '') +
       imgs +
       (mine ? '<button type="button" class="feed-del" data-id="' + esc(p.id) + '">' + t('feed.del') + '</button>' : '') +
       '</article>';
@@ -151,6 +161,7 @@
     var stateEl = view.querySelector('#feedState');
     var preview = view.querySelector('#feedPreview');
     var input = view.querySelector('#feedInput');
+    var noteSel = view.querySelector('#feedNoteSelect');
 
     function renderPreview() {
       if (!preview) return;
@@ -214,14 +225,20 @@
           if (stateEl) stateEl.textContent = t('feed.needContent');
           return;
         }
+        var note = null;
+        if (noteSel && noteSel.value) {
+          note = (window.FNNotes && window.FNNotes.resolve(noteSel.value)) ||
+            { slug: noteSel.value, title: noteSel.value };
+        }
         submit.disabled = true;
         submit.textContent = t('feed.publishing');
         try {
           await request('/api/feed', {
             method: 'POST',
-            body: { text: text, images: state.pendingImages.slice() }
+            body: { text: text, images: state.pendingImages.slice(), note: note || undefined }
           });
           input.value = '';
+          if (noteSel) noteSel.value = '';
           state.pendingImages = [];
           renderPreview();
           if (stateEl) stateEl.textContent = t('feed.posted');
