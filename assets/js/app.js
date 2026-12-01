@@ -640,6 +640,55 @@
     var heroHL = t('home.heroTitleHL');
     var heroHeadHtml = heroTitle.replace(heroHL, '<span class="hero-hl">' + esc(heroHL) + '</span>');
 
+    /* ===== Hero 代码池：5 段真实笔记风格片段，按门类随机轮换 ===== */
+    var codePool = [
+      { lang: 'c',   file: 'motor.c', cls: 'cw-c', title: '工科 · MCU 电机驱动',
+        code: '<span class="cw-k">static</span> <span class="cw-t">void</span> <span class="cw-f">Motor_Init</span>(<span class="cw-t">void</span>) {' + '\n' +
+              '  <span class="cw-p">GPIO</span>_Init(RCC_APB2Periph_GPIOA, ' + '\n' +
+              '    GPIO_Speed_50MHz, GPIO_Mode_Out_PP);' + '\n' +
+              '  <span class="cw-p">TIM</span>_PWMConfig(TIM2, 1000);' + '\n' +
+              '}' },
+      { lang: 'css',  file: 'layout.css', cls: 'cw-c', title: '编程语言 · CSS 布局',
+        code: '<span class="cw-k">.modular-grid</span> {' + '\n' +
+              '  <span class="cw-p">display</span>: <span class="cw-v">grid</span>;' + '\n' +
+              '  <span class="cw-p">grid-template</span>: <span class="cw-v">1fr auto</span>;' + '\n' +
+              '  <span class="cw-p">gap</span>: <span class="cw-v">24px</span>;' + '\n' +
+              '  <span class="cw-p">min-height</span>: <span class="cw-v">100dvh</span>;' + '\n' +
+              '}' },
+      { lang: 'ts',   file: 'factory.ts', cls: 'cw-c', title: '编程语言 · TS 泛型工厂',
+        code: '<span class="cw-k">export function</span> <span class="cw-f">factory</span><<span class="cw-t">T</span>>(' + '\n' +
+              '  <span class="cw-p">ctor</span>: <span class="cw-t">new</span> () => <span class="cw-t">T</span>,' + '\n' +
+              '  <span class="cw-p">count</span>: <span class="cw-t">number</span>' + '\n' +
+              '): <span class="cw-t">T</span>[] {' + '\n' +
+              '  <span class="cw-k">return</span> Array.<span class="cw-f">from</span>({ length: count }, () => <span class="cw-k">new</span> ctor());' + '\n' +
+              '}' },
+      { lang: 'c',   file: 'plc.st', cls: 'cw-c', title: '工科 · PLC ST 梯形逻辑',
+        code: '<span class="cw-c">(* 传送带启动条件：急停未按下 AND 门关闭 AND 按钮 *)</span>' + '\n' +
+              'MOTOR_RUN := (NOT ESTOP)' + '\n' +
+              '         AND DOOR_CLOSED' + '\n' +
+              '         AND START_BTN;' + '\n' +
+              'IF MOTOR_RUN THEN' + '\n' +
+              '    TIMER(PT := T#2S);' + '\n' +
+              'END_IF;' },
+      { lang: 'js',   file: 'debounce.js', cls: 'cw-c', title: '编程语言 · 防抖',
+        code: '<span class="cw-k">export function</span> <span class="cw-f">debounce</span>(fn, delay = <span class="cw-v">300</span>) {' + '\n' +
+              '  <span class="cw-k">let</span> timer;' + '\n' +
+              '  <span class="cw-k">return</span> (...args) => {' + '\n' +
+              '    <span class="cw-p">clearTimeout</span>(timer);' + '\n' +
+              '    timer = <span class="cw-p">setTimeout</span>(() => fn(...args), delay);' + '\n' +
+              '  };' + '\n' +
+              '}' }
+    ];
+    var codeIdx = Math.floor(Math.random() * codePool.length);
+
+    var distinctMajors = {};
+    POSTS.forEach(function (p) { distinctMajors[majorOf(p)] = true; });
+    var majorsCovered = Object.keys(distinctMajors).length || MAJORS.length;
+    var allTagList = allTags(null);
+    var totalMinutes = POSTS.reduce(function (n, p) { return n + p.minutes; }, 0);
+
+    var heroSnippet = codePool[codeIdx];
+
     var html = '';
     html += '<section class="hero hero-split">' +
       '<div class="hero-text">' +
@@ -652,19 +701,37 @@
       '</div>' +
       '<div class="hero-stats">' +
       '<div class="stat-card"><i data-lucide="file-text"></i><div><b data-count="' + (state.major ? list.length : POSTS.length) + '">0</b><span>' + t('home.notesUnit') + '</span></div></div>' +
-      '<div class="stat-card"><i data-lucide="tags"></i><div><b data-count="' + scopedTags.length + '">0</b><span>' + t('home.tagsUnit') + '</span></div></div>' +
-      '<div class="stat-card"><i data-lucide="clock"></i><div><b data-count="' + POSTS.reduce(function (n, p) { return n + p.minutes; }, 0) + '">0</b><span>' + t('home.readingUnit') + '</span></div></div>' +
+      '<div class="stat-card"><i data-lucide="tags"></i><div><b data-count="' + allTagList.length + '">0</b><span>' + t('home.tagsUnit') + '</span></div></div>' +
+      '<div class="stat-card"><i data-lucide="clock"></i><div><b data-count="' + totalMinutes + '">0</b><span>' + t('home.readingUnit') + '</span></div></div>' +
+      '<div class="stat-card"><i data-lucide="layers"></i><div><b data-count="' + majorsCovered + '">0</b><span>' + t('home.majorsUnit') + '</span></div></div>' +
       '</div></div>' +
       '<div class="hero-code" aria-hidden="true">' +
-      '<div class="code-window">' +
-      '<div class="cw-bar"><span></span><span></span><span></span><em>layout.css</em><button type="button" class="cw-copy" data-cp="layout.css">复制</button></div>' +
-      '<pre class="cw-body"><code><span class="cw-k">.grid</span> {' + '\n' +
-      '  <span class="cw-p">display</span>: <span class="cw-v">grid</span>;' + '\n' +
-      '  <span class="cw-p">grid-template</span>: <span class="cw-v">1fr auto</span>;' + '\n' +
-      '  <span class="cw-p">gap</span>: <span class="cw-v">24px</span>;' + '\n' +
-      '}' + '\n' +
-      '<span class="cw-c">' + t('home.codeComment') + '</span><span class="cw-caret">▍</span></code></pre>' +
+      '<div class="code-window cw-rotator" id="heroCodeWin">' +
+      '<div class="cw-bar"><span></span><span></span><span></span><em id="heroCodeFile">' + esc(heroSnippet.file) + '</em><button type="button" class="cw-copy" data-cp="' + esc(heroSnippet.file) + '">复制</button></div>' +
+      '<pre class="cw-body" id="heroCodeBody"><code class="typewriter-code"></code></pre>' +
+      '<div class="cw-pager" id="heroPager">' +
+      codePool.map(function (s, i) { return '<button type="button" class="cw-dot' + (i === codeIdx ? ' on' : '') + '" data-idx="' + i + '" title="' + esc(s.title) + '"></button>'; }).join('') +
       '</div>' +
+      '</div>' +
+      '</div></section>';
+
+    /* ===== 最近在学：横向滚动 5 张最新笔记小卡 ===== */
+    var recentPosts = POSTS.slice().sort(function (a, b) {
+      return new Date(b.date) - new Date(a.date);
+    }).slice(0, 5);
+    html += '<section class="recent-strip">' +
+      '<div class="recent-head">' +
+      '<h2><i data-lucide="sparkles"></i>' + t('home.recentTitle') + '</h2>' +
+      '<span class="hint">' + t('home.recentHint') + '</span>' +
+      '</div>' +
+      '<div class="recent-track">' +
+      recentPosts.map(function (p) {
+        return '<a class="recent-card" href="#/post/' + esc(p.slug) + '">' +
+          '<span class="rc-badge">' + esc(majorLabel(majorOf(p))) + '</span>' +
+          '<b>' + esc(postTitle(p)) + '</b>' +
+          '<span class="rc-meta">' + fmtDate(p.date) + ' · ' + (p.minutes || 0) + 'min</span>' +
+          '</a>';
+      }).join('') +
       '</div></section>';
 
     /* 分类入口宫格：带 Lucide 图标 + 门类专属浅色底 + → 箭头 */
@@ -728,6 +795,78 @@
     if (window.lucide) {
       try { window.lucide.createIcons({ scope: el.view }); } catch (e) {}
     }
+
+    /* ===== Hero 代码卡：打字机 + 自动轮换 ===== */
+    (function () {
+      var win = document.getElementById('heroCodeWin');
+      if (!win) return;
+      var body = document.getElementById('heroCodeBody');
+      var fileLabel = document.getElementById('heroCodeFile');
+      var pager = document.getElementById('heroPager');
+      var curIdx = codeIdx;
+      var caretHtml = '<span class="cw-caret">▍</span>';
+
+      function updateDots(active) {
+        if (!pager) return;
+        var dots = pager.querySelectorAll('.cw-dot');
+        dots.forEach(function (d, i) {
+          if (i === active) d.classList.add('on'); else d.classList.remove('on');
+        });
+      }
+
+      function typewrite(snippet, onDone) {
+        if (!body) return;
+        /* 用隐藏 wrapper 拆出纯字符序列 */
+        var tmp = document.createElement('div');
+        tmp.innerHTML = snippet.code;
+        /* 纯文本（去掉 HTML 标签）—— 打字机按字符显，样式等动画完再注入 */
+        var plain = (tmp.textContent || '').replace(/\n$/, '');
+        var i = 0;
+        body.innerHTML = '<code class="typewriter-code"></code>';
+        var codeEl = body.querySelector('code');
+        if (fileLabel) fileLabel.textContent = snippet.file;
+        function step() {
+          if (i <= plain.length) {
+            codeEl.textContent = plain.slice(0, i);
+            codeEl.insertAdjacentHTML('beforeend', caretHtml);
+            i++;
+            setTimeout(step, 18);
+          } else {
+            /* 打字完成后，再把带样式的 HTML 注入（代码高亮 + 类名） */
+            codeEl.innerHTML = snippet.code;
+            onDone && onDone();
+          }
+        }
+        step();
+      }
+
+      function goTo(idx) {
+        curIdx = (idx + codePool.length) % codePool.length;
+        updateDots(curIdx);
+        typewrite(codePool[curIdx], function () {
+          /* 打字完成后给 code-window 加 pulse 动效 */
+          win.classList.add('cw-done');
+          setTimeout(function () { win.classList.remove('cw-done'); }, 500);
+        });
+      }
+
+      /* 首次渲染 */
+      goTo(curIdx);
+
+      /* 自动轮换：每 5 秒切下一段 */
+      var autoTimer = setInterval(function () { goTo(curIdx + 1); }, 5000);
+
+      /* pager 点按钮切换 */
+      if (pager) {
+        pager.addEventListener('click', function (e) {
+          var btn = e.target.closest('.cw-dot');
+          if (!btn) return;
+          clearInterval(autoTimer);
+          autoTimer = setInterval(function () { goTo(curIdx + 1); }, 5000); /* 用户点完后重置 5s 计时 */
+          goTo(parseInt(btn.getAttribute('data-idx'), 10) || 0);
+        });
+      }
+    })();
 
     /* 统计数字滚动动画（视口内触发，600ms） */
     el.view.querySelectorAll('[data-count]').forEach(function (el2) {
