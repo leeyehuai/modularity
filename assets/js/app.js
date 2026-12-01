@@ -265,6 +265,8 @@
       '<span class="idx">§</span>' + t('side.home') + '</a>' +
       '<a class="nav-item' + (activeSlug === '__quiz' ? ' active' : '') + '" href="#/quiz">' +
       '<span class="idx">✎</span>' + t('side.quiz') + '</a>' +
+      '<a class="nav-item' + (activeSlug === '__feed' ? ' active' : '') + '" href="#/feed">' +
+      '<span class="idx">✦</span>' + t('side.feed') + '</a>' +
       '<a class="nav-item' + (activeSlug === '__resources' ? ' active' : '') + '" href="#/resources">' +
       '<span class="idx">▤</span>' + t('side.resources') + '</a>' +
       '<a class="nav-item' + (activeSlug === '__about' ? ' active' : '') + '" href="#/about">' +
@@ -1057,6 +1059,17 @@
     }
   }
 
+  /* ---------------- 学习圈（每日学习记录瀑布流） ---------------- */
+  function renderFeed() {
+    renderSidebar('__feed');
+    if (window.FNFeed) {
+      window.FNFeed.mount(el.view);
+    } else {
+      el.view.innerHTML = '<div class="empty" style="margin-top:24px">' + t('feed.loading') +
+        '<br><b><a href="#/">' + t('nf.backHome') + '</a></b></div>';
+    }
+  }
+
   /* ---------------- 资料共享区 ---------------- */
   function renderResources() {
     renderSidebar('__resources');
@@ -1253,6 +1266,7 @@
     if (hash === '/' || hash === '') return renderHome();
     if (hash === '/about') return renderAbout();
     if (hash === '/quiz') return renderQuiz();
+    if (hash === '/feed') return renderFeed();
     if (hash === '/resources') return renderResources();
     if (hash === '/trash') return renderTrash();
     var m = hash.match(/^\/post\/(.+)$/);
