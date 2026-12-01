@@ -1,66 +1,125 @@
 /* ==========================================================================
    MODULARITY — stylesheet
+   Design tokens v2（工科/考研学习工作台：干净、专注、学术感）
    ========================================================================== */
 
 :root {
-  --bg: #ffffff;
-  --bg-soft: #f7f8fa;
-  --bg-elev: #ffffff;
-  --text: #171c24;
-  --text-2: #3d4652;
-  --muted: #6b7683;
-  --line: #e6e9ee;
-  --line-soft: #eef1f5;
-  --accent: #3b5bdb;
-  --accent-2: #6f87f5;
-  --accent-soft: rgba(59, 91, 219, 0.09);
-  --code-bg: #f6f7f9;
-  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
-  --shadow-md: 0 10px 30px -12px rgba(16, 24, 40, 0.18);
-  --shadow-lg: 0 30px 60px -20px rgba(16, 24, 40, 0.25);
-  --radius: 14px;
-  --maxw: 840px;
-  --sidebar-w: 268px;
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+  /* ---- 配色 ---- */
+  --bg: #FFFFFF;
+  --bg-soft: #F7F8FA;
+  --bg-elev: #FFFFFF;
+  --text: #1A1D26;
+  --text-2: #3D4652;
+  --muted: #6B7280;
+  --line: #E8EBF0;
+  --line-soft: #F0F2F5;
+  /* 主色 */
+  --accent: #2F5AF5;
+  --accent-hover: #1E46D6;
+  --accent-2: #5B7BFA;
+  --accent-soft: rgba(47, 90, 245, 0.09);
+  /* 辅助语义色 */
+  --success: #00A97E;
+  --success-soft: rgba(0, 169, 126, 0.09);
+  --warning: #F5A524;
+  --warning-soft: rgba(245, 165, 36, 0.12);
+  --danger: #E5484D;
+  --danger-soft: rgba(229, 72, 77, 0.1);
+  /* 分类专属浅色底 */
+  --major-gongke: #EAF0FF;
+  --major-yingyu: #E6F7F1;
+  --major-shuxue: #FFF4E6;
+  --major-bianchenggyuyan: #F0EBFF;
+
+  /* ---- 字体 ---- */
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
-  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular,
+    Menlo, Consolas, monospace;
+
+  /* ---- 间距 ---- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* ---- 圆角 ---- */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 999px;
+
+  /* ---- 阴影 ---- */
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --shadow-md: 0 4px 16px rgba(16, 24, 40, 0.08);
+
+  /* ---- 动效 ---- */
+  --ease: cubic-bezier(.4, 0, .2, 1);
+  --trans-fast: all .15s var(--ease);
+  --trans: all .2s var(--ease);
+
+  /* ---- 布局 ---- */
+  --maxw: 840px;
+  --sidebar-w: 260px;
+  --topbar-h: 64px;
+  --code-bg: #F6F7F9;
 }
 
 html[data-theme="dark"] {
-  --bg: #0d1117;
-  --bg-soft: #131a24;
+  --bg: #0D1117;
+  --bg-soft: #131A24;
   --bg-elev: #121922;
-  --text: #e7edf5;
-  --text-2: #c2cbd6;
-  --muted: #8c98a6;
-  --line: #222c39;
-  --line-soft: #1a222d;
-  --accent: #8aa4ff;
-  --accent-2: #a9bcff;
-  --accent-soft: rgba(138, 164, 255, 0.12);
-  --code-bg: #10161f;
+  --text: #E7EDF5;
+  --text-2: #C2CBD6;
+  --muted: #8C98A6;
+  --line: #222C39;
+  --line-soft: #1A222D;
+  --accent: #8AA4FF;
+  --accent-hover: #A9BCFF;
+  --accent-2: #A9BCFF;
+  --accent-soft: rgba(138, 164, 255, 0.14);
+  --success: #3FD4A6;
+  --success-soft: rgba(63, 212, 166, 0.14);
+  --warning: #FFC46B;
+  --warning-soft: rgba(255, 196, 107, 0.16);
+  --danger: #F26B6F;
+  --danger-soft: rgba(242, 107, 111, 0.16);
+  --major-gongke: #1B2A4A;
+  --major-yingyu: #0F2A22;
+  --major-shuxue: #2A2316;
+  --major-bianchenggyuyan: #231A36;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 10px 30px -12px rgba(0, 0, 0, 0.6);
-  --shadow-lg: 0 30px 70px -24px rgba(0, 0, 0, 0.75);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.5);
+  --code-bg: #10161F;
 }
 
 /* 护眼模式：柔和豆沙绿底色，降低纯白刺眼感 */
 html[data-theme="eye"] {
-  --bg: #e8f0e3;
-  --bg-soft: #dde8d5;
-  --bg-elev: #f0f5ec;
-  --text: #2c3a2e;
-  --text-2: #46564a;
-  --muted: #6f7f6f;
-  --line: #c8d6c0;
-  --line-soft: #d4e0cd;
-  --accent: #4a7c59;
-  --accent-2: #6ba07a;
-  --accent-soft: rgba(74, 124, 89, 0.1);
-  --code-bg: #dfe8d8;
+  --bg: #E8F0E3;
+  --bg-soft: #DDE8D5;
+  --bg-elev: #F0F5EC;
+  --text: #2C3A2E;
+  --text-2: #46564A;
+  --muted: #6F7F6F;
+  --line: #C8D6C0;
+  --line-soft: #D4E0CD;
+  --accent: #4A7C59;
+  --accent-hover: #3A6247;
+  --accent-2: #6BA07A;
+  --accent-soft: rgba(74, 124, 89, 0.12);
+  --success: #2E8B6E;
+  --success-soft: rgba(46, 139, 110, 0.14);
+  --warning: #B87D1B;
+  --warning-soft: rgba(184, 125, 27, 0.16);
+  --danger: #B54747;
+  --danger-soft: rgba(181, 71, 71, 0.16);
   --shadow-sm: 0 1px 2px rgba(34, 51, 34, 0.06);
-  --shadow-md: 0 10px 30px -12px rgba(34, 51, 34, 0.2);
-  --shadow-lg: 0 30px 60px -20px rgba(34, 51, 34, 0.28);
+  --shadow-md: 0 4px 16px rgba(34, 51, 34, 0.14);
+  --code-bg: #DFE8D8;
 }
 
 * { box-sizing: border-box; }
@@ -178,9 +237,9 @@ html[data-theme="dark"] .brand-mark img {
   background: var(--bg);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
-.search svg {
+.search svg, .search i {
   width: 16px; height: 16px;
-  fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round;
+  stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
   flex: none;
 }
 .search input {
@@ -210,9 +269,10 @@ html[data-theme="dark"] .brand-mark img {
   transition: color 0.18s, border-color 0.18s, background 0.18s;
 }
 .icon-btn:hover { color: var(--accent); border-color: var(--accent); }
-.icon-btn svg {
-  width: 17px; height: 17px;
-  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+.icon-btn svg, .icon-btn i {
+  width: 18px; height: 18px;
+  stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+  fill: none;
 }
 /* 主题按钮的三个图标（太阳/月亮/眼睛）默认都隐藏，由 JS updateThemeBtn() 按当前主题显示 */
 .icon-btn .i-sun, .icon-btn .i-moon, .icon-btn .i-eye { display: none; }
