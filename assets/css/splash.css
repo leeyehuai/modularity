@@ -90,11 +90,12 @@ html[data-soft-enter="1"] body.soft-enter-done {
   opacity: 0;
   animation: splashLogoIn .5s ease-out .6s forwards;
 }
-.splash-logo-svg {
+.splash-logo-img {
   width: 48px; height: 48px;
+  object-fit: contain;
   filter: drop-shadow(0 4px 12px rgba(47,90,245,.22));
+  image-rendering: crisp-edges;
 }
-.splash-logo-svg svg { width: 100%; height: 100%; display: block; }
 .splash-loading .txt {
   font-size: 12px;
   letter-spacing: .2em;
