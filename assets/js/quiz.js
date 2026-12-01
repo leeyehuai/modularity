@@ -277,7 +277,9 @@
         : '<button class="btn ghost" type="button" id="quizSkip">' + t('quiz.skip') + '</button>' +
           '<button class="btn primary" type="button" id="quizSubmit">' + t('quiz.submit') + '</button>') +
       '  </div>' +
-      '</article></div>';
+      '</article>' +
+      '<div class="quiz-discuss" id="quizDiscuss"></div>' +
+      '</div>';
 
     view.innerHTML = html;
     window.scrollTo(0, 0);
@@ -317,6 +319,14 @@
       s.idx++;
       renderQuestion();
     });
+
+    /* 每道题下方的讨论 / 问答区（评论模块共用） */
+    var discuss = $('#quizDiscuss', view);
+    if (discuss && window.Comments && window.Comments.mount) {
+      window.Comments.mount(discuss,
+        { quizId: q.id, slug: 'quiz:' + q.id },
+        { titleKey: 'cmt.quizTitle', emptyKey: 'cmt.quizEmpty' });
+    }
   }
 
   /* 提交判卷：Worker 优先，降级本地比对 */

@@ -69,17 +69,26 @@
     }).join('') + '</div>';
   }
 
-  /* 渲染单条评论（删除后已物理消失，这里只渲染有效评论） */
-  function renderItem(c, currentName) {
-    var mine = currentName && c.user === currentName;
+  /* 渲染单条评论（含回复按钮 / 删除按钮） */
+  function renderItem(c, ctx) {
+    var mine = ctx.me && c.user === ctx.me;
     var uname = c.user || t('cmt.anon');
     if (uname === '我') uname = t('c.me');
-    return '<div class="cmt-item">' +
+    var kids = ctx.children[String(c.id)] || [];
+    var canReply = ctx.logged && !ctx.guest;
+    var delBtn = '';
+    if (mine) {
+      delBtn = kids.length
+        ? '<button type="button" class="cmt-del-btn" disabled title="' + t('cmt.delBlocked') + '">' + t('cmt.del') + '</button>'
+        : '<button type="button" class="cmt-del-btn" data-id="' + esc(c.id) + '">' + t('cmt.del') + '</button>';
+    }
+    return '<div class="cmt-item" data-cid="' + esc(c.id) + '">' +
       '  <div class="cmt-head">' +
       '    <span class="cmt-user">💬 ' + esc(uname) + (mine ? t('cmt.me') : '') + '</span>' +
       '    <span class="cmt-head-right">' +
       '      <span class="cmt-time">' + esc(relTime(c.at)) + '</span>' +
-      (mine ? '<button type="button" class="cmt-del-btn" data-id="' + esc(c.id) + '">' + t('cmt.del') + '</button>' : '') +
+      (canReply ? '<button type="button" class="cmt-reply-btn" data-id="' + esc(c.id) + '" data-user="' + esc(uname) + '">' + t('cmt.reply') + '</button>' : '') +
+      delBtn +
       '    </span>' +
       '  </div>' +
       (c.text ? '<div class="cmt-text">' + linkify(c.text) + '</div>' : '') +
@@ -88,12 +97,40 @@
       '</div>';
   }
 
-  function renderList(comments) {
+  /* 按 parentId 组装成树：顶层 + 任意层级回复 */
+  function renderList(comments, emptyKey) {
     if (!comments || !comments.length) {
-      return '<div class="cmt-empty">' + t('cmt.empty') + '</div>';
+      return '<div class="cmt-empty">' + t(emptyKey || 'cmt.empty') + '</div>';
     }
     var me = FN && FN.currentName ? FN.currentName() : '';
-    return comments.map(function (c) { return renderItem(c, me); }).join('');
+    var ctx = {
+      me: me,
+      logged: !!(FN && FN.isLoggedIn && FN.isLoggedIn()),
+      guest: isGuest(),
+      children: {}
+    };
+    var roots = [];
+    var idSet = {};
+    comments.forEach(function (c) { idSet[String(c.id)] = true; });
+    comments.forEach(function (c) {
+      var pid = c.parentId ? String(c.parentId) : '';
+      if (pid && idSet[pid]) {
+        (ctx.children[pid] = ctx.children[pid] || []).push(c);
+      } else {
+        roots.push(c);
+      }
+    });
+
+    function walk(c, depth) {
+      var kids = ctx.children[String(c.id)] || [];
+      var html = '<div class="cmt-node' + (depth ? ' cmt-node-child' : '') + '">' + renderItem(c, ctx);
+      if (kids.length) {
+        html += '<div class="cmt-children">' + kids.map(function (k) { return walk(k, depth + 1); }).join('') + '</div>';
+      }
+      html += '</div>';
+      return html;
+    }
+    return roots.map(function (c) { return walk(c, 0); }).join('');
   }
 
   /* 渲染输入框（登录态） */
@@ -157,17 +194,22 @@
     });
   }
 
-  /* 主挂载函数 */
-  function mount(container, post) {
-    if (!container || !post) return;
+  /* 主挂载函数
+   * container: 容器节点
+   * target: 文章 { issueNumber, slug } 或题目 { quizId, slug }
+   * opts: { titleKey, emptyKey } 可选，用于题库讨论区等场景
+   */
+  function mount(container, target, opts) {
+    if (!container || !target) return;
+    opts = opts || {};
 
-    /* 所有文章都开放评论（不再区分内置 vs 用户笔记） */
+    /* 所有文章 / 题目都开放评论（不再区分内置 vs 用户笔记） */
     var pendingImages = [];   /* 待发表的图片 dataURL */
     var pendingFiles = [];    /* 待发表的本机附件 */
 
     container.innerHTML =
       '<section class="comments-block" id="commentsBlock">' +
-      '  <h3 class="cmt-title">' + t('cmt.title') + ' <span class="cmt-count" id="cmtCount"></span></h3>' +
+      '  <h3 class="cmt-title">' + t(opts.titleKey || 'cmt.title') + ' <span class="cmt-count" id="cmtCount"></span></h3>' +
       renderComposer() +
       '  <div class="cmt-list" id="cmtList"><div class="cmt-loading">' + t('cmt.loading') + '</div></div>' +
       '</section>';
@@ -194,8 +236,8 @@
     /* 拉取并渲染评论列表 */
     async function refresh() {
       try {
-        var comments = await FN.fetchComments(post);
-        listBox.innerHTML = renderList(comments);
+        var comments = await FN.fetchComments(target);
+        listBox.innerHTML = renderList(comments, opts.emptyKey);
         countBox.textContent = comments.length ? t('cmt.count', { n: comments.length }) : '';
       } catch (e) {
         listBox.innerHTML = '<div class="cmt-empty">' + t('cmt.loadFail', { msg: esc(e && e.message ? e.message : t('cmt.networkError')) }) + '</div>';
@@ -203,16 +245,85 @@
     }
     refresh();
 
-    /* 删除评论：作者本人可见的「删除」按钮，二次确认后调用 deleteComment */
+    /* 评论区事件委托：回复 / 取消回复 / 发送回复 / 删除 */
     listBox.addEventListener('click', async function (e) {
-      var btn = e.target.closest ? e.target.closest('.cmt-del-btn') : null;
+      var node = e.target;
+
+      /* 打开回复框 */
+      var replyBtn = node.closest ? node.closest('.cmt-reply-btn') : null;
+      if (replyBtn) {
+        var parentId = replyBtn.getAttribute('data-id');
+        var uname = replyBtn.getAttribute('data-user') || '';
+        var item = replyBtn.closest('.cmt-item');
+        listBox.querySelectorAll('.cmt-reply-form').forEach(function (f) { f.remove(); });
+        if (item) {
+          item.insertAdjacentHTML('afterend',
+            '<div class="cmt-reply-form" data-parent="' + esc(parentId) + '">' +
+            '  <textarea class="cmt-input cmt-reply-input" rows="2" maxlength="500" placeholder="' +
+            esc(t('cmt.replyPlaceholder', { name: uname })) + '"></textarea>' +
+            '  <div class="cmt-reply-actions">' +
+            '    <button type="button" class="btn ghost sm cmt-reply-cancel">' + t('cmt.cancelReply') + '</button>' +
+            '    <button type="button" class="btn primary sm cmt-reply-send" data-parent="' + esc(parentId) + '">' + t('cmt.replySubmit') + '</button>' +
+            '  </div>' +
+            '  <div class="cmt-state cmt-reply-state"></div>' +
+            '</div>');
+          var box = item.nextElementSibling;
+          var ta = box && box.querySelector('.cmt-reply-input');
+          if (ta) ta.focus();
+        }
+        return;
+      }
+
+      /* 取消回复 */
+      var cancelBtn = node.closest ? node.closest('.cmt-reply-cancel') : null;
+      if (cancelBtn) {
+        var form0 = cancelBtn.closest('.cmt-reply-form');
+        if (form0) form0.remove();
+        return;
+      }
+
+      /* 发送回复 */
+      var sendBtn = node.closest ? node.closest('.cmt-reply-send') : null;
+      if (sendBtn) {
+        var form = sendBtn.closest('.cmt-reply-form');
+        var ta2 = form ? form.querySelector('.cmt-reply-input') : null;
+        var pid = sendBtn.getAttribute('data-parent');
+        var val = ta2 ? ta2.value.trim() : '';
+        var stateEl = form ? form.querySelector('.cmt-reply-state') : null;
+        if (!val) {
+          if (stateEl) stateEl.textContent = t('cmt.replyNeedContent');
+          return;
+        }
+        sendBtn.disabled = true;
+        sendBtn.textContent = t('cmt.posting');
+        try {
+          await FN.postComment(target, val, [], pid);
+          refresh();
+        } catch (err) {
+          var m2 = err && err.message ? err.message : t('cmt.postFail');
+          if (m2 === 'need-login') {
+            if (stateEl) stateEl.textContent = t('cmt.sessionExpired');
+            if (FN && FN.openAuthModal) {
+              FN.openAuthModal('login', function () { mount(container, target, opts); });
+            }
+          } else if (stateEl) {
+            stateEl.textContent = '⚠ ' + m2;
+          }
+          sendBtn.disabled = false;
+          sendBtn.textContent = t('cmt.replySubmit');
+        }
+        return;
+      }
+
+      /* 删除评论 */
+      var btn = node.closest ? node.closest('.cmt-del-btn') : null;
       if (!btn) return;
       var commentId = btn.getAttribute('data-id');
       if (!window.confirm(t('cmt.confirmDel'))) return;
       btn.disabled = true;
       btn.textContent = t('cmt.deleting');
       try {
-        await FN.deleteComment(post, commentId);
+        await FN.deleteComment(target, commentId);
         refresh();
       } catch (err) {
         var msg = err && err.message ? err.message : t('cmt.delFail');
@@ -228,7 +339,7 @@
       loginBtn.addEventListener('click', function (e) {
         e.preventDefault();
         if (FN && FN.openAuthModal) {
-          FN.openAuthModal('login', function () { mount(container, post); refresh(); });
+          FN.openAuthModal('login', function () { mount(container, target, opts); refresh(); });
         } else {
           location.href = 'auth.html';
         }
@@ -304,20 +415,17 @@
         submitBtn.textContent = t('cmt.posting');
         if (stateBox) stateBox.textContent = '';
         try {
-          /* 远端走 Worker 时只发图片，文件留本机降级 */
-          var useRemote = post.issueNumber && FN.isRemote();
-          var imagesToSend = useRemote ? pendingImages.slice() : pendingImages.slice();
-          await FN.postComment(post, text, imagesToSend);
+          await FN.postComment(target, text, pendingImages.slice());
 
-          /* 文件类附件仅在本机降级模式下保存（远端不支持，体积过大） */
+          /* 文件类附件仅在本机保存（远端不支持，体积过大） */
           if (pendingFiles.length) {
             try {
-              /* 把文件附加到本机降级评论（即使远端也写一份本机备份） */
               var all = {};
               try { all = JSON.parse(localStorage.getItem('fn-local-comments') || '{}'); } catch (e) {}
-              var key = post.issueNumber || post.slug;
+              var key = target.quizId ? ('quiz:' + target.quizId) : (target.issueNumber || target.slug);
               var arr = Array.isArray(all[key]) ? all[key] : [];
-              if (arr[0]) arr[0].files = pendingFiles.slice();
+              /* 本机列表按时间顺序追加，最新一条在末尾 */
+              if (arr.length) arr[arr.length - 1].files = pendingFiles.slice();
               all[key] = arr;
               localStorage.setItem('fn-local-comments', JSON.stringify(all));
             } catch (e) {}
@@ -334,7 +442,7 @@
           if (msg === 'need-login') {
             if (stateBox) stateBox.textContent = t('cmt.sessionExpired');
             if (FN && FN.openAuthModal) {
-              FN.openAuthModal('login', function () { mount(container, post); refresh(); });
+              FN.openAuthModal('login', function () { mount(container, target, opts); refresh(); });
             }
           } else {
             if (stateBox) { stateBox.textContent = '⚠ ' + msg; stateBox.className = 'cmt-state err'; }

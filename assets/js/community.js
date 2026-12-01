@@ -555,33 +555,48 @@
     } catch (e) {}
   }
 
-  /* 拉取某文章的评论列表。
-   *  - 远端有 issueNumber → 走 Worker
-   *  - 内置笔记（无 issueNumber）→ 走本机 localStorage（仅本人可见）
+  /* 评论目标：文章用 issueNumber / slug；题库题目用 quizId。
+     统一成 { key, endpoint }，远端和本机降级共用一套读写逻辑。 */
+  function commentKey(target) {
+    if (!target) return '';
+    if (target.quizId) return 'quiz:' + target.quizId;
+    return target.issueNumber || target.slug || '';
+  }
+  function commentEndpoint(target) {
+    if (target && target.quizId) {
+      return '/api/quiz/' + encodeURIComponent(target.quizId) + '/comments';
+    }
+    return '/api/posts/' + target.issueNumber + '/comments';
+  }
+  function isRemoteTarget(target) {
+    return !!(state.usingRemote && (target.quizId || target.issueNumber));
+  }
+
+  /* 拉取评论列表。
+   *  - 远端：文章 / 题目都走 Worker
+   *  - 内置笔记或 Worker 不可达 → 本机 localStorage（仅本人可见）
    */
-  async function fetchComments(post) {
-    var num = post && post.issueNumber;
-    if (num && state.usingRemote) {
+  async function fetchComments(target) {
+    var key = commentKey(target);
+    if (!key) return [];
+    if (isRemoteTarget(target)) {
       try {
-        var data = await api('/api/posts/' + num + '/comments');
+        var data = await api(commentEndpoint(target));
         return data.comments || [];
       } catch (e) {
         if (!(e && e.network)) throw e;
-        /* 远端挂了：远端有 issueNumber 的文章也降级到本机 */
-        return loadLocalComments(num || post.slug);
+        return loadLocalComments(key);
       }
     }
-    /* 内置笔记 / 降级模式：本机存储 */
-    return loadLocalComments(num || post.slug);
+    return loadLocalComments(key);
   }
 
-  /* 发表评论。
-   *  - 游客/未登录时抛错，由调用方弹登录框
-   *  - 远端 Worker 负责双重限流，前端只做体验层防抖（60s 内同文重复点提示）
-   *  - images: 已压缩的 dataURL 数组（≤3 张，≤400KB/张）
+  /* 发表评论 / 回复。
+   *  - 游客/未登录时抛 need-login，由调用方弹登录框
+   *  - parentId 非空表示回复某条评论
    */
-  async function postComment(post, text, images) {
-    var key = post && (post.issueNumber || post.slug);
+  async function postComment(target, text, images, parentId) {
+    var key = commentKey(target);
     if (!key) throw new Error(t('c.errNoPost'));
     var clean = String(text == null ? '' : text).trim();
     var safeImages = Array.isArray(images) ? images.filter(function (s) {
@@ -589,40 +604,38 @@
     }).slice(0, 3) : [];
     if (!clean && safeImages.length === 0) throw new Error(t('c.errCommentNeedContent'));
     if (clean.length > 500) throw new Error(t('c.errCommentTooLong'));
+    var pid = parentId ? String(parentId) : '';
 
-    /* 远端有 issueNumber → 走 Worker */
-    if (post.issueNumber && state.usingRemote) {
+    /* 远端 → 走 Worker */
+    if (isRemoteTarget(target)) {
       if (!state.token) throw new Error('need-login');
-      var data = await api('/api/posts/' + post.issueNumber + '/comments', {
-        method: 'POST', body: { text: clean, images: safeImages }
+      var data = await api(commentEndpoint(target), {
+        method: 'POST', body: { text: clean, images: safeImages, parentId: pid || undefined }
       });
       return data;
     }
-    /* 降级：写本机（内置笔记走这里） */
+    /* 降级：写本机 */
     var list = loadLocalComments(key);
-    list.unshift({
-      id: 'local-' + Date.now(),
+    list.push({
+      id: 'local-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
       user: state.name || '我',
       text: clean,
       images: safeImages,
       at: Date.now(),
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
+      parentId: pid || null
     });
     saveLocalComments(key, list);
     return { ok: true };
   }
 
-  /* 删除评论：仅本人可删（Worker 服务端从 token 校验身份）
-   *  - 远端有 issueNumber + 已登录 → 走 Worker DELETE
-   *  - 本机降级（内置笔记）→ 直接从 localStorage 数组移除
-   */
-  async function deleteComment(post, commentId) {
-    var key = post && (post.issueNumber || post.slug);
+  /* 删除评论：仅本人可删；已有回复的评论暂不允许删除 */
+  async function deleteComment(target, commentId) {
+    var key = commentKey(target);
     if (!key) throw new Error(t('c.errNoPost'));
 
-    /* 远端：有 issueNumber 且已登录 → 走 Worker */
-    if (post.issueNumber && state.usingRemote && state.token) {
-      var data = await api('/api/posts/' + post.issueNumber + '/comments/' + commentId, { method: 'DELETE' });
+    if (isRemoteTarget(target) && state.token) {
+      var data = await api(commentEndpoint(target) + '/' + encodeURIComponent(commentId), { method: 'DELETE' });
       return data;
     }
 
@@ -630,8 +643,9 @@
     var list = loadLocalComments(key);
     var idx = list.findIndex(function (c) { return String(c.id) === String(commentId); });
     if (idx === -1) throw new Error(t('c.errCommentNotFound'));
-    /* 仅本人可删：按本机 user 字段判断 */
     if (list[idx].user !== state.name) throw new Error(t('c.errCommentNotMine'));
+    var hasChildren = list.some(function (c) { return String(c.parentId) === String(commentId); });
+    if (hasChildren) throw new Error(t('c.errHasReplies'));
     list.splice(idx, 1);
     saveLocalComments(key, list);
     return { ok: true };
