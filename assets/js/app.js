@@ -433,7 +433,6 @@
       list.forEach(function (p, i) {
         var active = p.slug === activeSlug ? ' active' : '';
         html += '<a class="nav-item' + active + '" href="#/post/' + esc(p.slug) + '" title="' + esc(postTitle(p)) + '">' +
-          '<span class="idx">' + String(i + 1).padStart(2, '0') + '</span>' +
           '<span>' + esc(postTitle(p)) + '</span></a>';
       });
       html += '</div></details></div>';
@@ -577,7 +576,6 @@
     html += '<div class="cat-grid">' + cats.map(function (c, i) {
       var n = POSTS.filter(function (p) { return majorOf(p) === c; }).length;
       return '<button class="cat-tile' + (state.major === c ? ' on' : '') + '" type="button" data-cattile="' + esc(c) + '">' +
-        '<span class="cat-idx">0' + (i + 1) + '</span>' +
         '<b>' + esc(majorLabel(c)) + '</b><span>' + n + t('home.catNotes') + '</span></button>';
     }).join('') + '</div>';
 
