@@ -4142,6 +4142,10 @@ html[data-theme="dark"] .tok-sel { color: #ff7b72; }
 }
 .feed-streak svg { width: 16px; height: 16px; color: var(--accent); }
 
+/* ==========================================================================
+   v3 ENHANCE — 阅读页 + 学习圈 视觉升级
+   ========================================================================== */
+
 /* ---------- 浮动工具条（文章阅读页） ---------- */
 .reader-toolbar {
   position: fixed; right: 18px; bottom: 90px;
@@ -4156,9 +4160,235 @@ html[data-theme="dark"] .tok-sel { color: #ff7b72; }
   cursor: pointer; color: var(--muted);
   transition: all .15s var(--ease);
   box-shadow: var(--shadow-md);
+  position: relative;
 }
 .reader-toolbar button:hover { color: var(--accent); border-color: var(--accent); transform: translateY(-2px); }
+.reader-toolbar button.on { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 .reader-toolbar button svg { width: 18px; height: 18px; }
+.reader-toolbar .rt-divider { width: 24px; height: 1px; background: var(--line); align-self: center; margin: 2px 0; }
+.reader-toolbar .fs-group { display: flex; gap: 4px; }
+.reader-toolbar .fs-group button { width: 34px; height: 34px; border-radius: 10px; font-weight: 700; font-size: 13px; }
+.reader-toolbar [data-tip]::after {
+  content: attr(data-tip);
+  position: absolute; right: 46px; top: 50%; transform: translateY(-50%);
+  padding: 3px 8px; border-radius: 6px; background: var(--text); color: var(--bg);
+  font-size: 11px; white-space: nowrap; opacity: 0; pointer-events: none;
+  transition: opacity .15s;
+}
+.reader-toolbar [data-tip]:hover::after { opacity: 1; }
+
+/* ---------- KaTeX 公式卡片化 ---------- */
+.prose .katex-display {
+  margin: 22px 0 !important;
+  padding: 18px 22px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  display: block;
+  text-align: center;
+  font-size: 1.1em;    /* 比正文大 10% */
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.prose .katex-display .katex { font-size: 1.2em; }
+.prose :not(.katex-display) .katex { color: var(--text); }
+
+/* ---------- pager 分类色条 ---------- */
+.pager a[data-major] { position: relative; overflow: hidden; }
+.pager a[data-major]::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+  background: var(--accent); opacity: .8;
+}
+.pager a[data-major="gongke"]::before { background: #2F5AF5; }
+.pager a[data-major="yingyu"]::before { background: #00A97E; }
+.pager a[data-major="shuxue"]::before { background: #F5A524; }
+.pager a[data-major="bianchenggyuyan"]::before { background: #8A4FFF; }
+
+/* ---------- 阅读模式：隐藏侧栏 & TOC ---------- */
+html[data-reader-mode="focus"] .toc { display: none !important; }
+html[data-reader-mode="focus"] .article-layout { grid-template-columns: minmax(0, 1fr); }
+html[data-reader-mode="focus"] .sidebar-wrap,
+html[data-reader-mode="focus"] .sidebar-main { display: none !important; }
+html[data-reader-mode="focus"] .article-layout { max-width: 780px; margin: 0 auto; }
+
+/* ---------- 学习圈：头像 + 昵称 + 点赞心跳 ---------- */
+.feed-avatar {
+  width: 36px; height: 36px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent);
+  display: grid; place-items: center;
+  font-size: 13px; font-weight: 700;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.feed-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.feed-card-head-row { display: flex; align-items: center; gap: 12px; }
+.feed-card-head-meta { display: flex; flex-direction: column; gap: 2px; }
+.feed-nickname { font-weight: 600; color: var(--text); font-size: 14px; }
+.feed-time-small { color: var(--muted); font-size: 12px; }
+
+/* 动态流操作栏 */
+.feed-card-actions {
+  display: flex; gap: 14px; margin-top: 12px; padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+.feed-action-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 10px; border-radius: 99px;
+  border: 1px solid transparent; background: transparent;
+  color: var(--muted); font-size: 12.5px; cursor: pointer;
+  transition: all .15s var(--ease);
+}
+.feed-action-btn:hover { color: var(--accent); background: var(--accent-soft); }
+.feed-action-btn svg { width: 15px; height: 15px; }
+.feed-action-btn.liked { color: var(--danger); }
+.feed-action-btn.liked svg { animation: heart-beat .4s ease; }
+@keyframes heart-beat {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.35); }
+  60% { transform: scale(0.9); }
+  100% { transform: scale(1); }
+}
+
+/* 九宫格图片 */
+.feed-imgs.grid-9 {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px;
+}
+.feed-imgs.grid-9 a { aspect-ratio: 1; display: block; border-radius: 8px; overflow: hidden; }
+.feed-imgs.grid-9 img { width: 100%; height: 100%; object-fit: cover; transition: transform .2s; }
+.feed-imgs.grid-9 a:hover img { transform: scale(1.04); }
+
+/* 关联笔记卡片 */
+.feed-note-card {
+  display: flex; align-items: center; gap: 10px;
+  margin-top: 10px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg-soft); text-decoration: none; color: inherit;
+  transition: all .18s var(--ease);
+}
+.feed-note-card:hover { border-color: var(--accent); background: var(--accent-soft); }
+.feed-note-card .fnc-icon {
+  width: 32px; height: 32px; border-radius: 8px;
+  background: var(--accent-soft); color: var(--accent);
+  display: grid; place-items: center; flex-shrink: 0;
+}
+.feed-note-card .fnc-info { flex: 1; min-width: 0; }
+.feed-note-card .fnc-title { font-size: 13px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feed-note-card .fnc-cat { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+/* 打卡徽章 */
+.feed-checkin-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 12px; border-radius: 99px;
+  background: var(--success-soft); color: var(--success);
+  font-size: 12.5px; font-weight: 600;
+  border: 1px solid rgba(0, 169, 126, 0.25);
+}
+.feed-checkin-badge svg { width: 14px; height: 14px; }
+.feed-checkin-badge.pop { animation: checkin-pop .6s ease; }
+@keyframes checkin-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.15); }
+  70% { transform: scale(0.96); }
+  100% { transform: scale(1); }
+}
+
+/* ---------- 学习圈右侧栏：热力图 + 排行 ---------- */
+.feed-hero-layout {
+  display: grid; grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 32px; align-items: start;
+}
+@media (max-width: 1180px) { .feed-hero-layout { grid-template-columns: 1fr; } }
+
+.feed-side-card {
+  border: 1px solid var(--line); border-radius: 12px;
+  background: var(--bg-elev); padding: 16px;
+  box-shadow: var(--shadow-sm);
+}
+.feed-side-card + .feed-side-card { margin-top: 14px; }
+.feed-side-card h3 {
+  font-size: 13px; font-weight: 700; color: var(--text);
+  margin: 0 0 12px; display: flex; align-items: center; gap: 6px;
+}
+.feed-side-card h3 svg { width: 14px; height: 14px; color: var(--accent); }
+
+/* GitHub 风格热力图 */
+.heatmap {
+  display: flex; gap: 3px; flex-wrap: wrap;
+}
+.heatmap .hm-cell {
+  width: 13px; height: 13px; border-radius: 2px;
+  background: var(--line-soft);
+  transition: transform .12s;
+}
+.heatmap .hm-cell:hover { transform: scale(1.25); }
+.heatmap .hm-cell.l1 { background: rgba(47, 90, 245, 0.2); }
+.heatmap .hm-cell.l2 { background: rgba(47, 90, 245, 0.42); }
+.heatmap .hm-cell.l3 { background: rgba(47, 90, 245, 0.65); }
+.heatmap .hm-cell.l4 { background: var(--accent); }
+.heatmap-legend {
+  display: flex; align-items: center; gap: 4px; margin-top: 10px;
+  font-size: 11px; color: var(--muted);
+}
+.heatmap-legend .hm-cell { width: 11px; height: 11px; }
+
+/* 连续打卡统计 */
+.feed-streak-big {
+  display: flex; align-items: baseline; gap: 6px;
+}
+.feed-streak-big b { font-size: 28px; font-weight: 800; color: var(--accent); font-family: var(--mono); }
+.feed-streak-big span { font-size: 12px; color: var(--muted); }
+.feed-total-days { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+/* 学习时长排行 */
+.feed-rank-list { display: flex; flex-direction: column; gap: 10px; }
+.feed-rank-item {
+  display: flex; align-items: center; gap: 10px;
+}
+.feed-rank-no {
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--bg-soft); color: var(--muted);
+  font-size: 11px; font-weight: 700;
+  display: grid; place-items: center; flex-shrink: 0;
+}
+.feed-rank-item:nth-child(1) .feed-rank-no { background: #FFD700; color: #8B6914; }
+.feed-rank-item:nth-child(2) .feed-rank-no { background: #C0C0C0; color: #555; }
+.feed-rank-item:nth-child(3) .feed-rank-no { background: #CD7F32; color: #5C3B14; }
+.feed-rank-name { flex: 1; font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feed-rank-bar {
+  width: 70px; height: 6px; background: var(--line-soft);
+  border-radius: 3px; overflow: hidden; flex-shrink: 0;
+}
+.feed-rank-bar > span { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.feed-rank-val { font-size: 11px; color: var(--muted); width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* 发帖框展开增强 */
+.feed-composer.expanded .feed-input { min-height: 140px; }
+.feed-composer.expanded .feed-tools { border-top: 1px solid var(--line-soft); padding-top: 10px; margin-top: 10px; }
+
+/* 动态两栏主区 */
+.feed-main-col { min-width: 0; }
+.feed-side-col { width: 280px; flex-shrink: 0; }
+
+/* ---------- 打印模式 ---------- */
+@media print {
+  .reader-toolbar,
+  .toc-fab,
+  .toc-drawer,
+  .progress-fab,
+  .sidebar-wrap,
+  .sidebar-main,
+  .article-layout > aside.toc,
+  .feed-side-col,
+  .feed-hero,
+  .feed-composer,
+  .feed-card-actions,
+  .page-head,
+  .topbar,
+  .app-side { display: none !important; }
+  .article-layout { grid-template-columns: 1fr !important; max-width: 100% !important; }
+  .prose { max-width: 100% !important; font-size: 12pt !important; }
+  body { background: white !important; }
+}
 
 /* ---------- 响应式：375px 下不允许横向滚动 ---------- */
 @media (max-width: 375px) {

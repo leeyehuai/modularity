@@ -252,12 +252,34 @@
     if (btn) btn.addEventListener('click', function () { openRelatedPicker(post, list || []); });
   }
 
+  /* 按标签匹配推荐相关笔记（取 tag 交集最多的前 n 条） */
+  function relatedByTags(post, n) {
+    var mine = {}; (post.tags || []).forEach(function (t) { mine[t] = true; });
+    if (!Object.keys(mine).length) return [];
+    var scored = POSTS.filter(function (p) { return p.slug !== post.slug; }).map(function (p) {
+      var s = 0; (p.tags || []).forEach(function (t) { if (mine[t]) s++; });
+      if (majorOf(post) && majorOf(p) === majorOf(post)) s += 0.5;
+      return { post: p, score: s };
+    }).filter(function (x) { return x.score > 0; })
+      .sort(function (a, b) { return b.score - a.score; });
+    return scored.slice(0, n || 3).map(function (x) {
+      return { slug: x.post.slug, title: postTitle(x.post), auto: true };
+    });
+  }
+
   function mountRelated(post) {
     renderRelated(post, []);
-    if (!FN || !FN.fetchRelated) return;
+    var autoList = relatedByTags(post, 3);
+    if (!FN || !FN.fetchRelated) { renderRelated(post, autoList); return; }
     FN.fetchRelated(post.slug).then(function (list) {
-      renderRelated(post, list || []);
-    }).catch(function () {});
+      var manual = (list || []).filter(function (x) { return x && x.slug; });
+      var merged = manual.slice();
+      var haveSlugs = {}; manual.forEach(function (x) { haveSlugs[x.slug] = true; });
+      autoList.forEach(function (a) {
+        if (!haveSlugs[a.slug] && merged.length < 5) merged.push(a);
+      });
+      renderRelated(post, merged);
+    }).catch(function () { renderRelated(post, autoList); });
   }
 
   function openRelatedPicker(post, current) {
@@ -1118,11 +1140,12 @@
         : '');
 
     html += '<nav class="pager">';
+    var majorSlugMap = { '工科': 'gongke', '英语': 'yingyu', '数学': 'shuxue', '编程语言': 'bianchenggyuyan' };
     html += prev
-      ? '<a href="#/post/' + esc(prev.slug) + '"><span class="dir">' + t('art.prev') + '</span><span class="ttl">' + esc(postTitle(prev)) + '</span></a>'
+      ? '<a href="#/post/' + esc(prev.slug) + '" data-major="' + (majorSlugMap[majorOf(prev)] || '') + '"><span class="dir">' + t('art.prev') + '</span><span class="ttl">' + esc(postTitle(prev)) + '</span></a>'
       : '<a href="#/"><span class="dir">' + t('art.back') + '</span><span class="ttl">' + t('art.homeDir') + '</span></a>';
     html += next
-      ? '<a class="next" href="#/post/' + esc(next.slug) + '"><span class="dir">' + t('art.next') + '</span><span class="ttl">' + esc(postTitle(next)) + '</span></a>'
+      ? '<a class="next" href="#/post/' + esc(next.slug) + '" data-major="' + (majorSlugMap[majorOf(next)] || '') + '"><span class="dir">' + t('art.next') + '</span><span class="ttl">' + esc(postTitle(next)) + '</span></a>'
       : '<a class="next" href="#/"><span class="dir">' + t('art.backDir') + '</span><span class="ttl">' + t('art.homeDir') + '</span></a>';
     html += '</nav>';
 
@@ -1227,6 +1250,7 @@
     setFs(loadFs());
     buildMobileTocFab();
     buildProgressFab();
+    buildReaderToolbar();
     document.title = t('art.docTitle', { title: postTitle(post) });
     updateProgress();
 
@@ -1487,6 +1511,52 @@
     if (txt) txt.textContent = Math.round(pct * 100) + '%';
     /* 滚动超过 240px 才显示，避免刚进文章页就占位 */
     fab.classList.toggle('show', window.pageYOffset > 240);
+  }
+
+  /* ---------------- 浮动工具条（阅读模式 / 字号 / 回顶 / 打印） ---------------- */
+  function buildReaderToolbar() {
+    var old = document.getElementById('readerToolbar');
+    if (old) old.remove();
+    var tb = document.createElement('div');
+    tb.id = 'readerToolbar';
+    tb.className = 'reader-toolbar';
+    var curFs = loadFs();
+    var focusOn = document.documentElement.getAttribute('data-reader-mode') === 'focus';
+    tb.innerHTML =
+      '<button type="button" id="rtTop" data-tip="' + t('art.backToTop') + '" aria-label="' + t('art.backToTop') + '">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>' +
+      '</button>' +
+      '<div class="rt-divider"></div>' +
+      '<div class="fs-group" role="group">' +
+        '<button type="button" data-fs-act="s" data-tip="A-">A-</button>' +
+        '<button type="button" data-fs-act="m" class="' + (curFs === 'm' ? 'on' : '') + '" data-tip="A">A</button>' +
+        '<button type="button" data-fs-act="l" data-tip="A+">A+</button>' +
+      '</div>' +
+      '<div class="rt-divider"></div>' +
+      '<button type="button" id="rtFocus" class="' + (focusOn ? 'on' : '') + '" data-tip="' + t('art.readingMode') + '" aria-label="' + t('art.readingMode') + '">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></svg>' +
+      '</button>' +
+      '<button type="button" id="rtPrint" data-tip="' + t('art.print') + '" aria-label="' + t('art.print') + '">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></svg>' +
+      '</button>';
+    document.body.appendChild(tb);
+
+    tb.querySelector('#rtTop').addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    tb.querySelector('.fs-group').addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-fs-act]');
+      if (!btn) return;
+      var lv = btn.getAttribute('data-fs-act');
+      setFs(lv);
+      tb.querySelectorAll('.fs-group button').forEach(function (b) {
+        b.classList.toggle('on', b.getAttribute('data-fs-act') === lv);
+      });
+    });
+    tb.querySelector('#rtFocus').addEventListener('click', function () {
+      var on = document.documentElement.getAttribute('data-reader-mode') === 'focus';
+      document.documentElement.setAttribute('data-reader-mode', on ? '' : 'focus');
+      this.classList.toggle('on', !on);
+    });
+    tb.querySelector('#rtPrint').addEventListener('click', function () { window.print(); });
   }
 
   /* ---------------- quiz（题库与自动测评） ---------------- */

@@ -134,6 +134,16 @@
       'feed.emptyTitle': '学习圈还是一片空白',
       'feed.emptyHint': '第一个发布者就是「今日榜样」，来写下今天学了什么吧。',
       'feed.emptyCta': '去发布',
+      'feed.relatedNote': '关联笔记',
+      'feed.todayCheckin': '今日打卡',
+      'feed.checkedIn': '已打卡 ✓',
+      'feed.notChecked': '今天还没打卡哦',
+      'feed.doCheckin': '立即打卡',
+      'feed.streakTitle': '连续打卡',
+      'feed.streakDays': '天',
+      'feed.totalDays': '累计打卡 {n} 天',
+      'feed.activity': '学习活跃度',
+      'feed.weekRank': '本周学习时长榜',
 
       /* 笔记互链 */
       'note.none': '（不关联笔记）',
@@ -221,6 +231,8 @@
       'art.copied': '已复制',
       'art.fontSize': '字号',
       'art.backToTop': '回到顶部',
+      'art.readingMode': '专注阅读',
+      'art.print': '打印 / 导出 PDF',
       'art.docTitle': '{title} · 模块笔记',
 
       /* 关于页 */
@@ -942,6 +954,16 @@
       'feed.emptyTitle': 'The study circle is still empty',
       'feed.emptyHint': 'Be the first to post — the "today’s role model". Write what you learned today.',
       'feed.emptyCta': 'Post now',
+      'feed.relatedNote': 'Linked note',
+      'feed.todayCheckin': 'Today',
+      'feed.checkedIn': 'Checked in ✓',
+      'feed.notChecked': 'Not checked in yet',
+      'feed.doCheckin': 'Check in now',
+      'feed.streakTitle': 'Streak',
+      'feed.streakDays': 'days',
+      'feed.totalDays': '{n} total check-ins',
+      'feed.activity': 'Activity',
+      'feed.weekRank': 'This week hours',
 
       /* Note links */
       'note.none': '(No linked note)',
@@ -1029,6 +1051,8 @@
       'art.copied': 'Copied',
       'art.fontSize': 'Font size',
       'art.backToTop': 'Back to top',
+      'art.readingMode': 'Focus mode',
+      'art.print': 'Print / PDF',
       'art.docTitle': '{title} · Module Notes',
 
       /* About page */
