@@ -592,10 +592,10 @@
   }
 
   /* ================= 给所有 AI 输出块自动挂 TTS 按钮 =================
-     容器选择器：.result-text / .ai-output / .quiz-ai-result / .ai-chat-msg / .ai-explain-box
+     容器选择器：.ai-body / .result-text / .ai-output / .quiz-ai-result / .ai-chat-msg / .ai-explain-box
      只要有文本内容就自动在末尾挂 🔊 按钮 + 语音下拉 */
   function attachGlobalTtsButtons() {
-    var targets = '.result-text, .ai-output, .quiz-ai-result, .ai-chat-msg, .ai-explain-box';
+    var targets = '.ai-body, .result-text, .ai-output, .quiz-ai-result, .ai-chat-msg, .ai-explain-box';
     try {
       var mo = new MutationObserver(function (mutations) {
         var nodes = [];

@@ -2043,74 +2043,87 @@ export default {
         const rlIp = rateLimit(`tts:ip:${ip}`, 60000, 10);
         if (!rlIp.ok && !rlUser.ok) return error(`语音合成太频繁，请 ${Math.max(rlIp.retryAfter || 60, rlUser.retryAfter || 60)} 秒后再试`, 429);
 
-        /* 语音映射：前端 BV001 → 豆包 BV001_streaming，兼容 DeepSeek 名 */
+        /* 语音映射：前端 → 豆包 2.0 voice_type */
         const volcMap = {
-          BV001: 'BV001_streaming', female: 'BV001_streaming',
-          BV002: 'BV002_streaming', male:   'BV002_streaming',
-          BV003: 'BV003_streaming', kid:    'BV003_streaming',
-          deepseek_tts_sequel: 'BV001_streaming',
-          deepseek_tts_hero:   'BV002_streaming',
-          deepseek_tts_journey:'BV003_streaming'
+          BV001: 'zh_female_vv_uranus_bigtts', female: 'zh_female_vv_uranus_bigtts',     // Vivi 2.0 温柔女声
+          BV002: 'zh_male_m191_uranus_bigtts',   male:   'zh_male_m191_uranus_bigtts',   // 云舟 2.0 磁性男声
+          BV003: 'zh_female_tuanzi_uranus_bigtts', kid:  'zh_female_tuanzi_uranus_bigtts', // 团子 2.0 童声
+          deepseek_tts_sequel: 'zh_female_vv_uranus_bigtts',
+          deepseek_tts_hero:   'zh_male_m191_uranus_bigtts',
+          deepseek_tts_journey:'zh_female_tuanzi_uranus_bigtts'
         };
-        const voiceType = volcMap[voice] || 'BV001_streaming';
+        const voiceType = volcMap[voice] || 'zh_female_vv_uranus_bigtts';
 
         try {
-          const token = env.VOLC_TTS_TOKEN;
-          const apiKey = env.VOLC_API_KEY;
+          const token = env.VOLC_TTS_TOKEN || env.VOLC_ACCESS_KEY;
           const appid = env.VOLC_TTS_APPID || env.VOLC_APPID;
-          if (!token && !apiKey) {
-            return new Response(JSON.stringify({ error: '语音合成暂未启用' }), { headers: { 'Content-Type': 'application/json' }, status: 503 });
+          if (!token || !appid) {
+            return new Response(JSON.stringify({ error: '语音合成暂未配置（缺少 VOLC_TTS_APPID 或 VOLC_TTS_TOKEN）' }), { headers: { 'Content-Type': 'application/json' }, status: 503 });
           }
 
           const volcBody = JSON.stringify({
-            app: { appid: appid || 'default', cluster: 'volcano_tts' },
             user: { uid: 'fn-user' },
-            audio: { voice_type: voiceType, encoding: 'mp3', speed_ratio: 1.0 },
-            request: { reqid: `fn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, text: plain, operation: 'query' }
+            req_params: {
+              text: plain,
+              speaker: voiceType,
+              audio_params: {
+                format: 'mp3',
+                sample_rate: 24000,
+                speech_rate: 0
+              }
+            }
           });
 
-          /* 新版控制台 API Key → V3 unidirectional (流式) */
-          if (apiKey) {
-            const v3Res = await fetch('https://openspeech.bytedance.com/api/v3/tts/unidirectional', {
+          /* 依次试：2.0 Resource-Id → 1.0 Resource-Id（新版控制台常用 2.0） */
+          const resourceIds = ['seed-tts-2.0', 'seed-tts-1.0'];
+          const allErrs = [];
+          for (const rid of resourceIds) {
+            const res = await fetch('https://openspeech.bytedance.com/api/v3/tts/unidirectional', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'X-Api-Key': apiKey, 'X-Api-Resource-Id': 'seed-tts-1.0' },
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Api-App-Id': String(appid),
+                'X-Api-Access-Key': token,
+                'X-Api-Resource-Id': rid
+              },
               body: volcBody
             });
-            if (v3Res.ok) {
-              const reader = v3Res.body.getReader();
-              const decoder = new TextDecoder();
-              let audioBase64 = '';
-              let done = false;
-              while (!done) {
-                const { value, done: d } = await reader.read();
-                done = d;
-                if (value) {
-                  const chunk = decoder.decode(value, { stream: true });
-                  for (const line of chunk.split('\n')) {
-                    const t = line.trim();
-                    if (!t) continue;
-                    try { const j = JSON.parse(t); if (j.code === 0 && j.data) audioBase64 += j.data; } catch (_) {}
-                  }
-                }
-              }
-              if (audioBase64) return new Response(base64ToArrayBuffer(audioBase64), { headers: { 'Content-Type': 'audio/mpeg' } });
+            if (!res.ok) {
+              const txt = await res.text();
+              const e = `${rid}: HTTP ${res.status} ${txt.slice(0, 200)}`;
+              allErrs.push(e);
+              console.warn('[TTS]', e);
+              continue;
             }
-          }
-
-          /* 老版控制台 token → V1 HTTP 非流式 */
-          if (token) {
-            const v1Res = await fetch('https://openspeech.bytedance.com/api/v1/tts', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer; ${token}` },
-              body: volcBody
-            });
-            if (v1Res.ok) {
-              const rj = await v1Res.json();
-              if (rj.code === 0 && rj.data) return new Response(base64ToArrayBuffer(rj.data), { headers: { 'Content-Type': 'audio/mpeg' } });
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
+            let rawText = '';
+            let done = false;
+            while (!done) {
+              const { value, done: d } = await reader.read();
+              done = d;
+              if (value) rawText += decoder.decode(value, { stream: true });
             }
-          }
+            console.warn('[TTS]', rid, 'raw length:', rawText.length, 'preview:', rawText.slice(0, 200));
 
-          return new Response(JSON.stringify({ error: '豆包语音合成不可用，请检查 API Key' }), { headers: { 'Content-Type': 'application/json' }, status: 502 });
+            /* V3 单向流式：可能返回 SSE 格式（带 data: 前缀）或纯 JSON，按 \n 分割后逐个解析 */
+            let audioBase64 = '';
+            for (const segment of rawText.split(/\n+/)) {
+              let t = segment.trim();
+              if (!t) continue;
+              /* SSE 格式会有 "data:" 前缀 */
+              if (t.startsWith('data:')) t = t.slice(5).trim();
+              if (!t) continue;
+              try {
+                const j = JSON.parse(t);
+                if (j.code === 0 && j.data) audioBase64 += j.data;
+                else if (j.code !== 0) allErrs.push(`${rid}: code=${j.code} ${j.message || ''}`);
+              } catch (_) { /* 非 JSON 段跳过 */ }
+            }
+            if (audioBase64) return new Response(base64ToArrayBuffer(audioBase64), { headers: { 'Content-Type': 'audio/mpeg' } });
+            allErrs.push(`${rid}: HTTP OK but no audio, raw=${rawText.slice(0, 300)}`);
+          }
+          return new Response(JSON.stringify({ error: '豆包语音合成不可用', details: allErrs }), { headers: { 'Content-Type': 'application/json' }, status: 502 });
         } catch (e) {
           return new Response(JSON.stringify({ error: '语音合成服务暂时不可用' }), { headers: { 'Content-Type': 'application/json' }, status: 502 });
         }
