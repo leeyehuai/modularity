@@ -17,6 +17,9 @@
 | ⚙️ 后端 Worker（API 服务） | https://notes-api.3229573185.workers.dev | ✅ 已运行 |
 | 🗄️ 文章数据库 | GitHub 私有仓库 `notes-db` 的 Issues | ✅ 已连通 |
 | 📁 前端源码仓库 | https://github.com/leeyehuai/modularity | ✅ Public |
+| 🎙️ 豆包语音合成控制台 | https://console.volcengine.com/speech/service/1000000 | ✅ 已开通 2.0 |
+| 💰 豆包语音消费账单 | https://console.volcengine.com/expense/bill/detail | 每月免费 10 万字符 |
+| 📊 豆包用量监控 | https://console.volcengine.com/speech/service/1000000 → 概览页右上角「费用」下拉 | 实时字符数 |
 
 ---
 
