@@ -631,31 +631,12 @@
   else document.addEventListener('DOMContentLoaded', attachGlobalTtsButtons);
 
   /* 全局 TTS 播放器状态 */
-  var ttsState = { audioCtx: null, source: null, currentEl: null, playing: false };
-  function decodePcm(buffer, sampleRate) {
-    /* PCM 16bit LE → Float32Array [-1, 1] */
-    var view = new DataView(buffer);
-    var len = buffer.byteLength / 2;
-    var out = new Float32Array(len);
-    for (var i = 0; i < len; i++) out[i] = view.getInt16(i * 2, true) / 32768;
-    return out;
-  }
-  function getAudioCtx() {
-    if (!ttsState.audioCtx) {
-      var AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      ttsState.audioCtx = new AC();
-    }
-    return ttsState.audioCtx;
-  }
+  var ttsState = { audio: null, currentEl: null, playing: false };
 
   /* TTS 语音合成：返回 Promise<{el, stop}> — el 是播放器 DOM，stop() 可中断 */
   function ttsSpeak(text, opts) {
     opts = opts || {};
     var voice = opts.voice || localStorage.getItem('fn-tts-voice') || 'BV001';
-    var sampleRate = 16000;
-    var ac = getAudioCtx();
-    if (!ac) { alert('当前浏览器不支持语音播放'); return Promise.reject(new Error('no-web-audio')); }
 
     /* 构建播放器 DOM */
     var el = document.createElement('div');
@@ -666,18 +647,15 @@
       '<select class="ttp-voice" title="语音">' +
       '  <option value="BV001">温柔女声</option>' +
       '  <option value="BV002">磁性男声</option>' +
-      '  <option value="BV003">童声</option>' +
-      '</select>';
+      '  <option value="BV003">活泼童声</option>' +
+      '</select>' +
+      '<audio preload="auto"></audio>';
 
-    /* 选择器保持用户上次选的 */
+    var audio = el.querySelector('audio');
+    audio.style.display = 'none';
+
     var sel = el.querySelector('.ttp-voice');
     sel.value = voice;
-    sel.addEventListener('change', function () {
-      localStorage.setItem('fn-tts-voice', sel.value);
-      if (ttsState.playing) { try { ttsState.source.stop(); } catch (e) {} ttsState.playing = false; }
-      /* 重新拉音频 */
-      ttsSpeak(text, { voice: sel.value });
-    });
 
     var playBtn = el.querySelector('.ttp-play');
     var wave = el.querySelector('.ttp-wave');
@@ -690,55 +668,68 @@
     }
 
     function stop() {
-      if (ttsState.source) { try { ttsState.source.stop(); } catch (e) {} }
-      ttsState.playing = false;
-      ttsState.currentEl = null;
+      if (ttsState.audio) { try { ttsState.audio.pause(); ttsState.audio.currentTime = 0; } catch (e) {} }
+      ttsState.playing = false; ttsState.currentEl = null;
       setLoading(false);
     }
 
-    playBtn.addEventListener('click', function () {
-      if (ttsState.playing && ttsState.currentEl === el) { stop(); return; }
-      if (loading) return;
-      /* 如果正在播别的，先停 */
-      if (ttsState.playing && ttsState.currentEl && ttsState.currentEl !== el) {
-        try { ttsState.source.stop(); } catch (e) {} ttsState.playing = false;
-      }
-      if (ac.state === 'suspended') ac.resume();
-
+    function fetchAndPlay() {
       setLoading(true);
+      /* 停掉之前的 */
+      if (ttsState.audio) { try { ttsState.audio.pause(); } catch (e) {} ttsState.playing = false; }
       fetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: String(text || '').slice(0, 2000), voice: sel.value })
       }).then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.arrayBuffer();
-      }).then(function (pcm) {
-        var float = decodePcm(pcm, sampleRate);
-        var buf = ac.createBuffer(1, float.length, sampleRate);
-        buf.copyToChannel(float, 0);
-        var src = ac.createBufferSource();
-        src.buffer = buf;
-        src.connect(ac.destination);
-        src.start(0);
-        ttsState.source = src;
+        return res.blob();
+      }).then(function (blob) {
+        var url = URL.createObjectURL(blob);
+        audio.src = url;
+        return audio.play();
+      }).then(function () {
+        ttsState.audio = audio;
         ttsState.currentEl = el;
         ttsState.playing = true;
         wave.classList.add('active');
         setLoading(false);
-        src.onended = function () {
-          ttsState.playing = false; ttsState.currentEl = null;
-          wave.classList.remove('active'); setLoading(false);
-        };
       }).catch(function (err) {
         setLoading(false);
         playBtn.querySelector('.ttp-ic').textContent = '🔇';
         console.warn('[TTS] failed:', err.message);
       });
+    }
+
+    audio.addEventListener('ended', function () {
+      ttsState.playing = false; ttsState.currentEl = null;
+      wave.classList.remove('active'); setLoading(false);
+    });
+    audio.addEventListener('error', function () {
+      setLoading(false);
+      playBtn.querySelector('.ttp-ic').textContent = '🔇';
+    });
+
+    playBtn.addEventListener('click', function () {
+      if (loading) return;
+      if (ttsState.playing && ttsState.currentEl === el) { stop(); return; }
+      if (!audio.src) fetchAndPlay();
+      else {
+        if (audio.paused) { audio.play(); ttsState.playing = true; wave.classList.add('active'); setLoading(false); }
+        else stop();
+      }
+    });
+
+    sel.addEventListener('change', function () {
+      localStorage.setItem('fn-tts-voice', sel.value);
+      audio.removeAttribute('src');
+      audio.load();
+      stop();
+      fetchAndPlay();
     });
 
     /* 自动触发一次播放 */
-    playBtn.click();
+    fetchAndPlay();
     return { el: el, stop: stop };
   }
 

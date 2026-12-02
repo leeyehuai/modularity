@@ -1,12 +1,12 @@
 {
-  "version": "v0.0.125-c95180f",
-  "shortHash": "c95180f",
-  "buildAt": "2026-12-02T14:09:48.647Z",
+  "version": "v0.0.126-004f163",
+  "shortHash": "004f163",
+  "buildAt": "2026-12-02T14:33:29.372Z",
   "files": {
     "index.html": 11764,
     "assets/css/style.css": 139411,
     "assets/js/app.js": 135634,
-    "assets/js/ai.js": 33103,
+    "assets/js/ai.js": 32508,
     "assets/js/i18n.js": 86086,
     "assets/js/community.js": 75431,
     "assets/js/feed.js": 24852,
