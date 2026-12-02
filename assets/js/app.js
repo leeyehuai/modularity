@@ -1127,7 +1127,6 @@
           '<button type="button" class="btn primary sm" id="editMine">' + t('art.editMine') + '</button></div>'
         : (post.isUserPost ? '<div class="owner-bar readonly"><span class="owner-note">' + t('art.ownerReadOnly') + '</span></div>' : '')) +
       '</header>' +
-      buildFontSizeCtrl() +
       '<div class="prose" id="prose">' + renderNoteLinks(post.content) + '</div>' +
       '<div id="aiBar"></div>' +
       (post.attachments && post.attachments.length

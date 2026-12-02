@@ -4156,11 +4156,17 @@ html[data-theme="dark"] .tok-sel { color: #ff7b72; }
    v3 ENHANCE — 阅读页 + 学习圈 视觉升级
    ========================================================================== */
 
-/* ---------- 浮动工具条（文章阅读页） ---------- */
+/* ---------- 浮动工具条（文章阅读页）
+   全端统一放左侧，避开右侧 TOC / toc-fab / AI 球 ---------- */
 .reader-toolbar {
-  position: fixed; right: 18px; bottom: 90px;
+  position: fixed; left: 14px; bottom: 120px;
   display: flex; flex-direction: column; gap: 6px;
   z-index: 100;
+}
+/* 极窄屏（≤640px）再往内挪，避免被 sidebar 打开时遮挡 */
+@media (max-width: 640px) {
+  .reader-toolbar { left: 8px; bottom: 110px; gap: 5px; }
+  .reader-toolbar button { width: 36px; height: 36px; }
 }
 .reader-toolbar button {
   width: 40px; height: 40px; border-radius: 50%;
