@@ -1249,8 +1249,8 @@
     setFs(loadFs());
     buildMobileTocFab();
     buildProgressFab();
-    var pagerNode = el.view.querySelector('.pager');
-    buildReaderToolbar(pagerNode);
+    var tocNode = el.view.querySelector('.toc');
+    buildReaderToolbar(tocNode);
     document.title = t('art.docTitle', { title: postTitle(post) });
     updateProgress();
 
@@ -1279,7 +1279,7 @@
     var list = prose.querySelectorAll('h2, h3');
     if (!list.length) { if (toc) toc.remove(); return; }
 
-    var html = '<div class="toc-title">' + t('art.toc') + '</div>';
+    var html = '<div class="toc-title">' + t('art.toc') + '</div><div class="toc-inner">';
     headings = [];
     tocLinks = [];
     /* 兼容性：同一文档内 heading id 必须唯一。
@@ -1297,6 +1297,7 @@
       html += '<a href="#/post/' + currentSlug() + '" data-target="' + id + '" class="' + (h.tagName === 'H3' ? 'lv3' : 'lv2') + '">' +
         esc(h.textContent) + '</a>';
     });
+    html += '</div>';
     toc.innerHTML = html;
 
     tocLinks = Array.prototype.slice.call(toc.querySelectorAll('a'));
@@ -1536,8 +1537,12 @@
         '<span>' + t('art.print') + '</span>' +
       '</button>';
 
-    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(tb, anchor.nextSibling);
-    else document.body.appendChild(tb);
+    if (anchor && anchor.nodeType) {
+      /* 嵌进 toc aside 内部，跟目录一起 sticky */
+      anchor.appendChild(tb);
+    } else {
+      document.body.appendChild(tb);
+    }
 
     tb.querySelector('#rtTop').addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
     tb.querySelector('#rtFocus').addEventListener('click', function () {

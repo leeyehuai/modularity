@@ -1207,9 +1207,9 @@ html[data-theme="dark"] .tok-at  { color: #ffab70; }
   position: sticky;
   top: 92px;
   max-height: calc(100vh - 120px);
-  overflow-y: auto;
   font-size: 13px;
   padding-left: 4px;
+  display: flex; flex-direction: column;
 }
 .toc-title {
   font-size: 11px;
@@ -1218,6 +1218,11 @@ html[data-theme="dark"] .tok-at  { color: #ffab70; }
   text-transform: uppercase;
   color: var(--muted);
   margin-bottom: 12px;
+  flex-shrink: 0;
+}
+.toc-inner {
+  overflow-y: auto;
+  flex: 1; min-height: 0;
 }
 .toc a {
   display: block;
@@ -4156,25 +4161,25 @@ html[data-theme="dark"] .tok-sel { color: #ff7b72; }
    v3 ENHANCE — 阅读页 + 学习圈 视觉升级
    ========================================================================== */
 
-/* ---------- 阅读页工具条（嵌在 pager 后面，横排卡片） ---------- */
+/* ---------- 阅读页工具条（嵌入 .toc 下方，sticky 跟随对齐目录栏） ---------- */
 .reader-toolbar {
-  display: flex; gap: 8px;
-  margin: 20px 0 12px;
-  padding: 14px;
+  margin-top: 16px;
+  padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--bg-elev);
   box-shadow: var(--shadow-sm);
+  display: flex; flex-direction: column; gap: 8px;
 }
 .reader-toolbar button {
-  flex: 1; min-width: 0;
-  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  padding: 10px 8px;
-  border-radius: 10px;
+  display: flex; align-items: center; gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 8px;
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--text-2);
-  font-size: 13px; font-weight: 500;
+  font-size: 13px; font-weight: 500; text-align: left;
   cursor: pointer;
   transition: all .15s var(--ease);
 }
@@ -4182,23 +4187,18 @@ html[data-theme="dark"] .tok-sel { color: #ff7b72; }
   color: var(--accent);
   border-color: var(--accent);
   background: var(--accent-soft);
-  transform: translateY(-1px);
 }
 .reader-toolbar button.on {
   color: #fff;
   background: var(--accent);
   border-color: var(--accent);
 }
-.reader-toolbar button svg { width: 16px; height: 16px; flex-shrink: 0; }
-.reader-toolbar button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reader-toolbar button svg { width: 15px; height: 15px; flex-shrink: 0; }
+.reader-toolbar .rt-hint { font-size: 11px; color: var(--muted); text-align: center; }
 
-/* 窄屏：图标在上文字在下 */
-@media (max-width: 480px) {
-  .reader-toolbar { gap: 6px; padding: 10px; }
-  .reader-toolbar button {
-    flex-direction: column; gap: 4px;
-    padding: 8px 4px; font-size: 11.5px;
-  }
+/* 窄屏：文章页 TOC 消失时也隐藏 toolbar */
+@media (max-width: 1199px) {
+  .reader-toolbar { display: none; }
 }
 
 /* ---------- KaTeX 公式卡片化 ---------- */
