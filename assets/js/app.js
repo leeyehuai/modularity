@@ -1547,10 +1547,44 @@
     tb.querySelector('#rtTop').addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
     tb.querySelector('#rtFocus').addEventListener('click', function () {
       var on = document.documentElement.getAttribute('data-reader-mode') === 'focus';
-      document.documentElement.setAttribute('data-reader-mode', on ? '' : 'focus');
-      this.classList.toggle('on', !on);
+      toggleFocusMode(!on);
     });
     tb.querySelector('#rtPrint').addEventListener('click', function () { window.print(); });
+
+    /* Esc / Ctrl+Esc / ⌘+Esc 退出专注阅读 */
+    document.addEventListener('keydown', onFocusKey);
+  }
+
+  function onFocusKey(e) {
+    if (e.key === 'Escape' || (e.key === 'Escape' && (e.ctrlKey || e.metaKey))) {
+      if (document.documentElement.getAttribute('data-reader-mode') === 'focus') {
+        e.preventDefault();
+        toggleFocusMode(false);
+      }
+    }
+  }
+
+  function toggleFocusMode(on) {
+    document.documentElement.setAttribute('data-reader-mode', on ? 'focus' : '');
+    /* 更新 TOC 里按钮的 .on 态 */
+    var btn = document.getElementById('rtFocus');
+    if (btn) btn.classList.toggle('on', !!on);
+    /* 专注模式下在顶部放一个「退出专注」悬浮条，带快捷键提示 */
+    var bar = document.getElementById('focusExitBar');
+    if (on) {
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'focusExitBar';
+        bar.innerHTML =
+          '<span class="fxb-hint">' + t('art.focusHint') + '</span>' +
+          '<button type="button" class="fxb-btn" id="focusExitBtn">' + t('art.exitFocus') + '</button>';
+        document.body.appendChild(bar);
+        bar.querySelector('#focusExitBtn').addEventListener('click', function () { toggleFocusMode(false); });
+      }
+      bar.hidden = false;
+    } else {
+      if (bar) bar.hidden = true;
+    }
   }
 
   /* ---------------- quiz（题库与自动测评） ---------------- */

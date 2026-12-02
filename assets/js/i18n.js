@@ -233,6 +233,8 @@
       'art.backToTop': '回到顶部',
       'art.readingMode': '专注阅读',
       'art.print': '打印 / 导出 PDF',
+      'art.exitFocus': '退出专注',
+      'art.focusHint': '专注阅读中 · 按 Esc 退出',
       'art.docTitle': '{title} · 模块笔记',
 
       /* 关于页 */
@@ -1057,6 +1059,8 @@
       'art.backToTop': 'Back to top',
       'art.readingMode': 'Focus mode',
       'art.print': 'Print / PDF',
+      'art.exitFocus': 'Exit focus',
+      'art.focusHint': 'Focus mode · press Esc to exit',
       'art.docTitle': '{title} · Module Notes',
 
       /* About page */

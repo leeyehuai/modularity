@@ -4228,6 +4228,33 @@ html[data-theme="dark"] .tok-sel { color: #ff7b72; }
 .pager a[data-major="shuxue"]::before { background: #F5A524; }
 .pager a[data-major="bianchenggyuyan"]::before { background: #8A4FFF; }
 
+/* ---------- 专注阅读模式下的「退出专注」顶部悬浮条 ---------- */
+#focusExitBar {
+  position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  box-shadow: var(--shadow-md);
+  z-index: 999;
+  font-size: 12.5px;
+  animation: fxb-in .25s ease;
+}
+#focusExitBar .fxb-hint { opacity: .85; }
+#focusExitBar .fxb-btn {
+  border: 1px solid rgba(255,255,255,.4);
+  background: rgba(255,255,255,.15);
+  color: #fff;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px; font-weight: 600;
+  cursor: pointer;
+  transition: all .15s;
+}
+#focusExitBar .fxb-btn:hover { background: rgba(255,255,255,.3); border-color: #fff; }
+@keyframes fxb-in { from { opacity: 0; transform: translate(-50%, -10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
 /* ---------- 阅读模式：隐藏侧栏 & TOC ---------- */
 html[data-reader-mode="focus"] .toc { display: none !important; }
 html[data-reader-mode="focus"] .article-layout { grid-template-columns: minmax(0, 1fr); }
