@@ -591,6 +591,157 @@
     }
   }
 
+  /* ================= 给所有 AI 输出块自动挂 TTS 按钮 =================
+     容器选择器：.result-text / .ai-output / .quiz-ai-result / .ai-chat-msg / .ai-explain-box
+     只要有文本内容就自动在末尾挂 🔊 按钮 + 语音下拉 */
+  function attachGlobalTtsButtons() {
+    var targets = '.result-text, .ai-output, .quiz-ai-result, .ai-chat-msg, .ai-explain-box';
+    try {
+      var mo = new MutationObserver(function (mutations) {
+        var nodes = [];
+        mutations.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) nodes.push(n); }); });
+        document.querySelectorAll(targets).forEach(function (el) {
+          if (el.dataset.ttsAttached) return;
+          var txt = (el.textContent || '').trim();
+          if (!txt || txt.length < 4) return;
+          el.dataset.ttsAttached = '1';
+          var btn = document.createElement('div');
+          btn.className = 'fn-tts-inline';
+          btn.innerHTML = '<button type="button" class="fti-btn" title="语音播放">' +
+            '<span class="fti-ic">🔊</span>' +
+            '<span class="fti-label">播放语音</span>' +
+            '</button>';
+          btn.addEventListener('click', function () {
+            try {
+              var s = FNAI.speak(txt);
+              if (s) {
+                /* 把播放器插到这个按钮旁边，而不是 body */
+                if (btn.parentNode) btn.parentNode.insertBefore(s.el, btn.nextSibling);
+                else document.body.appendChild(s.el);
+              }
+            } catch (e) {}
+          });
+          el.parentNode.insertBefore(btn, el.nextSibling);
+        });
+      });
+      mo.observe(document.body, { childList: true, subtree: true });
+    } catch (e) {}
+  }
+  if (document.body) attachGlobalTtsButtons();
+  else document.addEventListener('DOMContentLoaded', attachGlobalTtsButtons);
+
+  /* 全局 TTS 播放器状态 */
+  var ttsState = { audioCtx: null, source: null, currentEl: null, playing: false };
+  function decodePcm(buffer, sampleRate) {
+    /* PCM 16bit LE → Float32Array [-1, 1] */
+    var view = new DataView(buffer);
+    var len = buffer.byteLength / 2;
+    var out = new Float32Array(len);
+    for (var i = 0; i < len; i++) out[i] = view.getInt16(i * 2, true) / 32768;
+    return out;
+  }
+  function getAudioCtx() {
+    if (!ttsState.audioCtx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ttsState.audioCtx = new AC();
+    }
+    return ttsState.audioCtx;
+  }
+
+  /* TTS 语音合成：返回 Promise<{el, stop}> — el 是播放器 DOM，stop() 可中断 */
+  function ttsSpeak(text, opts) {
+    opts = opts || {};
+    var voice = opts.voice || localStorage.getItem('fn-tts-voice') || 'BV001';
+    var sampleRate = 16000;
+    var ac = getAudioCtx();
+    if (!ac) { alert('当前浏览器不支持语音播放'); return Promise.reject(new Error('no-web-audio')); }
+
+    /* 构建播放器 DOM */
+    var el = document.createElement('div');
+    el.className = 'fn-tts-player';
+    el.innerHTML =
+      '<button type="button" class="ttp-btn tpp-play" aria-label="play"><span class="ttp-ic">▶</span></button>' +
+      '<div class="ttp-wave"><span></span><span></span><span></span><span></span><span></span></div>' +
+      '<select class="ttp-voice" title="语音">' +
+      '  <option value="BV001">温柔女声</option>' +
+      '  <option value="BV002">磁性男声</option>' +
+      '  <option value="BV003">童声</option>' +
+      '</select>';
+
+    /* 选择器保持用户上次选的 */
+    var sel = el.querySelector('.ttp-voice');
+    sel.value = voice;
+    sel.addEventListener('change', function () {
+      localStorage.setItem('fn-tts-voice', sel.value);
+      if (ttsState.playing) { try { ttsState.source.stop(); } catch (e) {} ttsState.playing = false; }
+      /* 重新拉音频 */
+      ttsSpeak(text, { voice: sel.value });
+    });
+
+    var playBtn = el.querySelector('.ttp-play');
+    var wave = el.querySelector('.ttp-wave');
+    var loading = false;
+
+    function setLoading(on) {
+      loading = on;
+      if (on) { playBtn.querySelector('.ttp-ic').textContent = '…'; playBtn.disabled = true; wave.classList.add('loading'); }
+      else { playBtn.querySelector('.ttp-ic').textContent = ttsState.playing ? '❚❚' : '▶'; playBtn.disabled = false; wave.classList.remove('loading'); wave.classList.toggle('active', ttsState.playing); }
+    }
+
+    function stop() {
+      if (ttsState.source) { try { ttsState.source.stop(); } catch (e) {} }
+      ttsState.playing = false;
+      ttsState.currentEl = null;
+      setLoading(false);
+    }
+
+    playBtn.addEventListener('click', function () {
+      if (ttsState.playing && ttsState.currentEl === el) { stop(); return; }
+      if (loading) return;
+      /* 如果正在播别的，先停 */
+      if (ttsState.playing && ttsState.currentEl && ttsState.currentEl !== el) {
+        try { ttsState.source.stop(); } catch (e) {} ttsState.playing = false;
+      }
+      if (ac.state === 'suspended') ac.resume();
+
+      setLoading(true);
+      fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: String(text || '').slice(0, 2000), voice: sel.value })
+      }).then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.arrayBuffer();
+      }).then(function (pcm) {
+        var float = decodePcm(pcm, sampleRate);
+        var buf = ac.createBuffer(1, float.length, sampleRate);
+        buf.copyToChannel(float, 0);
+        var src = ac.createBufferSource();
+        src.buffer = buf;
+        src.connect(ac.destination);
+        src.start(0);
+        ttsState.source = src;
+        ttsState.currentEl = el;
+        ttsState.playing = true;
+        wave.classList.add('active');
+        setLoading(false);
+        src.onended = function () {
+          ttsState.playing = false; ttsState.currentEl = null;
+          wave.classList.remove('active'); setLoading(false);
+        };
+      }).catch(function (err) {
+        setLoading(false);
+        playBtn.querySelector('.ttp-ic').textContent = '🔇';
+        console.warn('[TTS] failed:', err.message);
+      });
+    });
+
+    /* 自动触发一次播放 */
+    playBtn.click();
+    return { el: el, stop: stop };
+  }
+
   /* ---------------- 对外暴露 ---------------- */
   window.FNAI = {
     /* 由 app.js 的 renderArticle 在文章页调用 */
@@ -639,6 +790,10 @@
       }, { anonymousOk: true });
       return data;
     },
+    /* TTS 语音合成 — 返回播放器 DOM + stop() 方法 */
+    speak: function (text, opts) { return ttsSpeak(text, opts); },
+    /* 停止当前播放 */
+    stopSpeak: function () { if (ttsState.source) { try { ttsState.source.stop(); } catch (e) {} } ttsState.playing = false; ttsState.currentEl = null; },
     /* 给调试用 */
     searchNotes: searchNotes
   };

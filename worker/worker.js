@@ -425,6 +425,9 @@ const LIMITS = {
  *        POST /api/ai/explain   { question, context? }
  *        POST /api/ai/ask       { question, notes[] }   ← 轻量 RAG：notes 是
  *                                前端本地检索出来的相关笔记片段（不做向量库）
+ *        POST /api/tts          { text, voice }  ← 豆包 TTS 语音合成
+ *                                voice: BV001(女) | BV002(男) | BV003(童声)
+ *                                返回: audio/pcm 16kHz 16bit mono 二进制流
  * ===================================================================== */
 const AI_DEFAULTS = {
   baseUrl: 'https://api.deepseek.com',
@@ -432,6 +435,14 @@ const AI_DEFAULTS = {
   maxInputChars: 12000,        /* 单次喂给模型的最大正文字符数 */
   maxOutputTokens: 1024
 };
+
+/* base64 → ArrayBuffer（给豆包 TTS PCM 用） */
+function base64ToArrayBuffer(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
 
 /* 纯文本正则版 DOMPurify-lite（Worker 无 DOM，只能正则）
  * 作用：删 script/style/iframe/embed/object 标签、所有 onXxx 属性、
@@ -2010,6 +2021,56 @@ export default {
         } catch (e) {
           return error(e.message || 'AI 服务暂时不可用', e.status || 502);
         }
+      }
+
+      /* ===================== 豆包 TTS 语音合成 =====================
+         环境变量: VOLC_TTS_TOKEN (火山引擎 token) + VOLC_TTS_APPID
+         voice 选三种豆包语音包:
+           BV001_streaming — 温柔女声
+           BV002_streaming — 磁性男声
+           BV003_streaming — 童声
+         返回: audio/pcm 16kHz 16bit mono 二进制 */
+      if (path === '/api/tts' && request.method === 'POST') {
+        const { text, voice } = await request.json();
+        const plain = String(text || '').trim().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 2000);
+        if (!plain) return error('文本为空');
+        /* 限流：登录 30/min, 游客 10/min */
+        const rlUser = currentUser ? rateLimit(`tts:u:${currentUser}`, 60000, 30) : { ok: true };
+        const rlIp = rateLimit(`tts:ip:${ip}`, 60000, 10);
+        if (!rlIp.ok && !rlUser.ok) return error(`语音合成太频繁，请 ${Math.max(rlIp.retryAfter || 60, rlUser.retryAfter || 60)} 秒后再试`, 429);
+
+        const token = env.VOLC_TTS_TOKEN;
+        const appid = env.VOLC_TTS_APPID || env.VOLC_APPID;
+        if (!token) return error('语音合成暂未配置', 503);
+
+        /* 三种豆包语音包 */
+        const voiceMap = {
+          female: 'BV001_streaming', male: 'BV002_streaming', kid: 'BV003_streaming',
+          BV001: 'BV001_streaming', BV002: 'BV002_streaming', BV003: 'BV003_streaming'
+        };
+        const voiceType = voiceMap[voice] || 'BV001_streaming';
+
+        try {
+          const volcRes = await fetch('https://openspeech.bytedance.com/api/v3/tts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify({
+              app: { appid, token, cluster: 'volcano_tts' },
+              user: { uid: 'fn-user' },
+              audio: { voice_type: voiceType, encoding: 'pcm', speed_ratio: 1.0 },
+              request: {
+                reqid: `fn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                text: plain, operation: 'query'
+              }
+            })
+          });
+          const rj = await volcRes.json();
+          if (rj.code !== 0 || !rj.data) return json({ error: '语音合成失败：' + (rj.message || rj.code) }, 502);
+          const binary = base64ToArrayBuffer(rj.data);
+          return new Response(binary, {
+            headers: { 'Content-Type': 'audio/pcm', 'X-Sample-Rate': '16000', 'X-Bits': '16', 'X-Channels': '1' }
+          });
+        } catch (e) { return error('语音合成服务暂时不可用', 502); }
       }
 
       /* ====================================================================
