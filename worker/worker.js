@@ -2055,69 +2055,41 @@ export default {
         const voiceType = volcMap[voice] || 'BV001_streaming';
 
         try {
-          let volcOk = false;
-          /* 优先走豆包/火山引擎 */
-          const token = env.VOLC_TTS_TOKEN;      // 老控制台 AccessToken（Bearer; token）
-          const apiKey = env.VOLC_API_KEY;       // 新版控制台 API Key（X-Api-Key）
+          /* 豆包/火山引擎 TTS */
+          const token = env.VOLC_TTS_TOKEN;
+          const apiKey = env.VOLC_API_KEY;
           const appid = env.VOLC_TTS_APPID || env.VOLC_APPID;
-          if (token || apiKey) {
-            const headers = { 'Content-Type': 'application/json' };
-            let body;
-            if (apiKey) {
-              headers['X-Api-Key'] = apiKey;
-              body = JSON.stringify({
-                app: { appid: appid || 'default', cluster: 'volcano_tts' },
-                user: { uid: 'fn-user' },
-                audio: { voice_type: voiceType, encoding: 'mp3', speed_ratio: 1.0 },
-                request: { reqid: `fn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, text: plain, operation: 'query' }
-              });
-            } else {
-              headers['Authorization'] = `Bearer; ${token}`;
-              body = JSON.stringify({
-                app: { appid, token, cluster: 'volcano_tts' },
-                user: { uid: 'fn-user' },
-                audio: { voice_type: voiceType, encoding: 'mp3', speed_ratio: 1.0 },
-                request: { reqid: `fn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, text: plain, operation: 'query' }
-              });
-            }
-            try {
-              const volcRes = await fetch('https://openspeech.bytedance.com/api/v3/tts', { method: 'POST', headers, body });
-              if (volcRes.ok) {
-                const rj = await volcRes.json();
-                if (rj.code === 0 && rj.data) {
-                  const binary = base64ToArrayBuffer(rj.data);
-                  return new Response(binary, { headers: { 'Content-Type': 'audio/mpeg' } });
-                }
-                console.warn('[TTS] Volc code:', rj.code, rj.message);
-              } else {
-                console.warn('[TTS] Volc HTTP:', volcRes.status);
-              }
-            } catch (e) { console.warn('[TTS] Volc fetch error:', e.message); }
+          if (!token && !apiKey) {
+            return new Response(JSON.stringify({ error: '请先在火山引擎控制台开通语音合成并配置 API Key' }), { headers: { 'Content-Type': 'application/json' }, status: 503 });
           }
 
-          /* Fallback: DeepSeek TTS */
-          const key = env.AI_API_KEY;
-          const baseUrl = (env.AI_BASE_URL || 'https://api.deepseek.com').replace(/\/$/, '');
-          if (key) {
-            const dsVoice = voiceType === 'BV002_streaming' ? 'tide' : 'stella';
-            try {
-              const dsRes = await fetch(baseUrl + '/v1/tools/tts', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
-                body: JSON.stringify({ text: plain, voice_id: dsVoice, format: 'wav', filter_markdown: true })
-              });
-              if (dsRes.ok) {
-                const buf = await dsRes.arrayBuffer();
-                return new Response(buf, { headers: { 'Content-Type': 'audio/wav' } });
-              }
-              console.warn('[TTS] DeepSeek HTTP:', dsRes.status);
-            } catch (e) { console.warn('[TTS] DeepSeek fetch error:', e.message); }
-          }
+          const headers = { 'Content-Type': 'application/json' };
+          if (apiKey) headers['X-Api-Key'] = apiKey;
+          else headers['Authorization'] = `Bearer; ${token}`;
 
-          return new Response(JSON.stringify({ error: '语音合成暂未配置', hasVolc: !!(env.VOLC_TTS_TOKEN || env.VOLC_API_KEY), hasDS: !!env.AI_API_KEY }), { headers: { 'Content-Type': 'application/json' }, status: 503 });
-        } catch (e) { 
-          console.warn('[TTS] total error:', e.message);
-          return new Response(JSON.stringify({ error: '语音合成服务暂时不可用', detail: String(e.message || e).slice(0, 200) }), { headers: { 'Content-Type': 'application/json' }, status: 502 }); 
+          const body = JSON.stringify({
+            app: { appid: appid || 'default', cluster: 'volcano_tts' },
+            user: { uid: 'fn-user' },
+            audio: { voice_type: voiceType, encoding: 'mp3', speed_ratio: 1.0 },
+            request: { reqid: `fn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, text: plain, operation: 'query' }
+          });
+
+          const volcRes = await fetch('https://openspeech.bytedance.com/api/v1/tts', { method: 'POST', headers, body });
+          if (!volcRes.ok) {
+            const txt = await volcRes.text();
+            console.warn('[TTS] Volc HTTP', volcRes.status, txt.slice(0, 200));
+            return new Response(JSON.stringify({ error: '豆包语音合成请求失败（HTTP ' + volcRes.status + '）' }), { headers: { 'Content-Type': 'application/json' }, status: 502 });
+          }
+          const rj = await volcRes.json();
+          if (rj.code !== 0 || !rj.data) {
+            console.warn('[TTS] Volc code:', rj.code, rj.message);
+            return new Response(JSON.stringify({ error: '豆包语音合成失败：' + (rj.message || rj.code) }), { headers: { 'Content-Type': 'application/json' }, status: 502 });
+          }
+          const binary = base64ToArrayBuffer(rj.data);
+          return new Response(binary, { headers: { 'Content-Type': 'audio/mpeg' } });
+        } catch (e) {
+          console.warn('[TTS] error:', e.message);
+          return new Response(JSON.stringify({ error: '语音合成服务暂时不可用', detail: String(e.message).slice(0, 120) }), { headers: { 'Content-Type': 'application/json' }, status: 502 });
         }
       }
 
