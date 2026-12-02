@@ -617,6 +617,28 @@
       var data = await aiPost('/api/ai/enhance', payload, { anonymousOk: true });
       return data;
     },
+    /* 题库 AI：自动讲解错题 */
+    quizExplain: async function (opts) {
+      opts = opts || {};
+      var data = await aiPost('/api/ai/quiz-explain', {
+        question: String(opts.question || '').slice(0, 500),
+        correct: String(opts.correct || '').slice(0, 20),
+        userAnswer: String(opts.userAnswer || '').slice(0, 20),
+        context: String(opts.context || '').slice(0, 2000)
+      }, { anonymousOk: true });
+      return data;
+    },
+    /* 题库 AI：按知识点/薄弱点生成新练习题 */
+    quizGenerate: async function (opts) {
+      opts = opts || {};
+      var data = await aiPost('/api/ai/quiz-generate', {
+        topic: String(opts.topic || '').slice(0, 80),
+        bank: String(opts.bank || '').slice(0, 40),
+        difficulty: ['easy', 'mid', 'hard'].includes(opts.difficulty) ? opts.difficulty : 'mid',
+        count: Math.min(8, Math.max(1, Number(opts.count) || 3))
+      }, { anonymousOk: true });
+      return data;
+    },
     /* 给调试用 */
     searchNotes: searchNotes
   };

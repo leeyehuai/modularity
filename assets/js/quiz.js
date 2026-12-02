@@ -300,6 +300,10 @@
         '<b>' + (ok ? t('quiz.correct') : t('quiz.incorrect')) + '</b>' +
         '<p><b>' + t('quiz.answer') + '</b>' + (q.answer || []).join(t('quiz.sep')) + '</p>' +
         '<p><b>' + t('quiz.analysis') + '</b>' + esc(q.analysis || t('quiz.noAnalysis')) + '</p>' +
+        (window.FNAI ?
+          '<button type="button" class="quiz-ai-btn" data-ai-explain="' + esc(q.id) + '">' +
+          '<span class="ai-sparkle">✨</span>' + t('quiz.aiExplain') +
+          '</button>' : '') +
         '</div>';
     }
 
@@ -349,6 +353,31 @@
     /* 提交判卷 */
     var submitBtn = $('#quizSubmit', view);
     if (submitBtn) submitBtn.addEventListener('click', function () { submitQuestion(q, view); });
+
+    /* AI 讲解错题（判卷后显示） */
+    var aiExplainBtn = view.querySelector('[data-ai-explain="' + q.id + '"]');
+    if (aiExplainBtn && window.FNAI && window.FNAI.quizExplain) {
+      aiExplainBtn.addEventListener('click', async function () {
+        var btn = this;
+        var box = view.querySelector('.quiz-discuss');
+        if (btn.disabled) return;
+        btn.disabled = true; btn.textContent = t('quiz.aiExplaining');
+        box.innerHTML = '<div class="quiz-ai-loading">✨ AI 正在讲解这道题…</div>';
+        try {
+          var res = await window.FNAI.quizExplain({
+            question: q.stem,
+            correct: (q.answer || []).join(t('quiz.sep')),
+            userAnswer: (s.picks[q.id] || []).join(t('quiz.sep')),
+            context: q.analysis || ''
+          });
+          box.innerHTML = '<div class="quiz-ai-result">' + esc(res.text).replace(/\n/g, '<br>') + '</div>';
+        } catch (err) {
+          box.innerHTML = '<div class="quiz-ai-err">⚠ ' + (err.message || 'AI 讲解失败').slice(0, 40) + '</div>';
+        } finally {
+          btn.disabled = false; btn.textContent = t('quiz.aiExplain');
+        }
+      });
+    }
 
     /* 跳过 */
     var skipBtn = $('#quizSkip', view);

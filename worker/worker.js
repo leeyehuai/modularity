@@ -1949,6 +1949,63 @@ export default {
             return json({ text: out, mode: mode });
           }
 
+          if (path === '/api/ai/quiz-explain') {
+            /* 题库 AI：自动讲解错题
+               游客 5/min + 5/day（比 enhance 宽松），登录沿用登录限流 */
+            const question = String(body.question || '').trim();
+            const correct = String(body.correct || '').trim();
+            const userAns = String(body.userAnswer || '').trim();
+            const context = String(body.context || '').trim().slice(0, 1500);
+            if (!question) return error('题目为空');
+            const plain = question.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+            const plainCtx = context ? context.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : '';
+
+            const ctxBlock = plainCtx ? `\n\n【相关知识点笔记片段】\n${plainCtx}` : '';
+            const userPrompt =
+              `【题目】${plain}${ctxBlock}\n\n【正确答案】${correct}\n【你的答案】${userAns || '（未作答）'}\n\n` +
+              `请以老师的口吻讲解这道题：\n` +
+              `1. 为什么正确答案是 ${correct}；\n` +
+              `2. 如果你错了，你的答案错在哪里（如果是多选/填空题，要指出缺项或错项）；\n` +
+              `3. 这类题的解题思路或关键知识点。\n` +
+              `用简洁、口语化的中文，不要罗列公式，适合考生快速复习。`;
+            const out = await aiCall(env, AI_PROMPTS.explain, userPrompt);
+            return json({ text: out });
+          }
+
+          if (path === '/api/ai/quiz-generate') {
+            /* 题库 AI：按薄弱点/知识点生成新练习题
+               { topic, bank, difficulty, count } → [{ question, options, correct, type }] */
+            const topic = String(body.topic || '').trim();
+            const bankName = String(body.bank || '').trim().slice(0, 40);
+            const difficulty = ['easy', 'mid', 'hard'].includes(body.difficulty) ? body.difficulty : 'mid';
+            const count = Math.min(8, Math.max(1, Number(body.count) || 3));
+            if (!topic) return error('请提供要生成练习题的知识点');
+
+            const userPrompt =
+              `请根据知识点「${topic}」（${bankName || '通用题库'}）生成 ${count} 道 ${difficulty === 'easy' ? '简单' : difficulty === 'hard' ? '较难' : '中等难度'} 的练习题。\n\n` +
+              `每道题严格按下面的 JSON 格式输出，**只输出 JSON 数组，不要任何解释文字**：\n\n` +
+              `[\n  {\n    "question": "题干",\n    "type": "single" | "multi" | "judge",\n    "options": ["A. ...", "B. ...", "C. ...", "D. ..."],  // judge 类型不写\n    "correct": "A" | "AB" | "T" | "F",\n    "explain": "100字以内答案解析"\n  },\n  ...\n]\n\n` +
+              `要求：\n- 专业内容准确，覆盖核心考点\n- 干扰项（错误选项）要有迷惑性\n- 难度标记要贴合题目（easy=概念题, mid=计算题/应用题, hard=综合/易错题）\n- type 为 judge 时不写 options，correct 为 T 或 F\n- type 为 multi 时 correct 为 A/B/C/D 中的任意组合，全部正确才对`;
+            const out = await aiCall(env, AI_PROMPTS.summarize, userPrompt);
+            /* 从模型返回里 try 解析 JSON —— 容错：模型可能前后带文字，抓第一个 [ ... ] */
+            const match = out.match(/\[[\s\S]*\]/);
+            if (!match) return json({ error: 'AI 返回格式异常，请稍后再试' }, 502);
+            try {
+              const parsed = JSON.parse(match[0]);
+              if (!Array.isArray(parsed)) return json({ error: 'AI 返回格式异常' }, 502);
+              const safe = parsed.slice(0, count).map(q => ({
+                question: String(q.question || '').slice(0, 400),
+                type: ['single', 'multi', 'judge'].includes(q.type) ? q.type : 'single',
+                options: Array.isArray(q.options) ? q.options.slice(0, 4) : [],
+                correct: String(q.correct || '').slice(0, 4),
+                explain: String(q.explain || '').slice(0, 300)
+              }));
+              return json({ questions: safe });
+            } catch (e) {
+              return json({ error: 'AI 返回格式异常，请稍后再试' }, 502);
+            }
+          }
+
           return error('未知的 AI 接口', 404);
         } catch (e) {
           return error(e.message || 'AI 服务暂时不可用', e.status || 502);

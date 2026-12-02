@@ -1,0 +1,16 @@
+{
+  "version": "v0.0.124-3c7ce20",
+  "shortHash": "3c7ce20",
+  "buildAt": "2026-12-02T14:02:18.496Z",
+  "files": {
+    "index.html": 11764,
+    "assets/css/style.css": 136774,
+    "assets/js/app.js": 135634,
+    "assets/js/ai.js": 26458,
+    "assets/js/i18n.js": 86086,
+    "assets/js/community.js": 75431,
+    "assets/js/feed.js": 24852,
+    "assets/js/quiz.js": 22493,
+    "assets/js/posts.js": 228
+  }
+}

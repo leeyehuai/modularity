@@ -55,20 +55,44 @@
     <div class="hint"><span id="nfBrand">模块学习</span> MODULARITY · static site</div>
   </main>
   <script>
+  /* ---------- SPA history fallback ----------
+     当爬虫或用户直接访问 /modularity/post/slug 这种 history URL 时，
+     GitHub Pages 命中 404.html，这里把路径重写成 hash 路由，让 SPA 正常渲染。
+     sitemap.xml 里放不带 # 的干净 URL，Googlebot 能直接抓到。
+     规则: /modularity/post/slug → #/post/slug
+           /modularity/search?q=x → #/search?q=x
+           /modularity/           → 首页 (保持 404 页面) */
   (function () {
-    var lang = 'zh-CN';
     try {
-      var saved = localStorage.getItem('fn-lang');
-      if (saved) lang = saved;
-      else if ((navigator.language || '').toLowerCase().indexOf('en') === 0) lang = 'en';
+      var path = location.pathname;
+      var base = '/modularity/';
+      if (path && path.indexOf(base) === 0) {
+        var rest = path.slice(base.length);    /* post/slug 或 search?q=x */
+        if (rest && rest !== 'index.html') {
+          var hash = '#/' + rest;
+          /* 带 query 串也搬过去 */
+          if (location.search) hash += location.search;
+          location.replace(hash);
+          return;   /* 不渲染下面的 404 文案 */
+        }
+      }
     } catch (e) {}
-    if (lang !== 'en') return;
-    document.documentElement.setAttribute('lang', 'en');
-    document.title = '404 · Page not found · MODULARITY';
-    document.getElementById('nfTitle').textContent = 'This page is not in the notebook';
-    document.getElementById('nfDesc').textContent = 'The link may have expired, or the address is incorrect. Go back to the home page to browse all notes.';
-    document.getElementById('nfBack').textContent = 'Back to all notes';
-    document.getElementById('nfBrand').textContent = 'Module Notes';
+    /* 非 history fallback 的情况 → 显示 404 */
+    (function () {
+      var lang = 'zh-CN';
+      try {
+        var saved = localStorage.getItem('fn-lang');
+        if (saved) lang = saved;
+        else if ((navigator.language || '').toLowerCase().indexOf('en') === 0) lang = 'en';
+      } catch (e) {}
+      if (lang !== 'en') return;
+      document.documentElement.setAttribute('lang', 'en');
+      document.title = '404 · Page not found · MODULARITY';
+      document.getElementById('nfTitle').textContent = 'This page is not in the notebook';
+      document.getElementById('nfDesc').textContent = 'The link may have expired, or the address is incorrect. Go back to the home page to browse all notes.';
+      document.getElementById('nfBack').textContent = 'Back to all notes';
+      document.getElementById('nfBrand').textContent = 'Module Notes';
+    })();
   })();
   </script>
 </body>

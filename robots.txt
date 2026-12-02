@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /auth.html
+Disallow: /admin.html
+Disallow: /browser-panel.html
+Disallow: /resources.html
+Disallow: /quiz.html
+Disallow: /annotations.html
+Disallow: /api/
+
+Sitemap: https://leeyehuai.github.io/modularity/sitemap.xml
