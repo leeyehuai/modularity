@@ -430,16 +430,13 @@ html[data-theme="dark"] .brand-mark img {
   overflow: hidden;
   margin-bottom: 40px;
 }
-/* Hero 背景：极淡点阵 + 主色径向光晕（4%） */
+/* Hero 背景：极淡主色径向光晕 */
 .hero::before {
   content: "";
   position: absolute; inset: 0;
   pointer-events: none;
-  background:
-    radial-gradient(520px 260px at 85% 30%, rgba(47,90,245,0.04), transparent 70%),
-    radial-gradient(circle, var(--line) 1px, transparent 1px);
-  background-size: auto auto, 18px 18px;
-  opacity: 0.55;
+  background: radial-gradient(520px 260px at 85% 30%, rgba(47,90,245,0.05), transparent 70%);
+  opacity: 1;
   z-index: 0;
 }
 .hero > * { position: relative; z-index: 1; }
