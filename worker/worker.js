@@ -1920,7 +1920,34 @@ export default {
         });
       }
 
-      /* 管理员专用：删除任意人的文章（不再校验 user:xxx label） */
+      /* 管理员专用：软删除文章（加 trashed label + state=closed，可逆） */
+      if ((m = path.match(/^\/api\/admin\/posts\/(\d+)\/trash$/)) && request.method === 'POST') {
+        if (!isAdmin) return error('需要管理员权限', 403);
+        const num = m[1];
+        const issue = await ghFetch(env, `/repos/${repo}/issues/${num}`);
+        const labels = (issue.labels || []).map(l => String(l.name));
+        if (!labels.includes('trashed')) labels.push('trashed');
+        await ghFetch(env, `/repos/${repo}/issues/${num}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ state: 'closed', labels })
+        });
+        return json({ ok: true });
+      }
+
+      /* 管理员专用：恢复软删除的文章（去 trashed label + state=open） */
+      if ((m = path.match(/^\/api\/admin\/posts\/(\d+)\/restore$/)) && request.method === 'POST') {
+        if (!isAdmin) return error('需要管理员权限', 403);
+        const num = m[1];
+        const issue = await ghFetch(env, `/repos/${repo}/issues/${num}`);
+        const labels = (issue.labels || []).map(l => String(l.name)).filter(l => l !== 'trashed');
+        await ghFetch(env, `/repos/${repo}/issues/${num}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ state: 'open', labels })
+        });
+        return json({ ok: true });
+      }
+
+      /* 管理员专用：彻底删除文章（不可逆，真正 close 后保留） */
       if ((m = path.match(/^\/api\/admin\/posts\/(\d+)$/)) && request.method === 'DELETE') {
         if (!isAdmin) return error('需要管理员权限', 403);
         const num = m[1];
@@ -1931,12 +1958,60 @@ export default {
         return json({ ok: true });
       }
 
-      /* 管理员专用：删除任意人的评论（不再校验 meta.user === currentUser） */
+      /* 管理员专用：软删除评论/学习圈动态（body 前缀 [DELETED] 保留 commentId 可恢复） */
+      if ((m = path.match(/^\/api\/admin\/posts\/(\d+)\/comments\/(\d+)\/trash$/)) && request.method === 'POST') {
+        if (!isAdmin) return error('需要管理员权限', 403);
+        const commentId = m[2];
+        const c = await ghFetch(env, `/repos/${repo}/issues/comments/${commentId}`);
+        const alreadyTrashed = String(c.body || '').startsWith('[DELETED]');
+        if (!alreadyTrashed) {
+          const newBody = '[DELETED] ' + new Date().toISOString().slice(0, 19) + '\n\n' + c.body;
+          await ghFetch(env, `/repos/${repo}/issues/comments/${commentId}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ body: newBody })
+          });
+        }
+        return json({ ok: true });
+      }
+
+      /* 管理员专用：彻底删除评论（不可逆） */
       if ((m = path.match(/^\/api\/admin\/posts\/(\d+)\/comments\/(\d+)$/)) && request.method === 'DELETE') {
         if (!isAdmin) return error('需要管理员权限', 403);
         const commentId = m[2];
         await ghFetch(env, `/repos/${repo}/issues/comments/${commentId}`, { method: 'DELETE' });
         return json({ ok: true });
+      }
+
+      /* 管理员专用：回收站列表（trashed articles + deleted comments + deleted feed） */
+      if (path === '/api/admin/trash' && request.method === 'GET') {
+        if (!isAdmin) return error('需要管理员权限', 403);
+        /* 1) 带 trashed label 的 closed issue */
+        const closedIssues = await ghFetch(env, `/repos/${repo}/issues?state=closed&per_page=100`);
+        const trashedPosts = closedIssues.filter(i => {
+          const labels = (i.labels || []).map(l => String(l.name));
+          return labels.includes('trashed') || String(i.title || '').startsWith('[DELETED]');
+        }).map(i => ({
+          kind: 'post', id: i.number, title: i.title, at: i.closed_at || i.updated_at
+        }));
+        /* 2) 所有 open issue 里被软删除的 comments（body 前缀 [DELETED]） */
+        const openIssues = await ghFetch(env, `/repos/${repo}/issues?state=open&per_page=100`);
+        const trashedComments = [];
+        for (const issue of openIssues) {
+          try {
+            const cs = await ghFetch(env, `/repos/${repo}/issues/${issue.number}/comments?per_page=100`);
+            for (const c of cs) {
+              if (String(c.body || '').startsWith('[DELETED]')) {
+                trashedComments.push({
+                  kind: 'comment', id: c.id, parentIssue: issue.number,
+                  title: '💬 ' + String(c.body || '').slice(0, 80).replace(/\[DELETED\]\s*\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}\s*\n*/, '').trim(),
+                  at: c.updated_at
+                });
+              }
+            }
+          } catch (e) { /* skip */ }
+        }
+        const all = trashedPosts.concat(trashedComments).sort((a, b) => (b.at || '').localeCompare(a.at || ''));
+        return json({ items: all, total: all.length });
       }
 
       /* 管理员专用：聚合所有云端文章的评论，用于评论管理列表
@@ -2039,7 +2114,22 @@ export default {
         return json({ posts: posts, total: posts.length });
       }
 
-      /* 管理员专用：删除任意人的学习圈动态 */
+      /* 管理员专用：软删除学习圈动态（body 前缀 [DELETED]，可恢复） */
+      if ((m = path.match(/^\/api\/admin\/feed\/(\d+)\/trash$/)) && request.method === 'POST') {
+        if (!isAdmin) return error('需要管理员权限', 403);
+        const commentId = m[1];
+        const c = await ghFetch(env, `/repos/${repo}/issues/comments/${commentId}`);
+        const alreadyTrashed = String(c.body || '').startsWith('[DELETED]');
+        if (!alreadyTrashed) {
+          const newBody = '[DELETED] ' + new Date().toISOString().slice(0, 19) + '\n\n' + c.body;
+          await ghFetch(env, `/repos/${repo}/issues/comments/${commentId}`, {
+            method: 'PATCH', body: JSON.stringify({ body: newBody })
+          });
+        }
+        return json({ ok: true });
+      }
+
+      /* 管理员专用：彻底删除学习圈动态（不可逆） */
       if ((m = path.match(/^\/api\/admin\/feed\/(\d+)$/)) && request.method === 'DELETE') {
         if (!isAdmin) return error('需要管理员权限', 403);
         const commentId = m[1];

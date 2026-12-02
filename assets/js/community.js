@@ -1166,18 +1166,33 @@
     return await api('/api/admin/stats');
   }
 
-  /* 管理员删除任意人的文章（不再受 user:xxx label 限制） */
+  /* 管理员软删除文章（加 trashed label + state=closed，可恢复） */
+  async function adminTrashPost(post) {
+    if (!API_BASE || !state.token) throw new Error('need-login');
+    if (!post || !post.issueNumber) throw new Error(t('c.errPostNoDelete'));
+    await api('/api/admin/posts/' + post.issueNumber + '/trash', { method: 'POST' });
+  }
+
+  /* 管理员恢复软删除的文章 */
+  async function adminRestorePost(issueNumber) {
+    if (!API_BASE || !state.token) throw new Error('need-login');
+    await api('/api/admin/posts/' + issueNumber + '/restore', { method: 'POST' });
+  }
+
+  /* 管理员彻底删除文章（不可逆） */
   async function adminDeletePost(post) {
     if (!API_BASE || !state.token) throw new Error('need-login');
     if (!post || !post.issueNumber) throw new Error(t('c.errPostNoDelete'));
-    var num = post.issueNumber;
-    await api('/api/admin/posts/' + num, { method: 'DELETE' });
-    /* 立即从远端缓存移除 */
-    state.remotePosts = state.remotePosts.filter(function (p) { return p.slug !== post.slug; });
-    await refreshPosts();
+    await api('/api/admin/posts/' + post.issueNumber, { method: 'DELETE' });
   }
 
-  /* 管理员删除任意人的评论（不再受 meta.user 限制） */
+  /* 管理员软删除评论（body 前缀 [DELETED]，可恢复） */
+  async function adminTrashComment(issueNumber, commentId) {
+    if (!API_BASE || !state.token) throw new Error('need-login');
+    await api('/api/admin/posts/' + issueNumber + '/comments/' + commentId + '/trash', { method: 'POST' });
+  }
+
+  /* 管理员彻底删除评论（不可逆） */
   async function adminDeleteComment(issueNumber, commentId) {
     if (!API_BASE || !state.token) throw new Error('need-login');
     if (!issueNumber || !commentId) throw new Error(t('c.errParams'));
@@ -1191,7 +1206,22 @@
     return data.posts || [];
   }
 
-  /* 管理员：删除任意人的学习圈动态 */
+  /* 管理员软删除学习圈动态 */
+  async function adminTrashFeed(commentId) {
+    if (!API_BASE || !state.token) throw new Error('need-login');
+    /* feed comment 挂在固定 issue 上 — 复用评论软删除路径，但 issueNumber 未知 */
+    /* 简化：直接走评论软删除（Worker 端 feed/trash 路由已被我改成直接 comment PATCH） */
+    await api('/api/admin/feed/' + commentId + '/trash', { method: 'POST' });
+  }
+
+  /* 管理员：回收站列表 */
+  async function fetchAdminTrash() {
+    if (!API_BASE || !state.token) throw new Error('need-login');
+    var data = await api('/api/admin/trash');
+    return data.items || [];
+  }
+
+  /* 管理员：删除任意人的学习圈动态（保留向后兼容） */
   async function adminDeleteFeed(commentId) {
     if (!API_BASE || !state.token) throw new Error('need-login');
     await api('/api/admin/feed/' + commentId, { method: 'DELETE' });
