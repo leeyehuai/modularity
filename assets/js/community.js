@@ -27,6 +27,122 @@
   var LS_AUTO = 'fn-auto-login';          /* 是否已勾选自动登录 */
   var LS_PROFILE = 'fn-profile-data';      /* 个人信息：性别/星座/偏好 */
   var LS_ROLE = 'fn-role';                /* 当前会话角色（admin/user），Worker 返回 */
+  var LS_OFFLINE_FLAG = 'fn-offline-draft'; /* 当前是否处于离线降级模式 */
+
+  /* ---------- 内部错误码 → 人话 ---------- */
+  function humanizeSaveErr(e) {
+    if (!e) return t('ed.unknownErr');
+    var m = e.message || String(e);
+    if (m === 'need-login' || m === 'remote-auth-needed') return t('ed.needLogin');
+    if (m === 'rate-limit' || m.indexOf('429') !== -1) return t('ed.rateLimit');
+    if (m.indexOf('timeout') !== -1) return t('ed.timeout');
+    if (m.indexOf('GitHub') !== -1 || m.indexOf('issue') !== -1) return t('ed.saveFailedGeneric');
+    if (m.indexOf('offline') !== -1) return t('ed.offlineOnlyLocal');
+    /* 如果是 HTML 格式的错误页（GitHub 偶发），也抓一下 */
+    if (m && m.length > 200) return t('ed.saveFailedGeneric');
+    return t('ed.saveFailedGeneric');
+  }
+
+  /* ---------- 离线模式横幅（一次性显示，关闭后隐藏） ---------- */
+  function showOfflineBanner() {
+    var key = 'fn-offline-banner-seen-' + new Date().toISOString().slice(0, 10);
+    if (!document.body || document.getElementById('offlineBanner')) return;
+    try { localStorage.setItem(LS_OFFLINE_FLAG, '1'); } catch (e) {}
+    var banner = document.createElement('div');
+    banner.id = 'offlineBanner';
+    banner.innerHTML =
+      '<span class="ob-ic">⚠️</span>' +
+      '<span class="ob-txt">' + t('ed.offlineBanner') + '</span>' +
+      '<button type="button" class="ob-x" aria-label="close">×</button>';
+    banner.addEventListener('click', function (e) { if (e.target.classList.contains('ob-x')) banner.remove(); });
+    document.body.appendChild(banner);
+  }
+  function clearOfflineFlag() { try { localStorage.removeItem(LS_OFFLINE_FLAG); } catch (e) {} }
+  function checkOfflineAndShow() {
+    try { if (localStorage.getItem(LS_OFFLINE_FLAG)) showOfflineBanner(); } catch (e) {}
+  }
+
+  /* ---------- 编辑器草稿自动保存（localStorage） ---------- */
+  /* 生成草稿 key：new / edit:slug；含作者避免多人共用 */
+  function draftKey(existing, author) {
+    var who = author || 'anon';
+    var which = existing ? ('edit:' + (existing.slug || '') + ':' + who) : ('new:' + who);
+    return 'fn-draft:' + which;
+  }
+  function saveDraft(existing, snap) {
+    try {
+      localStorage.setItem(draftKey(existing, snap.author), JSON.stringify({ t: Date.now(), d: snap }));
+    } catch (e) { /* localStorage 满了静默忽略 */ }
+  }
+  function loadDraft(existing, author) {
+    try {
+      var raw = localStorage.getItem(draftKey(existing, author));
+      if (!raw) return null;
+      var obj = JSON.parse(raw);
+      return obj && obj.d ? obj.d : null;
+    } catch (e) { return null; }
+  }
+  function clearDraft(existing, author) {
+    try { localStorage.removeItem(draftKey(existing, author)); } catch (e) {}
+  }
+
+  /* ---------- DOMPurify-lite：白名单 HTML 清洗（零依赖） ----------
+   * 保留常见标签 + href/src 安全属性；剥离 script / onXxx / javascript: 伪协议 */
+  var SAFE_TAGS = {
+    a: 1, b: 1, strong: 1, i: 1, em: 1, u: 1, del: 1, ins: 1, s: 1,
+    p: 1, br: 1, hr: 1,
+    h1: 1, h2: 1, h3: 1, h4: 1, h5: 1, h6: 1,
+    ul: 1, ol: 1, li: 1,
+    blockquote: 1, pre: 1, code: 1,
+    img: 1, figure: 1, figcaption: 1,
+    table: 1, thead: 1, tbody: 1, tr: 1, th: 1, td: 1,
+    span: 1, div: 1, details: 1, summary: 1, math: 1,
+    input: 1, label: 1, small: 1
+  };
+  var SAFE_ATTRS = {
+    href: 1, src: 1, alt: 1, title: 1, width: 1, height: 1,
+    id: 1, class: 1, name: 1, type: 1, checked: 1, open: 1,
+    colspan: 1, rowspan: 1, align: 1, dataSlug: 1, dataTarget: 1,
+    dataOriginalUrl: 1, dataInline: 1, dataFormula: 1
+  };
+  function sanitizeHtml(raw) {
+    if (!raw) return '';
+    var wrap = document.createElement('div');
+    wrap.innerHTML = String(raw).slice(0, 60000);
+    /* 先粗暴干掉危险标签 */
+    var dangerous = wrap.querySelectorAll('script,style,iframe,object,embed,link,meta,svg');
+    for (var i = 0; i < dangerous.length; i++) dangerous[i].remove();
+    /* 遍历所有节点，过滤属性 & 非法标签 */
+    var walk = function (node) {
+      var children = Array.prototype.slice.call(node.childNodes || []);
+      for (var j = 0; j < children.length; j++) {
+        var c = children[j];
+        if (c.nodeType === 1) { /* element */
+          var tag = c.nodeName.toLowerCase();
+          if (!SAFE_TAGS[tag]) {
+            /* 非法标签：把内部文本提出来 */
+            node.insertBefore(document.createTextNode(c.textContent || ''), c);
+            node.removeChild(c);
+            continue;
+          }
+          /* 过滤属性 */
+          var attrs = Array.prototype.slice.call(c.attributes || []);
+          for (var k = 0; k < attrs.length; k++) {
+            var attr = attrs[k];
+            var name = attr.name.toLowerCase();
+            var okName = SAFE_ATTRS[name] || (name.indexOf('data-') === 0);
+            var val = (attr.value || '').trim();
+            var okVal = !/^(javascript|vbscript|data):/i.test(val); /* 禁伪协议 */
+            var hasOn = name.indexOf('on') === 0; /* 禁所有 onXxx */
+            if (!okName || !okVal || hasOn) c.removeAttribute(attr.name);
+          }
+          walk(c);
+        }
+      }
+    };
+    walk(wrap);
+    return wrap.innerHTML;
+  }
 
   var state = {
     token: localStorage.getItem(LS_TOKEN) || '',
@@ -917,6 +1033,12 @@
       '    </div>' +
       '    <label class="ed-label">' + t('ed.body') + ' <span class="ed-hint">' + t('ed.bodyHint') + '</span></label>' +
       '    <textarea class="ed-textarea" id="edBody" rows="14" placeholder="' + t('ed.bodyPlaceholder') + '"></textarea>' +
+      '    <div class="ed-ai-row" id="edAiRow">' +
+      '      <span class="ed-ai-label">✨ ' + t('ed.aiAssist') + '</span>' +
+      '      <button type="button" class="btn ghost sm" data-ai-act="polish"><i data-lucide="sparkles"></i>' + t('ed.aiPolish') + '</button>' +
+      '      <button type="button" class="btn ghost sm" data-ai-act="expand"><i data-lucide="plus-square"></i>' + t('ed.aiExpand') + '</button>' +
+      '      <button type="button" class="btn ghost sm" data-ai-act="condense"><i data-lucide="minimize-2"></i>' + t('ed.aiCondense') + '</button>' +
+      '    </div>' +
       '    <div class="note-insert-row">' +
       '      <select class="ed-input note-insert-select" id="edNotePick">' +
       (window.FNNotes ? window.FNNotes.optionsHtml('note.pick') : '') +
@@ -1071,16 +1193,90 @@
       attachments.splice(Number(btn.getAttribute('data-i')), 1);
       listBox.dispatchEvent(new Event('refresh'));
     });
-    listBox.addEventListener('refresh', function () {
-      listBox.innerHTML = attachments.map(function (a, i) {
-        return '<div class="ed-file"><span class="ed-file-name">' + esc(a.name) + '</span>' +
-          '<button type="button" data-i="' + i + '" class="ed-file-rm">' + t('ed.remove') + '</button></div>';
-      }).join('');
+
+    /* ---------------- 草稿自动保存 ---------------- */
+    var autoSaveTimer = null;
+    function autoSave() {
+      var snap = {
+        title: titleI.value, title_en: titleEnI ? titleEnI.value : '',
+        category: catI.value, major: majorI ? majorI.value : '',
+        body: bodyI.value, tags: selectedTags.slice()
+      };
+      saveDraft(existing, snap);
+    }
+    /* 初次打开检查有没有草稿 */
+    var authorNow = profile ? profile.name : '';
+    var draft = loadDraft(existing, authorNow);
+    if (draft && (draft.title || draft.body)) {
+      /* 草稿比现有内容更长或不同 → 提示恢复 */
+      var existingLen = (existing && existing.content ? existing.content.length : 0);
+      var draftLen = (draft.body ? draft.body.length : 0);
+      if (!existing || draftLen > existingLen + 50) {
+        if (window.confirm(t('ed.draftFound', { when: new Date(draft.t).toLocaleString() }))) {
+          if (draft.title) titleI.value = draft.title;
+          if (draft.title_en && titleEnI) titleEnI.value = draft.title_en;
+          if (draft.category) catI.value = draft.category;
+          if (draft.major && majorI) majorI.value = draft.major;
+          if (draft.body) bodyI.value = draft.body;
+          if (Array.isArray(draft.tags)) { selectedTags = draft.tags.slice(0, MAX_TAGS); renderTagInput(); }
+        }
+      }
+    }
+
+    /* 输入时 debounce 保存（每 2s） */
+    function scheduleSave() {
+      if (autoSaveTimer) clearTimeout(autoSaveTimer);
+      autoSaveTimer = setTimeout(autoSave, 1500);
+      stateI.textContent = t('ed.autoSaved');
+    }
+    [titleI, titleEnI, catI, majorI, bodyI, tagField].forEach(function (el) {
+      if (el && el.addEventListener) el.addEventListener('input', scheduleSave);
     });
 
-    var close = function () { mask.remove(); };
+    var close = function () {
+      if (autoSaveTimer) clearTimeout(autoSaveTimer);
+      /* 有关闭未保存内容的提示吗？草稿自动保存已经兜底了，直接关 */
+      mask.remove();
+    };
     $('.ed-x').addEventListener('click', close);
     $('#edCancel').addEventListener('click', close);
+
+    /* ---------------- AI 辅助写作（美化/扩写/精简） ---------------- */
+    var aiRow = mask.querySelector('#edAiRow');
+    if (aiRow && window.FNAI && window.FNAI.enhance) {
+      aiRow.addEventListener('click', async function (e) {
+        var btn = e.target.closest('button[data-ai-act]');
+        if (!btn || btn.disabled) return;
+        var act = btn.getAttribute('data-ai-act');
+        var cur = bodyI.value.trim();
+        if (!cur) { stateI.textContent = t('ed.aiNeedContent'); return; }
+        var labelMap = { polish: t('ed.aiPolishing'), expand: t('ed.aiExpanding'), condense: t('ed.aiCondensing') };
+        btn.disabled = true; btn.querySelector('i').className = 'fa fa-spinner fa-spin';
+        stateI.textContent = labelMap[act] || 'AI...';
+        try {
+          var result = await window.FNAI.enhance({ text: cur, mode: act, title: titleI.value.trim() });
+          /* 让用户选择覆盖 or 追加 */
+          var modeName = { polish: t('ed.aiPolish'), expand: t('ed.aiExpand'), condense: t('ed.aiCondense') }[act] || act;
+          var choice = window.confirm(t('ed.aiReplaceConfirm', { act: modeName }) + '\n\n' + t('ed.aiOkReplace') + '\n' + t('ed.aiCancelKeep'));
+          if (choice) {
+            bodyI.value = result.text;
+            scheduleSave();
+            stateI.textContent = t('ed.aiDone');
+          } else {
+            stateI.textContent = t('ed.aiKept');
+          }
+        } catch (err) {
+          stateI.textContent = '⚠ ' + humanizeSaveErr(err);
+        } finally {
+          btn.disabled = false;
+          if (btn.querySelector('i')) btn.querySelector('i').className = '';
+          /* 恢复 lucide 图标 */
+          if (window.lucide) { try { window.lucide.createIcons({ scope: aiRow }); } catch (e) {} }
+        }
+      });
+    } else if (aiRow) {
+      aiRow.style.display = 'none'; /* 没 FNAI 就隐藏整行 */
+    }
 
     var delBtn = $('#edDel');
     if (delBtn) delBtn.addEventListener('click', async function () {
@@ -1092,44 +1288,66 @@
     });
 
     $('#edSave').addEventListener('click', async function () {
+      if (this.disabled) return;           /* 防重复提交 */
       var title = titleI.value.trim();
       var body = bodyI.value.trim();
-      if (!title) { stateI.textContent = t('ed.titleRequired'); return; }
-      if (!body) { stateI.textContent = t('ed.bodyRequired'); return; }
+      var cat = catI.value.trim();
+      if (!title) { stateI.textContent = t('ed.titleRequired'); titleI.focus(); return; }
+      if (!body) { stateI.textContent = t('ed.bodyRequired'); bodyI.focus(); return; }
+      if (!cat) { stateI.textContent = t('ed.categoryRequired'); catI.focus(); return; }
 
       var post = existing || {};
-      post.title = title;
-      /* 英文标题为可选字段：填了就存 title_en，清空则删除该字段（回退显示中文标题） */
+      post.title = title.slice(0, 80);
+      /* 英文标题为可选字段：填了就存 title_en，清空则删除该字段 */
       var titleEn = titleEnI ? titleEnI.value.trim() : '';
-      if (titleEn) post.title_en = titleEn;
+      if (titleEn) post.title_en = titleEn.slice(0, 120);
       else delete post.title_en;
       post.major = majorI.value || '编程语言';
-      post.category = catI.value.trim() || '原创';
+      post.category = cat.slice(0, 12) || '原创';
       /* 标签：取用户选中的（最多 3 个）；若未选任何标签，则兜底用子分类 */
       post.tags = selectedTags.length ? selectedTags.slice(0, MAX_TAGS) : [post.category];
-      post.rawHtml = body;
-      post.content = body;
+      /* 正文硬上限 50KB（约 1.5 万中文字） + 白名单清洗防 XSS，前端兜底 */
+      var raw = body.length > 50000 ? body.slice(0, 50000) : body;
+      var safeHtml = sanitizeHtml(raw);
+      post.rawHtml = safeHtml;
+      post.content = safeHtml;
       post.attachments = attachments;
       post.author = nameI.value.trim();
-      post.minutes = Math.max(1, Math.round(body.length / 320));
+      post.minutes = Math.max(1, Math.round(raw.length / 320));
 
+      var saveBtn = this;
+      saveBtn.disabled = true;
+      saveBtn.textContent = t('ed.saving');
       stateI.textContent = t('ed.saving');
       try {
         await savePost(post);
         stateI.textContent = t('ed.saved');
-        setTimeout(function () { close(); if (opts.onSaved) opts.onSaved(post.slug); }, 300);
+        /* 保存成功：清草稿 */
+        try { localStorage.removeItem('fn-draft:' + (existing ? ('edit:' + existing.slug) : 'new')); } catch (e) {}
+        setTimeout(close, 400);
+        if (opts.onSaved) opts.onSaved(existing ? 'updated' : 'created');
       } catch (e) {
-        if (e && e.message === 'remote-auth-needed') {
-          stateI.textContent = t('ed.remoteAuth');
-          /* 关掉当前编辑器，弹登录窗；登录成功后自动把刚才填的内容重新打开编辑器 */
+        /* Worker 返回 401 时自动拉登录窗，登录后把刚才填的内容重新打开 */
+        if (e && (e.message === 'need-login' || e.message === 'remote-auth-needed')) {
+          stateI.textContent = t('ed.needLogin');
           close();
-          var lastPost = post;
+          var savedSnap = {
+            post: post, opts: opts, existing: existing,
+            attachments: attachments.slice(), selectedTags: selectedTags.slice()
+          };
           openAuthModal('login', function () {
-            openEditor({ post: lastPost, onSaved: opts.onSaved });
+            /* 登录成功 → 再打开编辑器，把草稿恢复 */
+            openEditor(opts);
+            /* 把刚才自动存的草稿恢复进去 */
+            if (savedSnap.post && loadDraft(existing, savedSnap.post.author)) {
+              /* 草稿已存在，openEditor 会自动提示恢复 */
+            }
           });
           return;
         }
-        stateI.textContent = '⚠ ' + (e && e.message ? e.message : e);
+        stateI.textContent = '⚠ ' + humanizeSaveErr(e);
+        saveBtn.disabled = false;
+        saveBtn.textContent = t('ed.save');
       }
     });
 
@@ -1398,6 +1616,14 @@
   }
 
   /* ---------------- 对外接口 ---------------- */
+
+  /* 页面加载后检查离线横幅（有过离线降级记录才显示） */
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', checkOfflineAndShow);
+  } else {
+    checkOfflineAndShow();
+  }
+
   window.FNCommunity = {
     getProfile: getProfile,
     setProfile: setProfile,

@@ -433,6 +433,25 @@ const AI_DEFAULTS = {
   maxOutputTokens: 1024
 };
 
+/* 纯文本正则版 DOMPurify-lite（Worker 无 DOM，只能正则）
+ * 作用：删 script/style/iframe/embed/object 标签、所有 onXxx 属性、
+ *       javascript:/vbscript: 伪协议 href/src — 阻止存储型 XSS 注入
+ */
+function sanitizeLite(html) {
+  if (!html) return '';
+  var s = String(html).slice(0, 50000);
+  /* 1. 干掉危险标签（跨标签含换行也删） */
+  s = s.replace(/<(script|style|iframe|embed|object|link|meta|svg)[^>]*>[\s\S]*?<\/\1>/gi, '');
+  s = s.replace(/<(script|style|iframe|embed|object|link|meta|svg)[^>]*\/?>/gi, '');
+  /* 2. 干掉所有 onXxx 属性（onclick/onload/onerror/onmouseover...） */
+  s = s.replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  /* 3. 干掉伪协议 href/src */
+  s = s.replace(/\s(href|src)\s*=\s*(["']?)\s*(javascript|vbscript|data)\s*:[^"'\s>]*\2/gi, '');
+  /* 4. 干掉 event:/action 属性（表单劫持） */
+  s = s.replace(/\s(formaction|xlink:href)\s*=\s*(["'][^"']*["']|[^\s>]+)/gi, '');
+  return s;
+}
+
 /* 统一调用大模型（OpenAI Chat Completions 兼容格式，DeepSeek/豆包 均兼容） */
 async function aiCall(env, systemPrompt, userPrompt) {
   const key = env.AI_API_KEY;
@@ -1365,6 +1384,9 @@ export default {
         if (!wlimit.ok) return error(`发帖太频繁，请 ${wlimit.retryAfter} 秒后再试`, 429);
         const { title, content, category, major, tags } = await request.json();
         if (!title || !content) return error('标题和正文不能为空');
+        /* 正文硬上限 + 后端兜底清洗（白名单思路），防止前端绕过直接调 API 注入 */
+        const safeContent = sanitizeLite(String(content).slice(0, 50000));
+        const safeTitle = String(title).slice(0, 120);
         const labels = ['post', `user:${currentUser}`];
         /* 门类：major:xxx（工科/英语/数学/编程语言） */
         if (major) labels.push(`major:${String(major).slice(0, 30)}`);
@@ -1379,7 +1401,7 @@ export default {
         await ensureLabels(env, repo, labels);
         const issue = await ghFetch(env, `/repos/${repo}/issues`, {
           method: 'POST',
-          body: JSON.stringify({ title, body: content, labels })
+          body: JSON.stringify({ title: safeTitle, body: safeContent, labels })
         });
         return json({ slug: 'issue-' + issue.number, issueNumber: issue.number });
       }
@@ -1395,6 +1417,7 @@ export default {
           return error('只能修改自己发布的文章', 403);
         }
         const { title, content, category, major, tags } = await request.json();
+        const safeContent = sanitizeLite(String(content || issue.body || '').slice(0, 50000));
         /* 重建 labels：保留 post + user:xxx，替换 major:/tag:/category */
         const labels = ['post', `user:${currentUser}`];
         if (major) labels.push(`major:${String(major).slice(0, 30)}`);
@@ -1408,7 +1431,7 @@ export default {
           method: 'PATCH',
           body: JSON.stringify({
             title: title || issue.title,
-            body: content || issue.body,
+            body: safeContent,
             labels
           })
         });
@@ -1902,6 +1925,28 @@ export default {
             const userPrompt = `【用户问题】${question}\n\n【相关笔记片段】\n${notesBlock}\n\n请回答上面的问题。`;
             const out = await aiCall(env, AI_PROMPTS.ask, userPrompt);
             return json({ text: out, usedNotes: safeNotes.map(n => n.title) });
+          }
+
+          if (path === '/api/ai/enhance') {
+            /* 写作辅助：美化 / 扩写 / 精简
+               与 summarize 共用登录限流，但放开游客（3次/天 IP 兜底）
+               mode: polish | expand | condense */
+            const text = String(body.text || '').trim();
+            const mode = ['polish', 'expand', 'condense'].includes(body.mode) ? body.mode : 'polish';
+            const title = String(body.title || '').trim().slice(0, 80);
+            if (!text) return error('内容为空');
+
+            const plain = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 6000);
+            const taskMap = {
+              polish:   '请润色下面这段文字：修复错别字与语病、使用更专业流畅的中文表达、保持原意与技术细节不变。直接输出润色后的正文，不要任何说明。',
+              expand:   '请以作者的身份补充扩展下面这段文字：增加背景解释、案例、类比或补充知识点标注【拓展】。保持风格一致、技术准确。直接输出扩写后的正文。',
+              condense: '请把下面这段文字精简成原长的 1/3～1/2：去除冗余、保留核心观点与数据、语言凝练。直接输出精简后的正文。'
+            };
+            const userPrompt = title
+              ? `【标题】${title}\n\n【正文】${plain}\n\n【任务】${taskMap[mode]}`
+              : `【正文】${plain}\n\n【任务】${taskMap[mode]}`;
+            const out = await aiCall(env, AI_PROMPTS.summarize, userPrompt);
+            return json({ text: out, mode: mode });
           }
 
           return error('未知的 AI 接口', 404);

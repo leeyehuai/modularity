@@ -605,6 +605,18 @@
       var bar = document.getElementById('aiBar');
       if (bar) bar.innerHTML = '';
     },
+    /* 编辑器 / 发帖框 AI 辅助（美化 / 扩写 / 精简） */
+    enhance: async function (opts) {
+      opts = opts || {};
+      var payload = {
+        text: String(opts.text || '').slice(0, 8000),
+        mode: (opts.mode || 'polish'),   // polish | expand | condense
+        title: String(opts.title || '').slice(0, 120)
+      };
+      if (!payload.text.trim()) throw new Error('empty-text');
+      var data = await aiPost('/api/ai/enhance', payload, { anonymousOk: true });
+      return data;
+    },
     /* 给调试用 */
     searchNotes: searchNotes
   };

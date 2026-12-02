@@ -230,6 +230,9 @@
     return '<div class="feed-composer">' +
       '  <textarea class="feed-input" id="feedInput" rows="3" maxlength="300" placeholder="' + t('feed.placeholder') + '"></textarea>' +
       '  <div class="feed-tools">' +
+      '    <button type="button" class="feed-ai-btn" id="feedAiBtn" title="' + t('feed.aiAssist') + '" data-tip-before="' + t('feed.aiPolish') + '">' +
+      '      ✨ <span>' + t('feed.aiPolish') + '</span>' +
+      '    </button>' +
       '    <label class="feed-tool-btn" title="' + t('feed.attach') + '"><i data-lucide="image-plus"></i><input type="file" id="feedImgInput" accept="image/*" multiple hidden></label>' +
       '    <div class="feed-note-picker">' +
       '      <i data-lucide="link"></i>' +
@@ -424,6 +427,33 @@
         if (!input.value) input.setAttribute('rows', '3');
       });
       updateBtn();
+    }
+
+    /* 发帖 AI 润色按钮 */
+    var aiBtn = view.querySelector('#feedAiBtn');
+    if (aiBtn && input && window.FNAI && window.FNAI.enhance) {
+      aiBtn.addEventListener('click', async function () {
+        var cur = input.value.trim();
+        if (!cur) { if (stateEl) stateEl.textContent = t('feed.aiNeedContent'); input.focus(); return; }
+        aiBtn.disabled = true;
+        aiBtn.querySelector('span').textContent = t('feed.aiPolishing');
+        try {
+          var res = await window.FNAI.enhance({ text: cur, mode: 'polish', title: '' });
+          var choice = window.confirm(t('feed.aiReplaceConfirm') + '\n\n' + t('feed.aiOkReplace') + '\n' + t('feed.aiCancelKeep'));
+          if (choice) {
+            input.value = (res.text || '').slice(0, 300);
+            input.dispatchEvent(new Event('input'));
+            if (stateEl) stateEl.textContent = t('feed.aiDone');
+          }
+        } catch (err) {
+          if (stateEl) stateEl.textContent = '⚠ ' + t('feed.aiFail');
+        } finally {
+          aiBtn.disabled = false;
+          aiBtn.querySelector('span').textContent = t('feed.aiPolish');
+        }
+      });
+    } else if (aiBtn) {
+      aiBtn.style.display = 'none';
     }
 
     /* 选择图片 */
