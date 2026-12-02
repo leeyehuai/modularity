@@ -165,8 +165,108 @@
   border-radius: 50%;
   display: grid; place-items: center;
   border: 6px solid rgba(229, 72, 77, .25);
-  background: rgba(229, 72, 77, .08);
 }
+
+/* ---------- 2026-12 升级：科目卡片进度环 + 状态角标 + Lucide 图标 ---------- */
+.quiz-bank-card { position: relative; padding-right: 18px; }
+.qb-icon { font-size: 22px; color: var(--primary); }
+.qb-icon svg { width: 22px; height: 22px; }
+/* 环形进度（右上角 40px） */
+.qb-ring {
+  position: absolute; top: 14px; right: 14px;
+  width: 40px; height: 40px;
+  transform: rotate(-90deg);
+}
+.qb-ring circle.track { stroke: var(--border); }
+.qb-ring circle.fill { stroke: var(--primary); transition: stroke-dashoffset .6s var(--ease); }
+.qb-ring.pct-100 circle.fill { stroke: #2fb344; }
+.qb-ring-label {
+  position: absolute; top: 26px; right: 0;
+  width: 40px; text-align: center;
+  font-size: 11px; font-weight: 700; color: var(--muted);
+}
+/* 状态角标 */
+.qb-status {
+  position: absolute; top: -1px; right: -1px;
+  padding: 3px 8px; border-radius: 0 14px 0 10px;
+  font-size: 10px; font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.qb-status.not-started { background: var(--bg-soft); color: var(--muted); }
+.qb-status.in-progress {
+  background: var(--primary); color: #fff;
+  animation: qbPulse 1.8s ease-in-out infinite;
+}
+.qb-status.done { background: #2fb344; color: #fff; }
+@keyframes qbPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(47, 90, 245, .45); }
+  50% { box-shadow: 0 0 0 6px rgba(47, 90, 245, 0); }
+}
+
+/* ---------- 答题界面：题号点阵导航 ---------- */
+.qp-nav {
+  display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
+  margin-bottom: 14px;
+}
+.qp-nav-dot {
+  width: 22px; height: 22px; border-radius: 6px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-soft);
+  font-size: 11px; font-weight: 700;
+  display: grid; place-items: center;
+  cursor: pointer; transition: all .12s;
+  font-family: var(--mono);
+}
+.qp-nav-dot:hover { border-color: var(--primary); }
+.qp-nav-dot.cur { background: var(--primary); color: #fff; border-color: var(--primary); }
+.qp-nav-dot.done { background: #2fb344; color: #fff; border-color: #2fb344; }
+.qp-nav-dot.wrong { background: #e5484d; color: #fff; border-color: #e5484d; }
+
+/* ---------- 选项整行可点击 + 选中态 + 答对/答错反馈 ---------- */
+.quiz-opt {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 2px solid var(--line);
+  cursor: pointer;
+  font-size: 15px; line-height: 1.5;
+  background: var(--bg-elev);
+  transition: all .15s var(--ease);
+}
+.quiz-opt:hover { border-color: var(--accent); transform: translateY(-1px); }
+.quiz-opt.picked { border-color: var(--accent); background: var(--accent-soft); }
+.quiz-opt.correct { border-color: var(--success); background: var(--success-soft); }
+.quiz-opt.wrong { border-color: var(--danger); background: var(--danger-soft); }
+.opt-tag {
+  width: 26px; height: 26px; flex-shrink: 0;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 2px solid var(--line);
+  font-size: 12px; font-weight: 700;
+  transition: all .15s;
+}
+.quiz-opt.picked .opt-tag { background: var(--accent); color: #fff; border-color: var(--accent); }
+.quiz-opt.correct .opt-tag { background: var(--success); color: #fff; border-color: var(--success); }
+.quiz-opt.wrong .opt-tag { background: var(--danger); color: #fff; border-color: var(--danger); }
+
+.quiz-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.quiz-opt { position: relative; }
+
+/* 解析平滑展开 */
+.quiz-explain {
+  margin-top: 16px; padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--bg-soft);
+  border-left: 3px solid var(--accent);
+  font-size: 14px; line-height: 1.7;
+  animation: slideDown .25s var(--ease);
+}
+@keyframes slideDown {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 .result-circle.pass { border-color: rgba(35, 134, 54, .3); background: rgba(35, 134, 54, .08); }
 .result-circle b { font-size: 34px; letter-spacing: -.03em; }
 .quiz-result h1 { font-size: 22px; margin: 0 0 6px; }

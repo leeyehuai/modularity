@@ -941,26 +941,39 @@ html[data-theme="dark"] .cat-overlay {
 }
 .tag:hover { color: var(--accent); border-color: var(--accent); text-decoration: none; }
 
-.prose { font-size: 15.5px; color: var(--text-2); }
-.prose > p { margin: 0 0 20px; }
+.prose { font-size: 15.5px; color: var(--text-2); line-height: 1.75; max-width: 68ch; }
+.prose > p { margin: 0 0 1.2em; }
+.prose h1 {
+  font-size: 30px;
+  margin: 0 0 16px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.3;
+  color: var(--text);
+}
 .prose h2 {
   font-size: 22px;
-  margin: 44px 0 16px;
+  margin: 32px 0 16px;
   padding-top: 6px;
+  padding-bottom: 10px;
   font-weight: 700;
   letter-spacing: -0.02em;
   scroll-margin-top: 88px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--text);
 }
 .prose h3 {
   font-size: 17px;
-  margin: 30px 0 12px;
+  margin: 24px 0 12px;
   font-weight: 700;
   scroll-margin-top: 88px;
+  color: var(--text);
 }
 .prose ul, .prose ol { margin: 0 0 20px; padding-left: 22px; }
 .prose li { margin-bottom: 8px; }
 .prose li::marker { color: var(--accent); }
 .prose strong { color: var(--text); font-weight: 650; }
+.prose em { color: var(--accent); font-style: normal; font-weight: 500; }
 .prose blockquote {
   margin: 0 0 22px;
   padding: 14px 18px;
@@ -1157,13 +1170,17 @@ html[data-theme="dark"] .cat-overlay {
 .code-block pre {
   margin: 0;
   padding: 15px 16px;
-  overflow-x: auto;
+  overflow: auto;
+  max-height: 480px;
   font-family: var(--mono);
   font-size: 13px;
   line-height: 1.72;
   color: var(--text);
   -webkit-overflow-scrolling: touch;
 }
+.code-block pre::-webkit-scrollbar { width: 8px; height: 8px; }
+.code-block pre::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+.code-block pre::-webkit-scrollbar-thumb:hover { background: var(--muted); }
 .code-block code { font-family: inherit; white-space: pre; }
 
 /* syntax tokens */
@@ -4070,3 +4087,93 @@ svg.lucide { stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .notify-page .page-head { flex-direction: column; align-items: flex-start; }
   .recent-card { flex: 0 0 180px; }
 }
+
+/* ==========================================================================
+   2026-12 全局增强：骨架屏 / 深色代码 token / 学习圈页头 / 过渡动效统一
+   ========================================================================== */
+
+/* ---------- 骨架屏 ---------- */
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--bg-soft) 0%,
+    color-mix(in srgb, var(--bg-soft) 60%, var(--line)) 50%,
+    var(--bg-soft) 100%
+  );
+  background-size: 200% 100%;
+  animation: skelSweep 1.4s ease-in-out infinite;
+  border-radius: 6px;
+}
+@keyframes skelSweep {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+/* 文章骨架 */
+.skel-line { height: 14px; margin: 10px 0; }
+.skel-line.h1 { height: 30px; width: 70%; }
+.skel-line.h2 { height: 22px; width: 50%; }
+.skel-line.short { width: 40%; }
+.skel-line.long { width: 95%; }
+/* 卡片骨架 */
+.skel-card { height: 140px; border-radius: 12px; }
+
+/* ---------- 深色模式代码 token 修正 ---------- */
+html[data-theme="dark"] .tok-com { color: #7d8590; }
+html[data-theme="dark"] .tok-str { color: #a5d6ff; }
+html[data-theme="dark"] .tok-num { color: #ffa657; }
+html[data-theme="dark"] .tok-kw  { color: #ff7b72; }
+html[data-theme="dark"] .tok-fn  { color: #d2a8ff; }
+html[data-theme="dark"] .tok-pun { color: #8b949e; }
+html[data-theme="dark"] .tok-tag { color: #7ee787; }
+html[data-theme="dark"] .tok-attr { color: #ffa657; }
+html[data-theme="dark"] .tok-prop { color: #79c0ff; }
+html[data-theme="dark"] .tok-sel { color: #ff7b72; }
+
+/* ---------- 学习圈页头 ---------- */
+.feed-hero {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 24px 0 16px; gap: 16px; flex-wrap: wrap;
+}
+.feed-hero-title { font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
+.feed-hero-sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.feed-streak {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 14px; border-radius: 999px;
+  background: linear-gradient(135deg, var(--accent-soft), var(--success-soft));
+  border: 1px solid var(--line);
+  font-size: 13px; font-weight: 700; color: var(--text);
+}
+.feed-streak svg { width: 16px; height: 16px; color: var(--accent); }
+
+/* ---------- 浮动工具条（文章阅读页） ---------- */
+.reader-toolbar {
+  position: fixed; right: 18px; bottom: 90px;
+  display: flex; flex-direction: column; gap: 6px;
+  z-index: 100;
+}
+.reader-toolbar button {
+  width: 40px; height: 40px; border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--bg-elev);
+  display: grid; place-items: center;
+  cursor: pointer; color: var(--muted);
+  transition: all .15s var(--ease);
+  box-shadow: var(--shadow-md);
+}
+.reader-toolbar button:hover { color: var(--accent); border-color: var(--accent); transform: translateY(-2px); }
+.reader-toolbar button svg { width: 18px; height: 18px; }
+
+/* ---------- 响应式：375px 下不允许横向滚动 ---------- */
+@media (max-width: 375px) {
+  body { overflow-x: hidden; }
+  .quiz-bank-grid { grid-template-columns: 1fr; }
+  .prose { font-size: 15px; }
+}
+
+/* ---------- 可访问性：focus-visible ---------- */
+*:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
