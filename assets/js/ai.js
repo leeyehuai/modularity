@@ -677,7 +677,7 @@
       setLoading(true);
       /* 停掉之前的 */
       if (ttsState.audio) { try { ttsState.audio.pause(); } catch (e) {} ttsState.playing = false; }
-      fetch('/api/tts', {
+      fetch(API_BASE + '/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: String(text || '').slice(0, 2000), voice: sel.value })
