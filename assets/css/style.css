@@ -3706,8 +3706,9 @@ summary.major-toggle::-webkit-details-marker { display: none; }
 
 /* 学习圈空状态 */
 .feed-empty {
-  display: flex; flex-direction: column; align-items: center; gap: 10px;
-  padding: 60px 20px; text-align: center;
+  column-span: all;
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  padding: 80px 20px; text-align: center;
   color: var(--muted);
 }
 .feed-empty > i, .feed-empty > svg {
@@ -3715,9 +3716,9 @@ summary.major-toggle::-webkit-details-marker { display: none; }
   border-radius: 50%;
   background: var(--bg-soft); color: var(--accent);
 }
-.feed-empty b { font-size: 16px; color: var(--text); }
-.feed-empty span { font-size: 13px; }
-.feed-empty-btn { margin-top: 6px; }
+.feed-empty b { font-size: 17px; color: var(--text); font-weight: 700; }
+.feed-empty span { font-size: 13.5px; max-width: 360px; line-height: 1.55; }
+.feed-empty-btn { margin-top: 4px; }
 
 /* ---------- Lucide 全局统一 stroke-width ---------- */
 svg.lucide { stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
