@@ -1249,7 +1249,8 @@
     setFs(loadFs());
     buildMobileTocFab();
     buildProgressFab();
-    buildReaderToolbar();
+    var pagerNode = el.view.querySelector('.pager');
+    buildReaderToolbar(pagerNode);
     document.title = t('art.docTitle', { title: postTitle(post) });
     updateProgress();
 
@@ -1513,43 +1514,32 @@
   }
 
   /* ---------------- 浮动工具条（阅读模式 / 字号 / 回顶 / 打印） ---------------- */
-  function buildReaderToolbar() {
+  function buildReaderToolbar(anchor) {
+    /* 直接插到 pager 后面（不再 fixed 悬浮） */
     var old = document.getElementById('readerToolbar');
     if (old) old.remove();
     var tb = document.createElement('div');
     tb.id = 'readerToolbar';
     tb.className = 'reader-toolbar';
-    var curFs = loadFs();
     var focusOn = document.documentElement.getAttribute('data-reader-mode') === 'focus';
     tb.innerHTML =
       '<button type="button" id="rtTop" data-tip="' + t('art.backToTop') + '" aria-label="' + t('art.backToTop') + '">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>' +
+        '<span>' + t('art.backToTop') + '</span>' +
       '</button>' +
-      '<div class="rt-divider"></div>' +
-      '<div class="fs-group" role="group">' +
-        '<button type="button" data-fs-act="s" data-tip="A-">A-</button>' +
-        '<button type="button" data-fs-act="m" class="' + (curFs === 'm' ? 'on' : '') + '" data-tip="A">A</button>' +
-        '<button type="button" data-fs-act="l" data-tip="A+">A+</button>' +
-      '</div>' +
-      '<div class="rt-divider"></div>' +
       '<button type="button" id="rtFocus" class="' + (focusOn ? 'on' : '') + '" data-tip="' + t('art.readingMode') + '" aria-label="' + t('art.readingMode') + '">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></svg>' +
+        '<span>' + t('art.readingMode') + '</span>' +
       '</button>' +
       '<button type="button" id="rtPrint" data-tip="' + t('art.print') + '" aria-label="' + t('art.print') + '">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></svg>' +
+        '<span>' + t('art.print') + '</span>' +
       '</button>';
-    document.body.appendChild(tb);
+
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(tb, anchor.nextSibling);
+    else document.body.appendChild(tb);
 
     tb.querySelector('#rtTop').addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
-    tb.querySelector('.fs-group').addEventListener('click', function (e) {
-      var btn = e.target.closest('button[data-fs-act]');
-      if (!btn) return;
-      var lv = btn.getAttribute('data-fs-act');
-      setFs(lv);
-      tb.querySelectorAll('.fs-group button').forEach(function (b) {
-        b.classList.toggle('on', b.getAttribute('data-fs-act') === lv);
-      });
-    });
     tb.querySelector('#rtFocus').addEventListener('click', function () {
       var on = document.documentElement.getAttribute('data-reader-mode') === 'focus';
       document.documentElement.setAttribute('data-reader-mode', on ? '' : 'focus');
