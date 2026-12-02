@@ -642,7 +642,7 @@
     var el = document.createElement('div');
     el.className = 'fn-tts-player';
     el.innerHTML =
-      '<button type="button" class="ttp-btn tpp-play" aria-label="play"><span class="ttp-ic">▶</span></button>' +
+      '<button type="button" class="ttp-btn ttp-play" aria-label="play"><span class="ttp-ic">▶</span></button>' +
       '<div class="ttp-wave"><span></span><span></span><span></span><span></span><span></span></div>' +
       '<select class="ttp-voice" title="语音">' +
       '  <option value="BV001">温柔女声</option>' +
