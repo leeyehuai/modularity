@@ -181,18 +181,15 @@ h1, h2, h3, h4 { line-height: 1.35; letter-spacing: -0.015em; color: var(--text)
 .brand:hover { text-decoration: none; }
 
 .brand-mark {
-  width: 32px;
-  height: auto;
-  display: grid; place-items: center;
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 1.9em;
+  aspect-ratio: 1;
   border-radius: 9px;
-  color: #fff;
   background: transparent;
   box-shadow: none;
   line-height: 0;
 }
-/* logo 按原始宽高比渲染，不再强制塞进正方形容器 */
-.brand-mark img { width: 100%; height: auto; object-fit: contain; display: block; }
-.brand-mark svg { width: 32px; height: 32px; }
+.brand-mark img { height: 100%; width: auto; object-fit: contain; display: block; }
 
 /* 深色主题：给 logo 加一层浅白磨砂底板 + 柔和投影，让拼图从深色背景中跳出来 */
 html[data-theme="dark"] .brand-mark {
