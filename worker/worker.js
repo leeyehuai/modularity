@@ -447,12 +447,14 @@ async function aiCall(env, systemPrompt, userPrompt) {
   /* 输入截断：避免无限长的笔记把 token 打爆 */
   const safeUser = String(userPrompt == null ? '' : userPrompt).slice(0, AI_DEFAULTS.maxInputChars);
 
+  /* 30s 超时：上游 AI 太慢时主动放弃，避免 Worker 计费时长被吃满 */
   const resp = await fetch(base + '/chat/completions', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'Authorization': 'Bearer ' + key
     },
+    signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined,
     body: JSON.stringify({
       model: model,
       messages: [
@@ -1834,13 +1836,17 @@ export default {
        * 登录 + 双重限流（每分钟 / 每天），Key 不出 Worker。
        * ==================================================================== */
       if (path.startsWith('/api/ai/') && request.method === 'POST') {
-        if (!currentUser) return error('请先登录后使用 AI 助手', 401);
+        /* 登录用户 —— 双限流（min/day）
+           游客 —— IP 限流兜底（min 5次 / day 3次） */
+        const isGuest = !currentUser;
+        const perMin = isGuest ? 5 : LIMITS.aiPerMin;
+        const perDay = isGuest ? 3 : LIMITS.aiPerDay;
+        const keyBase = isGuest ? `ai-ip:${ip}` : `ai-min:${ip}`;
 
-        /* 双重限流：每分钟 10 次 + 每天 100 次 */
-        const aiMin = rateLimit(`ai-min:${ip}`, 60 * 1000, LIMITS.aiPerMin);
+        const aiMin = rateLimit(keyBase, 60 * 1000, perMin);
         if (!aiMin.ok) return error(`AI 请求太频繁，请 ${aiMin.retryAfter} 秒后再试`, 429);
-        const aiDay = rateLimit(`ai-day:${ip}`, 24 * 3600 * 1000, LIMITS.aiPerDay);
-        if (!aiDay.ok) return error('今日 AI 使用次数已达上限，请明天再来', 429);
+        const aiDay = rateLimit(keyBase + ':day', 24 * 3600 * 1000, perDay);
+        if (!aiDay.ok) return error(isGuest ? '游客今日 AI 使用次数已达上限，登录后可获得更多额度' : '今日 AI 使用次数已达上限，请明天再来', 429);
 
         let body;
         try { body = await request.json(); } catch (e) { return error('请求体不是合法 JSON'); }
@@ -1852,8 +1858,8 @@ export default {
             const mode = body.mode === 'points' ? 'points' : (body.mode === 'expand' ? 'expand' : 'summary');
             if (!content) return error('笔记内容为空，无法生成摘要');
 
-            /* 正文去 HTML 标签，只喂纯文本给模型 */
-            const plain = content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+            /* 正文去 HTML 标签，只喂纯文本给模型；再按 10000 字兜底截断 */
+            const plain = content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 10000);
             const taskMap = {
               summary: '请生成一篇约 300 字的中文摘要，概括这篇笔记的核心内容与结论。',
               points: '请提取这篇笔记的「核心考点」，按 5-8 条项目符号列出，每条一句话。',

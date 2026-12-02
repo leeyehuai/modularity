@@ -688,6 +688,10 @@
       'ai.send': '发送',
       'ai.searching': '✨ 正在检索你的笔记并思考…',
       'ai.sources': '参考笔记：{list}',
+      'ai.noRetrieve': '本次回答未参考站内笔记（检索无命中）',
+      'ai.regen': '重新生成',
+      'ai.fresh': '本次为重新生成',
+      'ai.touristDaily': '游客每日 AI 使用次数已达上限，登录后可获得更多额度',
       'ai.explainPrompt': '💡 请讲解这道题：',
       'ai.explainSend': '请讲解这道题：',
 
@@ -1507,6 +1511,10 @@
       'ai.send': 'Send',
       'ai.searching': '✨ Searching your notes and thinking…',
       'ai.sources': 'Sources: {list}',
+      'ai.noRetrieve': 'Answer not backed by your notes (no retrieval hits)',
+      'ai.regen': 'Regenerate',
+      'ai.fresh': 'Regenerated now',
+      'ai.touristDaily': 'Daily AI limit for guests reached. Log in for more.',
       'ai.explainPrompt': '💡 Please explain this question: ',
       'ai.explainSend': 'Please explain this question: ',
 

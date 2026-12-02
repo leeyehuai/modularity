@@ -30,6 +30,117 @@
     });
   }
 
+  /* 统一人话错误映射 —— 内部错误码 → 给用户看的提示 */
+  var HUMAN_ERRORS = {
+    'needLogin': '请先登录后使用 AI 助手',
+    'offline': '网络不太好，请检查连接后重试',
+    'timeout': 'AI 思考超时，请稍后再试',
+    'rateLimit': 'AI 请求太频繁，请稍等片刻再试',
+    'dailyLimit': '今日 AI 使用次数已达上限，明天再来吧',
+    'aiDown': 'AI 服务暂时不可用，请稍后重试',
+    'badResponse': 'AI 返回内容异常，请重试',
+    'unknown': 'AI 助手这会儿有点小状况，请稍后再试'
+  };
+  function humanize(err) {
+    var msg = (err && err.message) ? String(err.message) : '';
+    var code = (err && err.code) || '';
+    /* 先看明确错误码 */
+    if (HUMAN_ERRORS[code]) return HUMAN_ERRORS[code];
+    /* 再按原文关键字模糊匹配 */
+    if (msg.indexOf('401') !== -1 || msg.indexOf('needLogin') !== -1) return HUMAN_ERRORS.needLogin;
+    if (msg.indexOf('429') !== -1 || msg.indexOf('频繁') !== -1 || msg.indexOf('retry') !== -1) {
+      if (msg.indexOf('上限') !== -1 || msg.indexOf('今日') !== -1) return HUMAN_ERRORS.dailyLimit;
+      return HUMAN_ERRORS.rateLimit;
+    }
+    if (msg.indexOf('timeout') !== -1 || msg.indexOf('abort') !== -1 || msg.indexOf('超时') !== -1) return HUMAN_ERRORS.timeout;
+    if (msg.indexOf('NetworkError') !== -1 || msg.indexOf('Failed to fetch') !== -1 || msg.indexOf('fetch failed') !== -1) return HUMAN_ERRORS.offline;
+    if (msg.indexOf('503') !== -1 || msg.indexOf('AI 未配置') !== -1) return HUMAN_ERRORS.aiDown;
+    if (msg.indexOf('502') !== -1) return HUMAN_ERRORS.aiDown;
+    if (msg.indexOf('AI 服务') !== -1) return msg; /* Worker 返回的中文可直接用 */
+    /* 都没命中：原始错误只进控制台，给用户说人话 */
+    if (msg) console.warn('[AI] raw error:', msg);
+    return HUMAN_ERRORS.unknown;
+  }
+
+  /* ---------------- 节流：同 IP 同用户 5s 只能发一次 AI 请求 ---------------- */
+  var lastCallAt = 0;
+  var MIN_GAP_MS = 3000;     /* 前端节流：3 秒 */
+  var TOURIST_DAILY = 3;     /* 游客每日最多调用 3 次 */
+  var LS_TOURIST_COUNT = 'fn-ai-tourist-count';
+  var LS_TOURIST_DATE = 'fn-ai-tourist-date';
+
+  function touristQuotaLeft() {
+    try {
+      var today = new Date().toISOString().slice(0, 10);
+      var d = localStorage.getItem(LS_TOURIST_DATE);
+      if (d !== today) {
+        localStorage.setItem(LS_TOURIST_DATE, today);
+        localStorage.setItem(LS_TOURIST_COUNT, '0');
+      }
+      var n = parseInt(localStorage.getItem(LS_TOURIST_COUNT) || '0', 10);
+      return Math.max(0, TOURIST_DAILY - n);
+    } catch (e) { return TOURIST_DAILY; }
+  }
+  function touristBump() {
+    try {
+      var n = parseInt(localStorage.getItem(LS_TOURIST_COUNT) || '0', 10);
+      localStorage.setItem(LS_TOURIST_COUNT, String(n + 1));
+    } catch (e) {}
+  }
+
+  /* 调用 Worker AI 代理 —— 加超时 + 节流 + 人话错误 */
+  async function aiPost(path, payload, opts) {
+    opts = opts || {};
+    var isGuest = !!(FN && !FN.isLoggedIn());
+    /* 节流：距离上次调用没到 MIN_GAP_MS 就挡一下 */
+    var now = Date.now();
+    var waitMs = lastCallAt + MIN_GAP_MS - now;
+    if (waitMs > 0) {
+      await new Promise(function (r) { setTimeout(r, waitMs); });
+    }
+    lastCallAt = Date.now();
+
+    /* 游客每日限额 */
+    if (isGuest) {
+      if (touristQuotaLeft() <= 0) {
+        var e = new Error(t('ai.touristDaily')); e.code = 'dailyLimit'; throw e;
+      }
+    }
+
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, opts.timeoutMs || 20000);
+    var headers = { 'Content-Type': 'application/json' };
+    if (!isGuest && FN && FN.authHeaders) headers = Object.assign(headers, FN.authHeaders());
+
+    var res, data;
+    try {
+      res = await fetch(API_BASE + path, {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+    } catch (rawErr) {
+      clearTimeout(timer);
+      var e = new Error();
+      if (rawErr && rawErr.name === 'AbortError') { e.code = 'timeout'; }
+      else if (rawErr && rawErr.message && rawErr.message.indexOf('Failed to fetch') !== -1) { e.code = 'offline'; }
+      throw e;
+    }
+    clearTimeout(timer);
+
+    try { data = await res.json(); } catch (e) { data = { error: t('ai.badResponse') }; }
+    if (!res.ok || data.error) {
+      var err = new Error(data.error || ('HTTP ' + res.status));
+      if (res.status === 401) err.code = 'needLogin';
+      else if (res.status === 429) err.code = 'rateLimit';
+      else if (res.status === 503) err.code = 'aiDown';
+      throw err;
+    }
+    if (isGuest) touristBump();
+    return data;
+  }
+
   /* 把模型返回的 Markdown 简单渲染成 HTML：
      - 代码块 ```lang ... ```
      - 行内代码 `...`
@@ -82,22 +193,6 @@
     } catch (e) {}
   }
 
-  /* 调用 Worker AI 代理 */
-  async function aiPost(path, payload) {
-    if (!FN || !FN.isLoggedIn()) {
-      throw new Error(t('ai.needLogin'));
-    }
-    var res = await fetch(API_BASE + path, {
-      method: 'POST',
-      headers: Object.assign({ 'Content-Type': 'application/json' }, FN.authHeaders ? FN.authHeaders() : {}),
-      body: JSON.stringify(payload)
-    });
-    var data;
-    try { data = await res.json(); } catch (e) { data = { error: t('ai.badResponse') }; }
-    if (!res.ok || data.error) throw new Error(data.error || t('ai.serviceError', { n: res.status }));
-    return data;
-  }
-
   /* ====================================================================
    * 一、文章页「AI 助手」按钮 + 结果面板
    * ==================================================================== */
@@ -125,38 +220,112 @@
     });
   }
 
-  async function runSummarize(mode, btn) {
+  var LS_CACHE_PREFIX = 'fn-ai-cache:';
+  function cacheKey(mode) {
+    return LS_CACHE_PREFIX + (currentPost ? currentPost.slug : 'local') + ':' + mode;
+  }
+  function tryReadCache(mode) {
+    try {
+      var v = localStorage.getItem(cacheKey(mode));
+      if (!v) return null;
+      var obj = JSON.parse(v);
+      /* 缓存有效 7 天 */
+      if (!obj || !obj.text || !obj.at || (Date.now() - obj.at) > 7 * 86400000) return null;
+      return obj.text;
+    } catch (e) { return null; }
+  }
+  function writeCache(mode, text) {
+    try { localStorage.setItem(cacheKey(mode), JSON.stringify({ text: text, at: Date.now() })); } catch (e) {}
+  }
+  function clearCache(mode) {
+    try { localStorage.removeItem(cacheKey(mode)); } catch (e) {}
+  }
+
+  /* 把 HTML 正文去标签 + 按段落截断到 maxCharp 以内，喂给模型 */
+  function compressContent(raw, maxChars) {
+    var plain = String(raw || '').replace(/<[^>]+>/g, '\n').replace(/\s+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    maxChars = maxChars || 8000;
+    if (plain.length <= maxChars) return plain;
+    /* 先按段落切，逐段加直到不超 maxChars */
+    var paras = plain.split(/\n\n+/);
+    var kept = [];
+    var total = 0;
+    for (var i = 0; i < paras.length; i++) {
+      if (total + paras[i].length + 2 > maxChars) break;
+      kept.push(paras[i]);
+      total += paras[i].length + 2;
+    }
+    if (kept.length === 0) kept.push(plain.slice(0, maxChars));
+    kept.push('\n\n【正文较长，已截断至前 ' + maxChars + ' 字】');
+    return kept.join('\n\n');
+  }
+
+  /* 禁用所有 AI 按钮 */
+  function lockAllAiBtns() {
+    var bar = document.getElementById('aiBar');
+    if (!bar) return function () {};
+    var btns = bar.querySelectorAll('.ai-btn');
+    btns.forEach(function (b) { b.disabled = true; b.classList.add('ai-busy'); });
+    return function () { btns.forEach(function (b) { b.disabled = false; b.classList.remove('ai-busy'); }); };
+  }
+
+  async function runSummarize(mode, btn, forceRegen) {
     if (!currentPost) return;
     var panel = document.getElementById('aiPanel');
-    var tip = document.getElementById('aiBarTip');
     if (!panel) return;
+    var tip = document.getElementById('aiBarTip');
 
-    btn.disabled = true;
-    if (tip) tip.textContent = t('ai.thinking');
+    var unlock = lockAllAiBtns();
     panel.hidden = false;
+
+    /* 命中缓存且不是强制重生 → 直接显示 */
+    var cached = !forceRegen ? tryReadCache(mode) : null;
+    if (cached) {
+      renderResultPanel(mode, btn, cached, true);
+      unlock();
+      if (tip) tip.textContent = '';
+      return;
+    }
+
+    if (tip) tip.textContent = t('ai.thinking');
     panel.innerHTML = '<div class="ai-loading">' + t('ai.reading') + '</div>';
 
     try {
+      var content = compressContent(currentPost.content, 8000);
       var data = await aiPost('/api/ai/summarize', {
         title: currentPost.title,
-        content: currentPost.content,
+        content: content,
         mode: mode
       });
-      panel.innerHTML =
-        '<div class="ai-panel-head">' +
-        '  <span>' + esc(btn.textContent) + '</span>' +
-        '  <button type="button" class="ai-close" id="aiClose">' + t('ai.collapse') + '</button>' +
-        '</div>' +
-        '<div class="ai-body" id="aiBody">' + mdLite(data.text) + '</div>';
-      document.getElementById('aiClose').addEventListener('click', function () { panel.hidden = true; });
-      renderMath(document.getElementById('aiBody'));
+      writeCache(mode, data.text);
+      renderResultPanel(mode, btn, data.text, false);
       if (tip) tip.textContent = '';
     } catch (e) {
-      panel.innerHTML = '<div class="ai-err">⚠️ ' + esc(e.message) + '</div>';
+      panel.innerHTML = '<div class="ai-err">⚠️ ' + esc(humanize(e)) + '</div>';
       if (tip) tip.textContent = '';
     } finally {
-      btn.disabled = false;
+      unlock();
     }
+  }
+
+  function renderResultPanel(mode, btn, text, fromCache) {
+    var panel = document.getElementById('aiPanel');
+    var html =
+      '<div class="ai-panel-head">' +
+      '  <span>' + esc(btn.textContent) + (fromCache ? ' <small style="color:var(--muted)">（缓存）</small>' : '') + '</span>' +
+      '  <span>' +
+      (fromCache
+        ? '<button type="button" class="ai-btn-minor" id="aiRegen">' + t('ai.regen') + '</button>'
+        : '<span class="ai-dot" title="' + t('ai.fresh') + '"></span>') +
+      '  <button type="button" class="ai-close" id="aiClose">' + t('ai.collapse') + '</button>' +
+      '  </span>' +
+      '</div>' +
+      '<div class="ai-body" id="aiBody">' + mdLite(text) + '</div>';
+    panel.innerHTML = html;
+    document.getElementById('aiClose').addEventListener('click', function () { panel.hidden = true; });
+    var regen = document.getElementById('aiRegen');
+    if (regen) regen.addEventListener('click', function () { clearCache(mode); runSummarize(mode, btn, true); });
+    renderMath(document.getElementById('aiBody'));
   }
 
   /* ====================================================================
@@ -308,16 +477,27 @@
     scrollChat();
   }
 
-  /* 本地笔记检索：关键词打分（标题 > 标签 > 正文纯文本） */
+  /* 本地笔记检索：关键词打分
+     - 中文：2-gram 滑动窗口（"电力系统" → "电力"、"力系"、"系统"）
+     - 英文：空格/标点切词，token ≥ 2
+     - 标题 > 标签 > 正文，分别加权
+     - 检索为空 → 返回空数组 + 明确标志，告诉上层显示「未参考站内笔记」 */
+  function chinese2Grams(s) {
+    var grams = [];
+    /* 只保留连续中文字符块，逐块 2-gram */
+    var m = String(s || '').match(/[\u4e00-\u9fa5]{2,}/g) || [];
+    m.forEach(function (seg) {
+      for (var i = 0; i < seg.length - 1; i++) grams.push(seg.slice(i, i + 2));
+    });
+    return grams;
+  }
   function searchNotes(question, topN) {
     var posts = [];
     try {
-      /* 合并内置 + 用户本地/远端文章，跟主页口径一致 */
       posts = (window.POSTS || []).slice();
       if (FN) posts = posts.concat(FN.loadPosts() || []);
     } catch (e) {}
 
-    /* 去重 + 清洗 */
     var seen = {};
     var list = [];
     posts.forEach(function (p) {
@@ -326,38 +506,51 @@
       list.push(p);
     });
 
-    var words = question.toLowerCase().split(/[\s\?？，。,.、:：;；!！]+/).filter(function (w) { return w.length >= 2; });
+    /* 英文/数字分词 */
+    var engTokens = question.toLowerCase().split(/[\s\?？，。,.、:：;；!！\-_]+/).filter(function (w) { return w.length >= 2; });
+    /* 中文 2-gram */
+    var zhGrams = chinese2Grams(question);
+    /* 合并去重 */
+    var tokens = engTokens.concat(zhGrams);
+    if (tokens.length === 0) return { notes: [], hit: false };
+
     var scored = list.map(function (p) {
       var text = String(p.content || '').replace(/<[^>]+>/g, ' ');
       var title = String(p.title || '').toLowerCase();
       var tags = (p.tags || []).join(' ').toLowerCase();
       var hay = text.toLowerCase();
       var score = 0;
-      words.forEach(function (w) {
-        if (title.indexOf(w) !== -1) score += 5;
-        if (tags.indexOf(w) !== -1) score += 3;
+      tokens.forEach(function (w) {
+        if (title.indexOf(w) !== -1) score += 6;
+        if (tags.indexOf(w) !== -1) score += 4;
         var idx = hay.indexOf(w);
         if (idx !== -1) score += 1;
       });
+      if (score === 0) return null;
       return { post: p, score: score, hay: hay };
-    }).filter(function (x) { return x.score > 0; })
+    }).filter(Boolean)
       .sort(function (a, b) { return b.score - a.score; })
       .slice(0, topN || 5);
 
-    /* 从命中位置附近截一段 text（约 400 字），控制喂给模型的体积 */
-    return scored.map(function (x) {
-      var wordsHit = words.filter(function (w) { return x.hay.indexOf(w) !== -1; });
-      var at = wordsHit.length ? x.hay.indexOf(wordsHit[0]) : 0;
-      var start = Math.max(0, at - 200);
-      var snippet = x.hay.slice(start, start + 700);
-      return { title: x.post.title, text: snippet };
-    });
+    var hitCount = scored.length;
+    return {
+      hit: hitCount > 0,
+      notes: scored.map(function (x) {
+        var tokensHit = tokens.filter(function (w) { return x.hay.indexOf(w) !== -1; });
+        var at = tokensHit.length ? x.hay.indexOf(tokensHit[0]) : 0;
+        var start = Math.max(0, at - 200);
+        var snippet = x.hay.slice(start, start + 700);
+        return { title: x.post.title, text: snippet };
+      })
+    };
   }
 
   async function sendChat(override) {
     var input = document.getElementById('aiChatText');
+    var sendBtn = document.getElementById('aiChatSend');
     var question = override || (input ? input.value.trim() : '');
     if (!question) return;
+    if (sendBtn) { sendBtn.disabled = true; sendBtn.classList.add('ai-busy'); }
     if (input) input.value = '';
 
     appendMsg('user', esc(question));
@@ -368,15 +561,22 @@
     scrollChat();
 
     try {
-      var notes = searchNotes(question, 5);
+      var sr = searchNotes(question, 5);
+      var notes = sr.hit ? sr.notes : [];
       var data = await aiPost('/api/ai/ask', { question: question, notes: notes });
       sending.remove();
-      var src = (data.usedNotes && data.usedNotes.length)
-        ? '<div class="ai-src">' + t('ai.sources', { list: data.usedNotes.map(esc).join(t('quiz.sep')) }) + '</div>' : '';
-      appendMsg('bot', mdLite(data.text) + src);
+      var usedNotes = (data.usedNotes && data.usedNotes.length) ? data.usedNotes : [];
+      var noRetrieve = !sr.hit || usedNotes.length === 0;
+      var srcHtml = usedNotes.length
+        ? '<div class="ai-src">' + t('ai.sources', { list: usedNotes.map(esc).join(t('quiz.sep')) }) + '</div>'
+        : (noRetrieve ? '<div class="ai-src" style="color:var(--muted);font-size:12px;border-left:2px solid var(--line);padding-left:8px">' + t('ai.noRetrieve') + '</div>' : '');
+      appendMsg('bot', mdLite(data.text) + srcHtml);
     } catch (e) {
       sending.remove();
-      appendMsg('bot', '<div class="ai-err">⚠️ ' + esc(e.message) + '</div>');
+      appendMsg('bot', '<div class="ai-err">⚠️ ' + esc(humanize(e)) + '</div>');
+    } finally {
+      if (sendBtn) { sendBtn.disabled = false; sendBtn.classList.remove('ai-busy'); }
+      if (input) input.focus();
     }
   }
 
