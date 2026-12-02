@@ -2024,15 +2024,16 @@ export default {
       }
 
       /* ===================== TTS 语音合成 =====================
-         默认走 DeepSeek TTS（跟聊天共用 AI_API_KEY，零额外配置）
-         可选火山引擎（配 VOLC_TTS_TOKEN 时自动切换）
+         默认走豆包 TTS（火山引擎 OpenSpeech V3）
+         可选 DeepSeek（配 AI_API_KEY 时自动 fallback）
          
-         三种语音包:
-           deepseek_tts_sequel  — 温柔女声（默认）
-           deepseek_tts_hero    — 磁性男声
-           deepseek_tts_journey — 童声/活泼
+         三种豆包语音包:
+           BV001_streaming  — 温柔女声（默认）
+           BV002_streaming  — 磁性男声
+           BV003_streaming  — 童声
         
-         输入: { text, voice }  输出: audio/mpeg 二进制 */
+         输入: { text, voice }  输出: audio/mpeg 二进制
+         环境变量: VOLC_TTS_TOKEN + VOLC_TTS_APPID */
       if (path === '/api/tts' && request.method === 'POST') {
         const { text, voice } = await request.json();
         const plain = String(text || '').trim().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 2000);
@@ -2042,72 +2043,82 @@ export default {
         const rlIp = rateLimit(`tts:ip:${ip}`, 60000, 10);
         if (!rlIp.ok && !rlUser.ok) return error(`语音合成太频繁，请 ${Math.max(rlIp.retryAfter || 60, rlUser.retryAfter || 60)} 秒后再试`, 429);
 
-        /* 语音映射 */
-        const voiceMap = {
-          BV001: 'deepseek_tts_sequel', female: 'deepseek_tts_sequel',
-          BV002: 'deepseek_tts_hero',    male:   'deepseek_tts_hero',
-          BV003: 'deepseek_tts_journey', kid:    'deepseek_tts_journey',
-          deepseek_tts_sequel: 'deepseek_tts_sequel',
-          deepseek_tts_hero:   'deepseek_tts_hero',
-          deepseek_tts_journey:'deepseek_tts_journey'
+        /* 语音映射：前端 BV001 → 豆包 BV001_streaming，兼容 DeepSeek 名 */
+        const volcMap = {
+          BV001: 'BV001_streaming', female: 'BV001_streaming',
+          BV002: 'BV002_streaming', male:   'BV002_streaming',
+          BV003: 'BV003_streaming', kid:    'BV003_streaming',
+          deepseek_tts_sequel: 'BV001_streaming',
+          deepseek_tts_hero:   'BV002_streaming',
+          deepseek_tts_journey:'BV003_streaming'
         };
-        const voiceType = voiceMap[voice] || 'deepseek_tts_sequel';
+        const voiceType = volcMap[voice] || 'BV001_streaming';
 
         try {
-          /* 优先走 DeepSeek TTS（跟聊天共用 API Key） */
+          let volcOk = false;
+          /* 优先走豆包/火山引擎 */
+          const token = env.VOLC_TTS_TOKEN;      // 老控制台 AccessToken（Bearer; token）
+          const apiKey = env.VOLC_API_KEY;       // 新版控制台 API Key（X-Api-Key）
+          const appid = env.VOLC_TTS_APPID || env.VOLC_APPID;
+          if (token || apiKey) {
+            const headers = { 'Content-Type': 'application/json' };
+            let body;
+            if (apiKey) {
+              headers['X-Api-Key'] = apiKey;
+              body = JSON.stringify({
+                app: { appid: appid || 'default', cluster: 'volcano_tts' },
+                user: { uid: 'fn-user' },
+                audio: { voice_type: voiceType, encoding: 'mp3', speed_ratio: 1.0 },
+                request: { reqid: `fn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, text: plain, operation: 'query' }
+              });
+            } else {
+              headers['Authorization'] = `Bearer; ${token}`;
+              body = JSON.stringify({
+                app: { appid, token, cluster: 'volcano_tts' },
+                user: { uid: 'fn-user' },
+                audio: { voice_type: voiceType, encoding: 'mp3', speed_ratio: 1.0 },
+                request: { reqid: `fn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, text: plain, operation: 'query' }
+              });
+            }
+            try {
+              const volcRes = await fetch('https://openspeech.bytedance.com/api/v3/tts', { method: 'POST', headers, body });
+              if (volcRes.ok) {
+                const rj = await volcRes.json();
+                if (rj.code === 0 && rj.data) {
+                  const binary = base64ToArrayBuffer(rj.data);
+                  return new Response(binary, { headers: { 'Content-Type': 'audio/mpeg' } });
+                }
+                console.warn('[TTS] Volc code:', rj.code, rj.message);
+              } else {
+                console.warn('[TTS] Volc HTTP:', volcRes.status);
+              }
+            } catch (e) { console.warn('[TTS] Volc fetch error:', e.message); }
+          }
+
+          /* Fallback: DeepSeek TTS */
           const key = env.AI_API_KEY;
           const baseUrl = (env.AI_BASE_URL || 'https://api.deepseek.com').replace(/\/$/, '');
           if (key) {
-            const dsRes = await fetch(baseUrl + '/v1/audio/speech', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${key}`
-              },
-              body: JSON.stringify({
-                model: 'deepseek-tts',
-                input: plain,
-                voice: voiceType,
-                response_format: 'mp3',
-                speed: 1.0
-              })
-            });
-            if (dsRes.ok) {
-              const buf = await dsRes.arrayBuffer();
-              return new Response(buf, { headers: { 'Content-Type': 'audio/mpeg' } });
-            }
-            /* DeepSeek TTS 失败（可能模型不支持）→ 继续尝试火山 */
-            console.warn('[TTS] DeepSeek failed:', dsRes.status);
+            const dsVoice = voiceType === 'BV002_streaming' ? 'tide' : 'stella';
+            try {
+              const dsRes = await fetch(baseUrl + '/v1/tools/tts', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
+                body: JSON.stringify({ text: plain, voice_id: dsVoice, format: 'wav', filter_markdown: true })
+              });
+              if (dsRes.ok) {
+                const buf = await dsRes.arrayBuffer();
+                return new Response(buf, { headers: { 'Content-Type': 'audio/wav' } });
+              }
+              console.warn('[TTS] DeepSeek HTTP:', dsRes.status);
+            } catch (e) { console.warn('[TTS] DeepSeek fetch error:', e.message); }
           }
 
-          /* 火山引擎备选（需要 VOLC_TTS_TOKEN） */
-          const token = env.VOLC_TTS_TOKEN;
-          const appid = env.VOLC_TTS_APPID || env.VOLC_APPID;
-          if (token) {
-            const volcMap = {
-              deepseek_tts_sequel: 'BV001_streaming',
-              deepseek_tts_hero:   'BV002_streaming',
-              deepseek_tts_journey:'BV003_streaming'
-            };
-            const volcVoice = volcMap[voiceType] || 'BV001_streaming';
-            const volcRes = await fetch('https://openspeech.bytedance.com/api/v3/tts', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-              body: JSON.stringify({
-                app: { appid, token, cluster: 'volcano_tts' },
-                user: { uid: 'fn-user' },
-                audio: { voice_type: volcVoice, encoding: 'mp3', speed_ratio: 1.0 },
-                request: { reqid: `fn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, text: plain, operation: 'query' }
-              })
-            });
-            const rj = await volcRes.json();
-            if (rj.code !== 0 || !rj.data) return json({ error: '语音合成暂不可用' }, 502);
-            const binary = base64ToArrayBuffer(rj.data);
-            return new Response(binary, { headers: { 'Content-Type': 'audio/mpeg' } });
-          }
-
-          return error('语音合成暂未配置', 503);
-        } catch (e) { return error('语音合成服务暂时不可用', 502); }
+          return new Response(JSON.stringify({ error: '语音合成暂未配置', hasVolc: !!(env.VOLC_TTS_TOKEN || env.VOLC_API_KEY), hasDS: !!env.AI_API_KEY }), { headers: { 'Content-Type': 'application/json' }, status: 503 });
+        } catch (e) { 
+          console.warn('[TTS] total error:', e.message);
+          return new Response(JSON.stringify({ error: '语音合成服务暂时不可用', detail: String(e.message || e).slice(0, 200) }), { headers: { 'Content-Type': 'application/json' }, status: 502 }); 
+        }
       }
 
       /* ====================================================================
