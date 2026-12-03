@@ -1085,6 +1085,31 @@
     });
   }
 
+  /* ---------------- 门类艺术字 Banner（文章页顶部） ---------------- */
+  /* 把门类名做成大字号艺术字，每个门类有专属渐变色彩 */
+  var ART_MAJOR_CFG = {
+    '工科':          { icon: 'zap',       grad: 'linear-gradient(135deg, #2F5AF5 0%, #0D3BD8 60%, #001F8A 100%)', accent: '#2F5AF5' },
+    '英语':          { icon: 'languages', grad: 'linear-gradient(135deg, #00A97E 0%, #007A5A 60%, #004D3B 100%)', accent: '#00A97E' },
+    '数学':          { icon: 'sigma',     grad: 'linear-gradient(135deg, #F5A524 0%, #D4871C 60%, #8A5408 100%)', accent: '#F5A524' },
+    '编程语言':       { icon: 'code',      grad: 'linear-gradient(135deg, #8B5CF6 0%, #6D28D9 60%, #4C1D95 100%)', accent: '#8B5CF6' }
+  };
+  function artMajorBlock(major, category) {
+    var cfg = ART_MAJOR_CFG[major] || ART_MAJOR_CFG['工科'];
+    var majorLabel = majorLabel(major);
+    var catLabelText = catLabel(category);
+    var slug = MAJOR_SLUG[major] || major;
+    return
+      '<a class="art-major art-major-' + slug + '" href="#/major/' + slug + '">' +
+      '<div class="am-bg" style="background:' + cfg.grad + '"></div>' +
+      '<div class="am-grain"></div>' +
+      '<div class="am-content">' +
+      '<div class="am-sub">' + esc(catLabelText) + '</div>' +
+      '<div class="am-title">' + esc(majorLabel) + '</div>' +
+      '</div>' +
+      '<div class="am-ic"><i data-lucide="' + cfg.icon + '"></i></div>' +
+      '</a>';
+  }
+
   /* ---------------- article ---------------- */
   function renderArticle(slug) {
     var post = bySlug(slug);
@@ -1103,7 +1128,7 @@
       '<a href="#/" data-cat="' + esc(majorOf(post)) + '">' + esc(majorLabel(majorOf(post))) + '</a>' +
       '<span class="sep">/</span><span>' + esc(catLabel(post.category)) + '</span></div>' +
       '<header class="article-head">' +
-      '<span class="cat-badge">' + esc(majorLabel(majorOf(post))) + ' · ' + esc(catLabel(post.category)) + '</span>' +
+      artMajorBlock(majorOf(post), post.category) +
       '<h1>' + esc(postTitle(post)) + '</h1>' +
       '<div class="article-meta"><span>' + fmtDate(post.date) + '</span>' +
       '<span class="dot"></span><span>' + post.minutes + t('art.minutesRead') + '</span>' +

@@ -982,6 +982,64 @@ html[data-theme="dark"] .cat-overlay {
 .breadcrumb a:hover { color: var(--accent); }
 .breadcrumb .sep { opacity: 0.5; }
 
+/* ==================== 门类艺术字 Banner（文章页顶部） ==================== */
+.art-major {
+  position: relative; overflow: hidden;
+  border-radius: 14px;
+  padding: 22px 26px 20px;
+  margin-bottom: 18px;
+  color: #fff;
+  cursor: pointer;
+  transition: transform .25s cubic-bezier(.4,0,.2,1), box-shadow .25s;
+}
+.art-major:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(0,0,0,.18); }
+.art-major .am-bg {
+  position: absolute; inset: 0; z-index: 0;
+  /* JS 行内渐变覆盖，这里做兜底 */
+  background: linear-gradient(135deg, #2F5AF5, #001F8A);
+}
+.art-major .am-grain {
+  position: absolute; inset: 0; z-index: 1;
+  background-image:
+    radial-gradient(circle at 20% 30%, rgba(255,255,255,.12) 0%, transparent 40%),
+    radial-gradient(circle at 80% 70%, rgba(255,255,255,.08) 0%, transparent 35%);
+  pointer-events: none;
+}
+.art-major .am-content { position: relative; z-index: 2; }
+.art-major .am-sub {
+  font-size: 11px; font-weight: 500;
+  letter-spacing: .14em; text-transform: uppercase;
+  opacity: .85;
+  margin-bottom: 6px;
+}
+.art-major .am-title {
+  font-size: clamp(32px, 5.5vw, 52px);
+  font-weight: 900;
+  letter-spacing: -.02em;
+  line-height: 1;
+  text-shadow: 0 2px 16px rgba(0,0,0,.25);
+}
+.art-major .am-ic {
+  position: absolute; right: 22px; top: 50%; transform: translateY(-50%);
+  z-index: 3;
+  width: 52px; height: 52px; border-radius: 14px;
+  background: rgba(255,255,255,.15);
+  backdrop-filter: blur(6px);
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid rgba(255,255,255,.25);
+}
+.art-major .am-ic i, .art-major .am-ic svg { width: 26px; height: 26px; color: #fff; }
+
+/* 各门类专属微调 — 艺术字不同风格 */
+.art-major-gongke .am-title { font-family: "Times New Roman", "STSong", serif; font-style: italic; letter-spacing: -.03em; }
+.art-major-yingyu .am-title { letter-spacing: .02em; }
+.art-major-shuxue .am-title { font-family: "Georgia", "STKaiti", serif; letter-spacing: -.04em; }
+.art-major-bianchenggyuyan .am-title { font-family: var(--mono); font-weight: 700; letter-spacing: -.03em; }
+
+/* 深色模式微调 */
+[data-theme="dark"] .art-major { box-shadow: 0 4px 20px rgba(0,0,0,.3); }
+[data-theme="dark"] .art-major .am-bg { filter: brightness(.85); }
+
 .article-head { margin-bottom: 30px; padding-bottom: 24px; border-bottom: 1px solid var(--line-soft); }
 .article-head h1 {
   font-size: clamp(26px, 3.6vw, 36px);
