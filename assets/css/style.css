@@ -995,7 +995,6 @@ html[data-theme="dark"] .cat-overlay {
 .art-major:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(0,0,0,.18); }
 .art-major .am-bg {
   position: absolute; inset: 0; z-index: 0;
-  /* JS 行内渐变覆盖，这里做兜底 */
   background: linear-gradient(135deg, #2F5AF5, #001F8A);
 }
 .art-major .am-grain {
@@ -1007,9 +1006,9 @@ html[data-theme="dark"] .cat-overlay {
 }
 .art-major .am-content { position: relative; z-index: 2; }
 .art-major .am-sub {
-  font-size: 11px; font-weight: 500;
+  font-size: 11px; font-weight: 600;
   letter-spacing: .14em; text-transform: uppercase;
-  opacity: .85;
+  opacity: .9;
   margin-bottom: 6px;
 }
 .art-major .am-title {
@@ -1017,24 +1016,47 @@ html[data-theme="dark"] .cat-overlay {
   font-weight: 900;
   letter-spacing: -.02em;
   line-height: 1;
-  text-shadow: 0 2px 16px rgba(0,0,0,.25);
 }
 .art-major .am-ic {
   position: absolute; right: 22px; top: 50%; transform: translateY(-50%);
   z-index: 3;
   width: 52px; height: 52px; border-radius: 14px;
-  background: rgba(255,255,255,.15);
+  background: rgba(255,255,255,.18);
   backdrop-filter: blur(6px);
   display: flex; align-items: center; justify-content: center;
-  border: 1px solid rgba(255,255,255,.25);
+  border: 1px solid rgba(255,255,255,.3);
 }
 .art-major .am-ic i, .art-major .am-ic svg { width: 26px; height: 26px; color: #fff; }
 
-/* 各门类专属微调 — 艺术字不同风格 */
-.art-major-gongke .am-title { font-family: "Times New Roman", "STSong", serif; font-style: italic; letter-spacing: -.03em; }
-.art-major-yingyu .am-title { letter-spacing: .02em; }
-.art-major-shuxue .am-title { font-family: "Georgia", "STKaiti", serif; letter-spacing: -.04em; }
-.art-major-bianchenggyuyan .am-title { font-family: var(--mono); font-weight: 700; letter-spacing: -.03em; }
+/* 各门类专属微调 */
+/* 工科（深蓝）：白字 + 深阴影 */
+.art-major-gongke { color: #fff; }
+.art-major-gongke .am-title {
+  font-family: "Times New Roman", "STSong", serif; font-style: italic; letter-spacing: -.03em;
+  text-shadow: 0 2px 16px rgba(0,0,0,.45), 0 0 1px rgba(0,0,0,.3);
+}
+.art-major-gongke .am-sub { text-shadow: 0 1px 6px rgba(0,0,0,.35); }
+
+/* 英语（墨绿）：白字 */
+.art-major-yingyu { color: #fff; }
+.art-major-yingyu .am-title { letter-spacing: .02em; text-shadow: 0 2px 14px rgba(0,0,0,.4); }
+.art-major-yingyu .am-sub { text-shadow: 0 1px 6px rgba(0,0,0,.3); }
+
+/* 数学（琥珀橙）：深色文字 — 橙色背景太亮，白字糊 */
+.art-major-shuxue { color: #1d1608; }
+.art-major-shuxue .am-bg { filter: saturate(.92); }
+.art-major-shuxue .am-title {
+  font-family: "Georgia", "STKaiti", serif; letter-spacing: -.04em;
+  color: #1d1608;
+}
+.art-major-shuxue .am-sub { opacity: .75; color: #3d3018; }
+.art-major-shuxue .am-ic { background: rgba(26,22,10,.15); border-color: rgba(26,22,10,.25); }
+.art-major-shuxue .am-ic i, .art-major-shuxue .am-ic svg { color: #1d1608; }
+
+/* 编程语言（紫罗兰）：白字 */
+.art-major-bianchenggyuyan { color: #fff; }
+.art-major-bianchenggyuyan .am-title { font-family: var(--mono); font-weight: 700; letter-spacing: -.03em; text-shadow: 0 2px 14px rgba(0,0,0,.4); }
+.art-major-bianchenggyuyan .am-sub { text-shadow: 0 1px 6px rgba(0,0,0,.3); }
 
 /* 深色模式微调 */
 [data-theme="dark"] .art-major { box-shadow: 0 4px 20px rgba(0,0,0,.3); }
