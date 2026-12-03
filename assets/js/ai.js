@@ -62,50 +62,25 @@
     return HUMAN_ERRORS.unknown;
   }
 
-  /* ---------------- 节流：同 IP 同用户 5s 只能发一次 AI 请求 ---------------- */
+  /* ---------------- 节流：同用户 3 秒只能发一次 AI 请求（体验层）
+     真正的每日限流已迁移到 Worker 端（KV 持久化，按 username/IP 精确计数）
+     这里只保留前端体验层节流，防止用户连点按钮瞬间多发 ---------------- */
   var lastCallAt = 0;
   var MIN_GAP_MS = 3000;     /* 前端节流：3 秒 */
-  var TOURIST_DAILY = 3;     /* 游客每日最多调用 3 次 */
-  var LS_TOURIST_COUNT = 'fn-ai-tourist-count';
-  var LS_TOURIST_DATE = 'fn-ai-tourist-date';
 
-  function touristQuotaLeft() {
-    try {
-      var today = new Date().toISOString().slice(0, 10);
-      var d = localStorage.getItem(LS_TOURIST_DATE);
-      if (d !== today) {
-        localStorage.setItem(LS_TOURIST_DATE, today);
-        localStorage.setItem(LS_TOURIST_COUNT, '0');
-      }
-      var n = parseInt(localStorage.getItem(LS_TOURIST_COUNT) || '0', 10);
-      return Math.max(0, TOURIST_DAILY - n);
-    } catch (e) { return TOURIST_DAILY; }
-  }
-  function touristBump() {
-    try {
-      var n = parseInt(localStorage.getItem(LS_TOURIST_COUNT) || '0', 10);
-      localStorage.setItem(LS_TOURIST_COUNT, String(n + 1));
-    } catch (e) {}
-  }
-
-  /* 调用 Worker AI 代理 —— 加超时 + 节流 + 人话错误 */
+  /* 调用 Worker AI 代理 —— 加超时 + 节流 + 人话错误
+     注意：移除了前端 localStorage 游客每日计数 —— Worker 端已真正限流
+     前端的限额检查可以被绕过（改 localStorage 即可），所以只保留 Worker 端 */
   async function aiPost(path, payload, opts) {
     opts = opts || {};
     var isGuest = !!(FN && !FN.isLoggedIn());
-    /* 节流：距离上次调用没到 MIN_GAP_MS 就挡一下 */
+    /* 体验层节流：距离上次调用没到 MIN_GAP_MS 就挡一下 */
     var now = Date.now();
     var waitMs = lastCallAt + MIN_GAP_MS - now;
     if (waitMs > 0) {
       await new Promise(function (r) { setTimeout(r, waitMs); });
     }
     lastCallAt = Date.now();
-
-    /* 游客每日限额 */
-    if (isGuest) {
-      if (touristQuotaLeft() <= 0) {
-        var e = new Error(t('ai.touristDaily')); e.code = 'dailyLimit'; throw e;
-      }
-    }
 
     var controller = new AbortController();
     var timer = setTimeout(function () { controller.abort(); }, opts.timeoutMs || 20000);
@@ -133,11 +108,19 @@
     if (!res.ok || data.error) {
       var err = new Error(data.error || ('HTTP ' + res.status));
       if (res.status === 401) err.code = 'needLogin';
-      else if (res.status === 429) err.code = 'rateLimit';
+      else if (res.status === 429) {
+        /* Worker 返回的中文额度提示（含"额度已用完"/"每日上限"等）直接透传给用户 */
+        if (data.error && (String(data.error).indexOf('额度') !== -1 || String(data.error).indexOf('上限') !== -1)) {
+          err.code = 'dailyLimit';
+          err.message = data.error;
+        } else {
+          err.code = 'rateLimit';
+        }
+      }
       else if (res.status === 503) err.code = 'aiDown';
       throw err;
     }
-    if (isGuest) touristBump();
+    /* 注意：不再在这里 bump 游客计数 —— 计数在 Worker 端 */
     return data;
   }
 

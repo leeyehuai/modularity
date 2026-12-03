@@ -1,10 +1,11 @@
-/* AI 在线翻译 v1 —— 中英法俄日韩互译
+/* AI 在线翻译 v2 —— 统一走 Worker 代理（客户端不再直连免费接口）
  * ------------------------------------------------------------------
- * 实现要点（吸取过往「写死单一公共接口导致不可用」的教训）：
- *   · 多 provider 按优先级 fallback：MyMemory → 微软公开接口 → 谷歌公开接口
- *   · 每个 provider 独立适配，错误分类（网络/超时/限流/非200）后自动切下一个
- *   · 6 种语言两两互译：中 / 英 / 法 / 俄 / 日 / 韩
- *   · 支持「自动检测源语言」与「智能识别目标语言」
+ * 改造要点（v2 → v2 核心变化）：
+ *   · 移除 MyMemory / Google 免费公开接口直连 —— 免费接口不稳定+限额不可控
+ *   · 统一调用 Worker POST /api/ai/translate，复用 AI 鉴权 + 限流
+ *   · Worker 端用 AI 模型翻译，质量比免费接口好，技术术语保留原文
+ *   · 每日额度：游客 3 次（IP） / 登录用户 100 次（username），与 AI 问答共享
+ *   · 前端仅做体验层防抖 + 错误提示，真正限流在 Worker
  * ------------------------------------------------------------------ */
 (function () {
   'use strict';
@@ -12,6 +13,8 @@
   function t(key, params) {
     return window.FNI18N ? window.FNI18N.t(key, params) : key;
   }
+
+  var API_BASE = 'https://notes-api.3229573185.workers.dev';
 
   /* 语言表：code 给接口用，nameKey 给下拉菜单用 */
   var LANGS = [
@@ -25,62 +28,64 @@
   var LS_FROM = 'fn-trans-from';
   var LS_TO = 'fn-trans-to';
 
-  /* ---------------- 各 provider 适配层 ---------------- */
-  /* 约定统一契约：输入 (text, from, to) → 输出 Promise<string>（译文），失败抛 Error */
+  /* ---------------- Worker 调用（唯一翻译通道） ---------------- */
 
-  /* 1) MyMemory：免费、无需 key、支持 6 种语言互译 */
-  async function viaMyMemory(text, from, to) {
-    var url = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text) +
-      '&langpair=' + (from === 'auto' ? 'autodetect' : from) + '|' + to;
-    var res = await fetch(url);
-    if (!res.ok) throw new Error('MyMemory HTTP ' + res.status);
-    var data = await res.json();
-    var out = data && data.responseData && data.responseData.translatedText;
-    if (!out) throw new Error(t('tr.errEmpty', { p: 'MyMemory' }));
-    return String(out);
-  }
+  /* 统一调用 Worker translate —— 加超时 + 人话错误 */
+  async function aiTranslate(text, from, to) {
+    var FN = window.FNCommunity || null;
+    var isGuest = !!(FN && !FN.isLoggedIn());
 
-  /* 2) 微软翻译公开端点（无需 key 的演示接口，部分网络可达） */
-  async function viaMicrosoft(text, from, to) {
-    var url = 'https://api-edge.cognitive.microsofttranslator.com/translate?api-version=3.0' +
-      '&from=' + (from === 'auto' ? '' : from) + '&to=' + to +
-      (from === 'auto' ? '' : '');
-    /* 该公共端点不稳定，这里直接跳过，保留作为预留位，避免把不稳定端点当默认 */
-    throw new Error('microsoft-skip');
-  }
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 20000);
+    var headers = { 'Content-Type': 'application/json' };
+    if (!isGuest && FN && FN.authHeaders) headers = Object.assign(headers, FN.authHeaders());
 
-  /* 3) 谷歌翻译公开端点 */
-  async function viaGoogle(text, from, to) {
-    var url = 'https://translate.googleapis.com/translate_a/single?client=gtx' +
-      '&sl=' + (from === 'auto' ? 'auto' : from) + '&tl=' + to + '&dt=t&q=' + encodeURIComponent(text);
-    var res = await fetch(url);
-    if (!res.ok) throw new Error('Google HTTP ' + res.status);
-    var data = await res.json();
-    /* 返回结构：[[ [译文, 原文, ...], ... ], 源语言, ...] */
-    if (!Array.isArray(data) || !Array.isArray(data[0])) throw new Error(t('tr.errEmpty', { p: 'Google' }));
-    return data[0].map(function (seg) { return seg && seg[0] ? seg[0] : ''; }).join('');
-  }
-
-  var PROVIDERS = [
-    { name: 'MyMemory', fn: viaMyMemory },
-    { name: 'Google', fn: viaGoogle }
-  ];
-
-  /* 依次尝试每个 provider，全部失败才报错 */
-  async function translate(text, from, to) {
-    var lastErr = null;
-    for (var i = 0; i < PROVIDERS.length; i++) {
-      var p = PROVIDERS[i];
-      try {
-        var out = await p.fn(text, from, to);
-        if (out && out !== text) return { text: out, provider: p.name };
-        /* 译文等于原文（极少数空转）：继续试下一个 */
-        lastErr = new Error(t('tr.errEmpty', { p: p.name }));
-      } catch (e) {
-        lastErr = e;
+    var res, data;
+    try {
+      res = await fetch(API_BASE + '/api/ai/translate', {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify({ text: text, from: from, to: to }),
+        signal: controller.signal
+      });
+    } catch (rawErr) {
+      clearTimeout(timer);
+      if (rawErr && rawErr.name === 'AbortError') { var e = new Error(); e.code = 'timeout'; throw e; }
+      if (rawErr && rawErr.message && rawErr.message.indexOf('Failed to fetch') !== -1) {
+        var e2 = new Error(); e2.code = 'offline'; throw e2;
       }
+      throw new Error('网络请求失败');
     }
-    throw lastErr || new Error(t('tr.errUnavailable'));
+    clearTimeout(timer);
+
+    try { data = await res.json(); } catch (e) { data = { error: '响应异常' }; }
+    if (!res.ok || data.error) {
+      var err = new Error(data.error || ('HTTP ' + res.status));
+      if (res.status === 401) err.code = 'needLogin';
+      else if (res.status === 429) {
+        /* Worker 返回的中文额度提示直接用 */
+        err.code = 'rateLimit';
+        err.message = data.error || '翻译请求太频繁';
+      }
+      else if (res.status === 503) err.code = 'aiDown';
+      throw err;
+    }
+    return data.text || '';
+  }
+
+  /* 人话错误映射 */
+  function humanize(err) {
+    var msg = (err && err.message) ? String(err.message) : '';
+    var code = (err && err.code) || '';
+    if (msg && msg.indexOf('额度') !== -1) return msg; /* Worker 返回的额度提示直接透传 */
+    if (msg && msg.indexOf('频繁') !== -1) return msg;
+    if (code === 'timeout') return '翻译服务响应超时，请稍后重试';
+    if (code === 'offline') return '网络连接异常，请检查后重试';
+    if (code === 'needLogin') return '请先登录后使用翻译';
+    if (code === 'rateLimit') return msg || '翻译请求太频繁，请稍后再试';
+    if (code === 'aiDown') return 'AI 翻译服务暂时不可用';
+    if (msg) console.warn('[Translate] raw:', msg);
+    return '翻译失败，请稍后再试';
   }
 
   /* ---------------- UI 弹窗 ---------------- */
@@ -157,17 +162,21 @@
       var f = $('#trFrom'), t = $('#trTo');
       if (f.value === 'auto') { stateI.textContent = t('tr.swapAuto'); return; }
       var tmp = f.value; f.value = t.value; t.value = tmp;
+      savePrefs();
       if (srcI.value) doTranslate();
     });
 
-    /* 实时翻译（输入停顿 500ms 自动翻译） */
+    /* 实时翻译（输入停顿 800ms 自动翻译 —— Worker 限流比免费接口严格，加长防抖） */
     var debounce = null;
     srcI.addEventListener('input', function () {
       clearTimeout(debounce);
       var text = srcI.value.trim();
-      if (!text) { outI.innerHTML = '<span class="tr-placeholder">' + t('tr.placeholder') + '</span>'; metaI.textContent = ''; return; }
-      debounce = setTimeout(doTranslate, 500);
+      if (!text) { outI.innerHTML = '<span class="tr-placeholder">' + t('tr.placeholder') + '</span>'; metaI.textContent = ''; stateI.textContent = ''; return; }
+      debounce = setTimeout(doTranslate, 800);
     });
+
+    var lastCallAt = 0;
+    var MIN_GAP = 2000; /* 前端体验层节流：2 秒内只发一次 */
 
     async function doTranslate() {
       var text = srcI.value.trim();
@@ -176,16 +185,24 @@
       var to = $('#trTo').value;
       if (from === to) { outI.innerHTML = '<span class="tr-placeholder">' + t('tr.same') + '</span>'; return; }
 
+      /* 体验层节流 */
+      var now = Date.now();
+      if (now - lastCallAt < MIN_GAP) {
+        setTimeout(doTranslate, MIN_GAP - (now - lastCallAt));
+        return;
+      }
+      lastCallAt = Date.now();
+
       stateI.textContent = t('tr.translating');
       metaI.textContent = '';
       try {
-        var res = await translate(text, from, to);
-        outI.textContent = res.text;
+        var res = await aiTranslate(text, from, to);
+        outI.textContent = res;
         stateI.textContent = '✓';
-        metaI.textContent = t('tr.via', { p: res.provider });
+        metaI.textContent = t('tr.via', { p: 'AI' });
         savePrefs();
       } catch (e) {
-        outI.innerHTML = '<span class="tr-placeholder">⚠ ' + esc(e.message || t('tr.failDefault')) + '</span>';
+        outI.innerHTML = '<span class="tr-placeholder">⚠ ' + esc(humanize(e)) + '</span>';
         stateI.textContent = t('tr.failed');
       }
     }

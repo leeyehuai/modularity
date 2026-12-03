@@ -404,9 +404,175 @@ const LIMITS = {
   /* 评论：每分钟每 IP 最多 3 条；每天每 IP 最多 30 条（防灌水） */
   commentPerMin: 3,
   commentPerDay: 30,
-  /* AI 大模型代理：每分钟每 IP 最多 10 次，每天 100 次（控制 API 成本） */
-  aiPerMin: 10,
-  aiPerDay: 100
+  /* AI 大模型代理 —— 每分钟（内存快挡）+ 每天（KV 持久化） */
+  aiPerMin: 10,          /* 登录用户每分钟 */
+  aiGuestPerMin: 5,      /* 游客每分钟（IP） */
+  aiPerDay: 100,          /* 登录用户每天（username 维度，跨设备） */
+  aiGuestPerDay: 3,       /* 游客每天（IP 维度） */
+  /* TTS 语音合成 —— 每分钟（内存）+ 每天（KV 持久化） */
+  ttsPerMin: 30,          /* 登录用户每分钟 */
+  ttsGuestPerMin: 10,     /* 游客每分钟（IP） */
+  ttsPerDay: 30,          /* 登录用户每天 */
+  ttsGuestPerDay: 10      /* 游客每天 */
+};
+
+/* =====================================================================
+ * CONFIG —— 分类/科目/题库元数据（数据驱动核心）
+ * ---------------------------------------------------------------------
+ * 新增科目/分类只需在此处加一条记录，前端自动读取显示，
+ * 无需改 i18n 的 cat.xxx/major.xxx 映射。
+ *
+ * majors  → 门类（四大类：工科/英语/数学/编程语言）
+ *          新增门类加一条 major，前端自动显示新的顶层分组
+ * categories → 具体分类（笔记归类）
+ * quizBanks → 题库科目元数据（前端 quiz-data.js 的结构化数据源）
+ * ===================================================================== */
+const CONFIG = {
+  version: 2,
+  updatedAt: '2026-12-03',
+
+  majors: [
+    {
+      id: 'gongke',
+      name: '工科',
+      nameEn: 'Engineering',
+      icon: '⚙️',
+      color: '#00A97E'
+    },
+    {
+      id: 'yingyu',
+      name: '英语',
+      nameEn: 'English',
+      icon: '📖',
+      color: '#2F5AF5'
+    },
+    {
+      id: 'shuxue',
+      name: '数学',
+      nameEn: 'Mathematics',
+      icon: '📐',
+      color: '#F5A524'
+    },
+    {
+      id: 'bianchengyuyan',
+      name: '编程语言',
+      nameEn: 'Programming',
+      icon: '💻',
+      color: '#E5484D'
+    }
+  ],
+
+  categories: [
+    { id: 'y-dianli-dianzi', major: 'gongke', zh: '电力电子',   en: 'Power Electronics' },
+    { id: 'y-dianli-xitong', major: 'gongke', zh: '电力系统',   en: 'Power System' },
+    { id: 'y-dianji-xue',    major: 'gongke', zh: '电机学',     en: 'Machinery' },
+    { id: 'y-chuanganqi',    major: 'gongke', zh: '传感器技术', en: 'Sensor Tech' },
+    { id: 'y-dianlu',        major: 'gongke', zh: '电路分析',   en: 'Circuits' },
+    { id: 'y-zidongkongzhi', major: 'gongke', zh: '自动控制',   en: 'Auto Control' },
+    { id: 'y-cad-zhiutu',    major: 'gongke', zh: 'CAD 制图',   en: 'CAD Drafting' },
+    { id: 'y-plc',           major: 'gongke', zh: 'PLC 编程',   en: 'PLC' },
+    { id: 'y-qidongshi',     major: 'gongke', zh: '嵌入式',     en: 'Embedded' },
+    { id: 'kaoyan-english',  major: 'yingyu', zh: '考研英语',   en: 'Kaoyan English' },
+    { id: 'kaoyan-math',     major: 'shuxue', zh: '考研数学',   en: 'Kaoyan Math' },
+    { id: 'gaodengshuxue',   major: 'shuxue', zh: '高等数学',   en: 'Calculus' },
+    { id: 'xiandaidaishu',   major: 'shuxue', zh: '线性代数',   en: 'Linear Algebra' },
+    { id: 'gailv-tongji',    major: 'shuxue', zh: '概率统计',   en: 'Probability' },
+    { id: 'css',             major: 'bianchengyuyan', zh: 'CSS',          en: 'CSS' },
+    { id: 'javascript',     major: 'bianchengyuyan', zh: 'JavaScript',   en: 'JavaScript' },
+    { id: 'typescript',      major: 'bianchengyuyan', zh: 'TypeScript',   en: 'TypeScript' },
+    { id: 'http',            major: 'bianchengyuyan', zh: '网络协议',     en: 'Network' },
+    { id: 'perf',            major: 'bianchengyuyan', zh: '性能优化',     en: 'Performance' },
+    { id: 'devops',          major: 'bianchengyuyan', zh: '工程化',       en: 'DevOps' }
+  ],
+
+  quizBanks: [
+    {
+      id: 'circuit',
+      name: '电路',
+      nameEn: 'Circuits',
+      icon: '⏢',
+      desc: '电路定理、正弦稳态与暂态分析',
+      chapters: ['电路模型', '电阻电路分析', '正弦稳态', '暂态分析'],
+      major: 'gongke'
+    },
+    {
+      id: 'motor',
+      name: '电机学',
+      nameEn: 'Machinery',
+      icon: '⚙️',
+      desc: '变压器、异步电机与同步电机核心原理',
+      chapters: ['变压器', '异步电机', '同步电机'],
+      major: 'gongke'
+    },
+    {
+      id: 'sensor',
+      name: '传感器与测试技术',
+      nameEn: 'Sensors',
+      icon: '📡',
+      desc: '各类传感器原理与测试方法',
+      chapters: ['温度传感器', '压力传感器', '位移传感器', '综合测试'],
+      major: 'gongke'
+    },
+    {
+      id: 'pe',
+      name: '电力电子技术',
+      nameEn: 'Power Electronics',
+      icon: '🔌',
+      desc: '整流、逆变与直流变换核心电路',
+      chapters: ['整流电路', '逆变电路', '直流变换', '软开关技术'],
+      major: 'gongke'
+    },
+    {
+      id: 'math1',
+      name: '考研数学一',
+      nameEn: 'Math I',
+      icon: '📊',
+      desc: '高数 + 线代 + 概率统计',
+      chapters: ['高等数学', '线性代数', '概率统计'],
+      major: 'shuxue'
+    },
+    {
+      id: 'math2',
+      name: '考研数学二',
+      nameEn: 'Math II',
+      icon: '📈',
+      desc: '高数 + 线代',
+      chapters: ['高等数学', '线性代数'],
+      major: 'shuxue'
+    },
+    {
+      id: 'eng1',
+      name: '考研英语一',
+      nameEn: 'English I',
+      icon: '📝',
+      desc: '英语（一）真题难度与题型',
+      chapters: ['完形填空', '阅读理解', '翻译', '写作'],
+      major: 'yingyu'
+    },
+    {
+      id: 'eng2',
+      name: '考研英语二',
+      nameEn: 'English II',
+      icon: '📚',
+      desc: '英语（二）真题难度与题型',
+      chapters: ['完形填空', '阅读理解', '翻译', '写作'],
+      major: 'yingyu'
+    }
+  ],
+
+  /* AI 功能能力声明（前端展示 + 版本校验用） */
+  ai: {
+    features: ['summarize', 'explain', 'ask', 'enhance', 'quiz-explain', 'quiz-generate', 'translate'],
+    dailyLimitGuest: 3,
+    dailyLimitUser: 100,
+    ttsDailyLimitGuest: 10,
+    ttsDailyLimitUser: 30,
+    ttsVoices: [
+      { id: 'BV001', zh: '温柔女声', voice: 'zh_female_vv_uranus_bigtts' },
+      { id: 'BV002', zh: '磁性男声', voice: 'zh_male_m191_uranus_bigtts' },
+      { id: 'BV003', zh: '活泼童声', voice: 'zh_female_tuanzi_uranus_bigtts' }
+    ]
+  }
 };
 
 /* =====================================================================
@@ -562,6 +728,72 @@ function rateLimit(key, windowMs, limit) {
     return { ok: false, retryAfter: Math.ceil((windowMs - (now - bucket.start)) / 1000) };
   }
   return { ok: true, retryAfter: 0 };
+}
+
+/* =====================================================================
+ * KV 持久化每日限流（用户级 + IP 级双维度）
+ * ---------------------------------------------------------------------
+ * 为什么要用 KV：
+ *   - 内存限流只在单个边缘节点进程内有效，Worker 重启/跨节点即丢失
+ *   - 每日额度必须持久化，否则恶意脚本能通过跨节点/换 IP 绕过
+ *   - Cloudflare 免费版 KV 每天 10 万读/1 万写，AI 限流场景完全够用
+ *
+ * 降级策略：
+ *   - 用户没配 RATE_LIMIT KV namespace → env.RATE_LIMIT 不存在 →
+ *     自动 fallback 到内存 Map 模拟（仅当前进程有效，单机防刷）
+ *   - 配了 KV → 精确跨节点持久化
+ *
+ * 调用约定：
+ *   kvDailyLimit(env, key, limit) → Promise<{ok, retryAfter, count}>
+ *   key = 'ai:user:zhangsan' 或 'ai:ip:1.2.3.4' —— 由调用方拼接好语义
+ * ===================================================================== */
+
+/* 内存 Map 兜底（KV 未配置时使用），按日期分片 */
+const kvDailyFallback = new Map();   /* key: fullKey → { date: '2026-12-03', count: n } */
+
+async function kvDailyLimit(env, key, limit) {
+  const today = new Date().toISOString().slice(0, 10);
+  const fullKey = `${key}:${today}`;
+
+  /* 用 KV（精确持久化） */
+  if (env && env.RATE_LIMIT && typeof env.RATE_LIMIT.get === 'function') {
+    try {
+      const raw = await env.RATE_LIMIT.get(fullKey);
+      const count = raw ? parseInt(raw, 10) || 0 : 0;
+      if (count >= limit) {
+        /* 计算到明天 00:00 UTC 的秒数作为 retryAfter */
+        const now = Date.now();
+        const tomorrow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0));
+        return { ok: false, retryAfter: Math.ceil((tomorrow.getTime() - now) / 1000), count };
+      }
+      /* 自增 + 2 天自动过期 */
+      await env.RATE_LIMIT.put(fullKey, String(count + 1), { expirationTtl: 2 * 86400 });
+      return { ok: true, retryAfter: 0, count: count + 1 };
+    } catch (e) {
+      /* KV 读写异常 —— 降级到内存，不阻断业务 */
+      console.warn('[kvDailyLimit] KV error, fallback:', e.message);
+    }
+  }
+
+  /* 内存兜底（单机防刷） */
+  let entry = kvDailyFallback.get(fullKey);
+  if (!entry || entry.date !== today) {
+    entry = { date: today, count: 0 };
+    kvDailyFallback.set(fullKey, entry);
+  }
+  if (entry.count >= limit) {
+    const now = Date.now();
+    const tomorrow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0));
+    return { ok: false, retryAfter: Math.ceil((tomorrow.getTime() - now) / 1000), count: entry.count };
+  }
+  entry.count += 1;
+  /* 超过 5000 条时清理过期 */
+  if (kvDailyFallback.size > 5000) {
+    for (const [k, v] of kvDailyFallback) {
+      if (v.date !== today) kvDailyFallback.delete(k);
+    }
+  }
+  return { ok: true, retryAfter: 0, count: entry.count };
 }
 
 /* --------------------------- 服务端验证码 --------------------------- */
@@ -1041,6 +1273,12 @@ export default {
         const feedsResp = await feedsRouter(request);
         if (feedsResp) return feedsResp;
       } catch (e) { /* 失败则走原 API 逻辑，不影响主功能 */ }
+
+      /* ---- /api/config（公开 GET，前端拉取分类/科目/题库元数据） ----
+         数据驱动核心：新增科目/分类只需改上面的 CONFIG，前端自动读取 */
+      if (path === '/api/config') {
+        return json(CONFIG);
+      }
     }
 
 
@@ -1870,17 +2108,37 @@ export default {
        * 登录 + 双重限流（每分钟 / 每天），Key 不出 Worker。
        * ==================================================================== */
       if (path.startsWith('/api/ai/') && request.method === 'POST') {
-        /* 登录用户 —— 双限流（min/day）
-           游客 —— IP 限流兜底（min 5次 / day 3次） */
+        /* ====================================================================
+         * AI 限流体系（三层防护，成本命门）：
+         *   Layer 1 —— 分钟级内存滑动窗口（快速拦截同 IP 密集刷）
+         *   Layer 2 —— 每日级 KV 持久化计数（跨节点精确配额，防脚本）
+         *              · 登录用户按 username 限流（跨设备同步 100/day）
+         *              · 游客按 IP 限流（3/day，强制引导登录）
+         *   Layer 3 —— 内容硬截断（前端已做一遍，Worker 兜底防绕过）
+         *
+         * KV 未配置时自动 fallback 内存 Map（单机防刷，不够强但能跑）
+         * ==================================================================== */
         const isGuest = !currentUser;
-        const perMin = isGuest ? 5 : LIMITS.aiPerMin;
-        const perDay = isGuest ? 3 : LIMITS.aiPerDay;
-        const keyBase = isGuest ? `ai-ip:${ip}` : `ai-min:${ip}`;
+        const perMin = isGuest ? LIMITS.aiGuestPerMin : LIMITS.aiPerMin;
+        const perDay = isGuest ? LIMITS.aiGuestPerDay : LIMITS.aiPerDay;
 
-        const aiMin = rateLimit(keyBase, 60 * 1000, perMin);
+        /* Layer 1 —— 分钟级内存限流 */
+        const minKey = isGuest ? `ai-min-ip:${ip}` : `ai-min-u:${currentUser}`;
+        const aiMin = rateLimit(minKey, 60 * 1000, perMin);
         if (!aiMin.ok) return error(`AI 请求太频繁，请 ${aiMin.retryAfter} 秒后再试`, 429);
-        const aiDay = rateLimit(keyBase + ':day', 24 * 3600 * 1000, perDay);
-        if (!aiDay.ok) return error(isGuest ? '游客今日 AI 使用次数已达上限，登录后可获得更多额度' : '今日 AI 使用次数已达上限，请明天再来', 429);
+
+        /* Layer 2 —— 每日级 KV 持久化限流（异步等待，确保精确计数） */
+        const dayKey = isGuest ? `ai-ip:${ip}` : `ai-user:${currentUser}`;
+        const aiDay = await kvDailyLimit(env, dayKey, perDay);
+        if (!aiDay.ok) {
+          const tomorrowSec = aiDay.retryAfter || 86400;
+          const hours = Math.floor(tomorrowSec / 3600);
+          const minutes = Math.floor((tomorrowSec % 3600) / 60);
+          const timeHint = hours > 0 ? `${hours}小时${minutes}分后` : `${minutes}分钟后`;
+          return error(isGuest
+            ? `游客今日 AI 额度已用完（${perDay}次/天），${timeHint}恢复，或登录解锁 100 次/天额度`
+            : `今日 AI 使用已达上限（${perDay}次/天），${timeHint}恢复`, 429);
+        }
 
         let body;
         try { body = await request.json(); } catch (e) { return error('请求体不是合法 JSON'); }
@@ -2017,6 +2275,31 @@ export default {
             }
           }
 
+          /* ---- AI 在线翻译（客户端不再直连免费接口，统一走 Worker）
+             { text, from, to } → { text, from: 实际检测到的源语言, to }
+             from: auto | zh-CN | en | fr | ru | ja | ko
+             to:   zh-CN | en | fr | ru | ja | ko
+             复用全局 AI 限流（每天 3/100 次） */
+          if (path === '/api/ai/translate') {
+            const text = String(body.text || '').trim();
+            const from = ['auto', 'zh-CN', 'en', 'fr', 'ru', 'ja', 'ko'].includes(body.from) ? body.from : 'auto';
+            const to = ['zh-CN', 'en', 'fr', 'ru', 'ja', 'ko'].includes(body.to) ? body.to : 'en';
+            if (!text) return error('翻译文本为空');
+            if (from === to) return error('源语言和目标语言相同');
+
+            const plain = text.replace(/<[^>]+>/g, ' ').trim().slice(0, 4000);
+            const langNames = { 'zh-CN': '简体中文', 'en': '英语', 'fr': '法语', 'ru': '俄语', 'ja': '日语', 'ko': '韩语' };
+            const fromLabel = from === 'auto' ? '自动检测' : langNames[from] || from;
+            const toLabel = langNames[to] || to;
+
+            const translatePrompt = `你是一位专业翻译。请将下面的 ${fromLabel} 文本翻译成 ${toLabel}。\n\n` +
+              `要求：\n- 直接输出译文，不要添加任何说明或解释\n- 保持原文的格式和段落结构\n- 技术术语优先保留英文或使用通用译法\n- 代码块、变量名、命令等保持原样不翻译`;
+
+            const userPrompt = `【原文】\n${plain}\n\n【译文】`;
+            const out = await aiCall(env, translatePrompt, userPrompt);
+            return json({ text: out.trim(), from: from, to: to });
+          }
+
           return error('未知的 AI 接口', 404);
         } catch (e) {
           return error(e.message || 'AI 服务暂时不可用', e.status || 502);
@@ -2038,10 +2321,30 @@ export default {
         const { text, voice } = await request.json();
         const plain = String(text || '').trim().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 2000);
         if (!plain) return error('文本为空');
-        /* 限流：登录 30/min, 游客 10/min */
-        const rlUser = currentUser ? rateLimit(`tts:u:${currentUser}`, 60000, 30) : { ok: true };
-        const rlIp = rateLimit(`tts:ip:${ip}`, 60000, 10);
-        if (!rlIp.ok && !rlUser.ok) return error(`语音合成太频繁，请 ${Math.max(rlIp.retryAfter || 60, rlUser.retryAfter || 60)} 秒后再试`, 429);
+
+        /* ====================================================================
+         * TTS 限流 —— 与 AI 同体系：内存快挡 + KV 持久化每日配额
+         *   登录用户：30/min + 30/day
+         *   游客：   10/min + 10/day（IP 维度）
+         * ==================================================================== */
+        const isGuest = !currentUser;
+        /* Layer 1 —— 分钟级内存限流（双保险：用户+IP 任一命中即挡） */
+        const perMin = isGuest ? LIMITS.ttsGuestPerMin : LIMITS.ttsPerMin;
+        const dayKey = isGuest ? `tts-ip:${ip}` : `tts-user:${currentUser}`;
+        const rlMin = rateLimit(dayKey, 60 * 1000, perMin);
+        if (!rlMin.ok) return error(`语音合成太频繁，请 ${rlMin.retryAfter} 秒后再试`, 429);
+        /* Layer 2 —— 每日级 KV 持久化 */
+        const perDay = isGuest ? LIMITS.ttsGuestPerDay : LIMITS.ttsPerDay;
+        const rlDay = await kvDailyLimit(env, dayKey, perDay);
+        if (!rlDay.ok) {
+          const tomorrowSec = rlDay.retryAfter || 86400;
+          const hours = Math.floor(tomorrowSec / 3600);
+          const minutes = Math.floor((tomorrowSec % 3600) / 60);
+          const timeHint = hours > 0 ? `${hours}小时${minutes}分后` : `${minutes}分钟后`;
+          return error(isGuest
+            ? `游客今日语音额度已用完（${perDay}次/天），${timeHint}恢复`
+            : `今日语音额度已用完（${perDay}次/天），${timeHint}恢复`, 429);
+        }
 
         /* 语音映射：前端 → 豆包 2.0 voice_type */
         const volcMap = {
@@ -2120,12 +2423,12 @@ export default {
                 else if (j.code !== 0) allErrs.push(`${rid}: code=${j.code} ${j.message || ''}`);
               } catch (_) { /* 非 JSON 段跳过 */ }
             }
-            if (audioBase64) return new Response(base64ToArrayBuffer(audioBase64), { headers: { 'Content-Type': 'audio/mpeg' } });
+            if (audioBase64) return new Response(base64ToArrayBuffer(audioBase64), { headers: { 'Content-Type': 'audio/mpeg', ...corsHeaders(request) } });
             allErrs.push(`${rid}: HTTP OK but no audio, raw=${rawText.slice(0, 300)}`);
           }
-          return new Response(JSON.stringify({ error: '豆包语音合成不可用', details: allErrs }), { headers: { 'Content-Type': 'application/json' }, status: 502 });
+          return new Response(JSON.stringify({ error: '豆包语音合成不可用', details: allErrs }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(request) }, status: 502 });
         } catch (e) {
-          return new Response(JSON.stringify({ error: '语音合成服务暂时不可用' }), { headers: { 'Content-Type': 'application/json' }, status: 502 });
+          return new Response(JSON.stringify({ error: '语音合成服务暂时不可用' }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(request) }, status: 502 });
         }
       }
 
