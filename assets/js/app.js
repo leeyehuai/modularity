@@ -1182,6 +1182,7 @@
     html += '</article><aside class="toc" id="toc" aria-label="' + t('art.toc') + '"></aside></div>';
 
     el.view.innerHTML = html;
+    if (window.lucide) { try { window.lucide.createIcons({ scope: el.view }); } catch (e) {} }
 
     var editBtn = document.getElementById('editMine');
     if (editBtn && FN) {
