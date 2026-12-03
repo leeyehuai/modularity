@@ -112,6 +112,10 @@
   /* 门类（一级分类）：工科 / 英语 / 数学 / 编程语言。
      文章按 post.major 归入对应门类；未标注 major 的文章按其 category 兜底归类。 */
   var MAJORS = ['工科', '英语', '数学', '编程语言'];
+  /* 门类 slug 双向映射（URL 用 slug，显示用中文名） */
+  var MAJOR_SLUG  = { '工科': 'gongke', '英语': 'yingyu', '数学': 'shuxue', '编程语言': 'bianchenggyuyan' };
+  var SLUG_MAJOR  = { gongke: '工科', yingyu: '英语', shuxue: '数学', bianchenggyuyan: '编程语言' };
+  var MAJOR_ICON  = { '工科': 'zap', '英语': 'languages', '数学': 'sigma', '编程语言': 'code' };
   var MAJOR_COVER = {
     '工科':        'assets/images/covers/cat-engineering.jpg',
     '英语':        'assets/images/covers/cat-english.jpg',
@@ -950,12 +954,8 @@
     el.view.querySelectorAll('[data-cattile]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var m = btn.getAttribute('data-cattile');
-        /* 再点一次同门类即取消筛选 */
-        state.major = (state.major === m) ? '' : m;
-        state.tag = '全部';
-        state.q = '';
-        el.search.value = '';
-        renderHome(true);
+        var slug = MAJOR_SLUG[m] || m;
+        location.hash = '#/major/' + slug;
       });
     });
     /* 卡片点击跳转（原 <a> 已换成 <div>，统一用 JS 跳转） */
@@ -1597,6 +1597,157 @@
     }
   }
 
+  /* ---------------- 门类独立列表页：#/major/:slug ---------------- */
+  /* 点击首页分类卡片跳转到这里，显示该门类所有笔记 + 排序选项 */
+  function renderMajor(slug) {
+    var major = SLUG_MAJOR[slug] || (MAJORS.indexOf(slug) !== -1 ? slug : '');
+    renderSidebar(null);
+
+    /* 无效 slug → 回首页 */
+    if (!major) { location.hash = '#/'; return; }
+
+    var all = POSTS.filter(function (p) { return majorOf(p) === major; });
+    var cover = MAJOR_COVER[major] || '';
+    var coverStyle = cover ? 'background-image:url(' + cover + ');' : '';
+    var iconKey = MAJOR_ICON[major] || 'file-text';
+
+    /* 排序状态（sessionStorage 按 slug 隔离，用户切换分类时保留各自选择） */
+    var sortKey = 'fn-major-sort:' + slug;
+    var sortOrder = sessionStorage.getItem(sortKey) || 'date-desc';
+    var validSorts = ['date-desc', 'date-asc', 'views-desc', 'views-asc', 'minutes-desc', 'title-asc'];
+    if (validSorts.indexOf(sortOrder) === -1) sortOrder = 'date-desc';
+
+    /* 排序函数 */
+    function applySort(list, key) {
+      var l = list.slice();
+      switch (key) {
+        case 'date-desc':   l.sort(function (a, b) { return new Date(b.date) - new Date(a.date); }); break;
+        case 'date-asc':    l.sort(function (a, b) { return new Date(a.date) - new Date(b.date); }); break;
+        case 'views-desc':  l.sort(function (a, b) { return viewsOf(b) - viewsOf(a); }); break;
+        case 'views-asc':   l.sort(function (a, b) { return viewsOf(a) - viewsOf(b); }); break;
+        case 'minutes-desc':l.sort(function (a, b) { return (b.minutes || 0) - (a.minutes || 0); }); break;
+        case 'title-asc':   l.sort(function (a, b) { return postTitle(a).localeCompare(postTitle(b), 'zh-CN'); }); break;
+      }
+      return l;
+    }
+
+    var sorted = applySort(all, sortOrder);
+
+    /* 标签池（本门类内） */
+    var catTags = [];
+    all.forEach(function (p) { (p.tags || []).forEach(function (tag) { if (catTags.indexOf(tag) === -1) catTags.push(tag); }); });
+
+    var html =
+      /* 面包屑 + 返回 */
+      '<div class="major-page">' +
+      '<div class="major-bread">' +
+      '<a href="#/"><i data-lucide="home"></i>' + t('side.home') + '</a>' +
+      '<span class="sep">/</span>' +
+      '<span class="cur">' + esc(majorLabel(major)) + '</span>' +
+      '</div>' +
+
+      /* 头部 banner */
+      '<section class="major-hero">' +
+      '<div class="mh-cover" style="' + coverStyle + '"></div>' +
+      '<div class="mh-overlay"></div>' +
+      '<div class="mh-body">' +
+      '<div class="mh-ic"><i data-lucide="' + iconKey + '"></i></div>' +
+      '<div class="mh-info">' +
+      '<h1>' + esc(majorLabel(major)) + '</h1>' +
+      '<p>' + t('major.desc', { n: all.length }) + '</p>' +
+      '</div></div></section>' +
+
+      /* 工具栏：排序 + 标签筛选 */
+      '<section class="major-toolbar">' +
+      '<div class="mtb-sort">' +
+      '<span class="mtb-label">' + t('major.sortBy') + '</span>' +
+      '<select id="majorSort" class="ed-input">' +
+      '<option value="date-desc"'    + (sortOrder === 'date-desc'    ? ' selected' : '') + '>' + t('major.sortDateDesc') + '</option>' +
+      '<option value="date-asc"'     + (sortOrder === 'date-asc'     ? ' selected' : '') + '>' + t('major.sortDateAsc') + '</option>' +
+      '<option value="views-desc"'   + (sortOrder === 'views-desc'   ? ' selected' : '') + '>' + t('major.sortViewsDesc') + '</option>' +
+      '<option value="views-asc"'    + (sortOrder === 'views-asc'    ? ' selected' : '') + '>' + t('major.sortViewsAsc') + '</option>' +
+      '<option value="minutes-desc"' + (sortOrder === 'minutes-desc' ? ' selected' : '') + '>' + t('major.sortMinutesDesc') + '</option>' +
+      '<option value="title-asc"'    + (sortOrder === 'title-asc'    ? ' selected' : '') + '>' + t('major.sortTitleAsc') + '</option>' +
+      '</select>' +
+      '</div>' +
+      (catTags.length ? '<div class="mtb-tags">' +
+        '<button class="mtb-tag on" data-tag="全部">' + t('major.tagAll') + '</button>' +
+        catTags.map(function (tag) {
+          return '<button class="mtb-tag" data-tag="' + esc(tag) + '">' + esc(tag) + '</button>';
+        }).join('') +
+        '</div>' : '') +
+      '</section>' +
+
+      /* 笔记卡片列表 */
+      '<section class="major-list" id="majorList">' +
+      sorted.map(function (p) {
+        return renderPostCard(p, major);
+      }).join('') +
+      '</section>' +
+
+      (sorted.length ? '' :
+        '<div class="major-empty"><i data-lucide="file-question"></i><p>' + t('major.empty') + '</p><a class="btn ghost" href="#/">' + t('major.backHome') + '</a></div>') +
+
+      '</div>';
+
+    el.view.innerHTML = html;
+    el.search.value = '';
+    window.lucide && window.lucide.createIcons({ container: el.view });
+
+    /* 排序切换 → 重新渲染（带着当前选择） */
+    var sortSel = document.getElementById('majorSort');
+    if (sortSel) sortSel.addEventListener('change', function () {
+      sessionStorage.setItem(sortKey, sortSel.value);
+      route(); /* 重新进入 renderMajor，sessionStorage 里的值会被读到 */
+    });
+
+    /* 标签筛选 → 客户端过滤，排序状态保留 */
+    el.view.querySelectorAll('.mtb-tag').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        btn.parentNode.querySelectorAll('.mtb-tag').forEach(function (b) { b.classList.remove('on'); });
+        btn.classList.add('on');
+        var tag = btn.getAttribute('data-tag');
+        var filtered = tag === '全部' ? sorted : sorted.filter(function (p) { return (p.tags || []).indexOf(tag) !== -1; });
+        var listEl = document.getElementById('majorList');
+        if (listEl) listEl.innerHTML = filtered.map(function (p) { return renderPostCard(p, major); }).join('');
+        window.lucide && window.lucide.createIcons({ container: listEl });
+        el.view.querySelectorAll('#majorList .post-card[data-slug]').forEach(bindPostCardClick);
+      });
+    });
+
+    /* 卡片点击绑定 */
+    el.view.querySelectorAll('#majorList .post-card[data-slug]').forEach(bindPostCardClick);
+  }
+
+  /* renderPostCard — 渲染单张笔记卡片（首页和门类列表页共用） */
+  function renderPostCard(p, curMajor) {
+    var views = viewsOf(p);
+    var cats = (p.category || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    var catBadge = cats.length ? '<span class="post-cats">' + cats.map(function (c) { return '<em>' + esc(c) + '</em>'; }).join('') + '</span>' : '';
+    var major = majorOf(p);
+    var majorLabelText = major && major !== curMajor ? '<span class="post-major-tag">' + esc(major) + '</span>' : '';
+    var tagsHtml = (p.tags || []).slice(0, 3).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('');
+    var minutes = p.minutes || 0;
+    return '<a class="post-card" href="#/post/' + encodeURIComponent(p.slug) + '" data-slug="' + esc(p.slug) + '">' +
+      '<div class="card-badge">' + majorLabelText + catBadge + '</div>' +
+      '<h3>' + esc(postTitle(p)) + '</h3>' +
+      '<p>' + esc(p.desc || '') + '</p>' +
+      '<div class="card-meta">' +
+      '<span><i data-lucide="calendar"></i>' + fmtDate(p.date) + '</span>' +
+      '<span><i data-lucide="clock"></i>' + minutes + 'min</span>' +
+      '<span><i data-lucide="eye"></i>' + (views > 0 ? views : '') + '</span>' +
+      '</div>' +
+      (tagsHtml ? '<div class="card-tags">' + tagsHtml + '</div>' : '') +
+      '</a>';
+  }
+
+  function bindPostCardClick(card) {
+    card.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('.card-quick-delete')) return;
+      location.hash = '#/post/' + card.getAttribute('data-slug');
+    });
+  }
+
   /* ---------------- 学习圈（每日学习记录瀑布流） ---------------- */
   function renderFeed() {
     renderSidebar('__feed');
@@ -2128,6 +2279,8 @@
     if (hash === '/stats') return renderStats();
     if (hash === '/search' || hash.indexOf('/search?') === 0) return renderSearch();
     if (hash === '/notify') return renderNotify();
+    var mMajor = hash.match(/^\/major\/(.+)$/);
+    if (mMajor) return renderMajor(decodeURIComponent(mMajor[1]));
     var m = hash.match(/^\/post\/(.+)$/);
     if (m) return renderArticle(decodeURIComponent(m[1]));
     return renderNotFound();
