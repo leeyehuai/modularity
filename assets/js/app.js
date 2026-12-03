@@ -108,7 +108,7 @@
     badge.hidden = n === 0;
   }
 
-  var state = { tag: '全部', q: '', major: '' };
+  var state = { tag: '全部', q: '', major: '', showAll: false };
   /* 门类（一级分类）：工科 / 英语 / 数学 / 编程语言。
      文章按 post.major 归入对应门类；未标注 major 的文章按其 category 兜底归类。 */
   var MAJORS = ['工科', '英语', '数学', '编程语言'];
@@ -612,8 +612,8 @@
      - 仅在当前处于首页默认视图时才刷新，避免误触 */
   function refreshHotList() {
     var hash = location.hash.replace(/^#/, '') || '/';
-    if (hash !== '/' && hash !== '') return;
-    /* 有筛选（搜索/标签/门类）时不刷新，保持原视图 */
+    if (hash !== '/' && hash !== '' && hash !== '/cat-grid' && hash !== '/notes') return;
+    /* 有搜索 / 标签 / 门类筛选时不刷新，保持原视图（showAll=true 时允许刷新） */
     if (state.q || state.tag !== '全部' || state.major) return;
 
     var block = document.getElementById('hotBlock');
@@ -782,7 +782,7 @@
         '</button>';
     }).join('') + '</div>';
 
-    /* 题库与自动测评入口（仅在默认视图显示） */
+    /* 题库与自动测评入口（默认视图 + 浏览全部笔记视图都显示） */
     if (!state.major && state.tag === '全部' && !state.q && window.QUIZ_BANKS) {
       var qTotal = window.QUIZ_BANKS.reduce(function (n, b) { return n + (b.questions || []).length; }, 0);
       html += '<a class="quiz-entry-banner" href="#/quiz">' +
@@ -791,41 +791,45 @@
         '<span class="qeb-arrow">→</span></a>';
     }
 
-    var sectionTitle = state.q ? t('home.searchResult')
-      : (state.major ? (majorLabel(state.major) + ' · ' + (state.tag === '全部' ? t('home.allArticles') : '#' + state.tag))
-                     : (state.tag === '全部' ? t('home.allArticles') : '#' + state.tag));
-    html += '<div class="section-head"><h2>' + sectionTitle + '</h2>' +
-      '<span class="hint">' + list.length + ' / ' + (state.major ? POSTS.filter(function (p){return majorOf(p)===state.major;}).length : POSTS.length) + ' ' + t('home.articlesCount', { n: '' }).trim() + '</span></div>';
+    /* ===== 底部文章列表：仅在「浏览全部笔记」或「筛选状态」时渲染 =====
+       默认首页（#/）只显示 Hero + 最近在学 + 分类宫格 + 题库入口，文章列表藏起来 */
+    var isFiltered = state.showAll || state.major || state.tag !== '全部' || state.q;
+    if (isFiltered) {
+      var sectionTitle = state.q ? t('home.searchResult')
+        : (state.major ? (majorLabel(state.major) + ' · ' + (state.tag === '全部' ? t('home.allArticles') : '#' + state.tag))
+                       : (state.tag === '全部' ? t('home.allArticles') : '#' + state.tag));
+      html += '<div class="section-head"><h2>' + sectionTitle + '</h2>' +
+        '<span class="hint">' + list.length + ' / ' + (state.major ? POSTS.filter(function (p){return majorOf(p)===state.major;}).length : POSTS.length) + ' ' + t('home.articlesCount', { n: '' }).trim() + '</span></div>';
 
-    /* 标签筛选栏：仅在选定门类（点过分类）或按标签筛选时出现；
-       回到分类前的默认视图（无门类、无标签）时不显示标签 */
-    if (state.major || state.tag !== '全部') {
-      html += '<div class="filters">' + tags.map(function (tg) {
-        var on = state.tag === tg ? ' on' : '';
-        var label = tg === '全部' ? t('home.chipAll') : '#' + tg;
-        return '<button class="chip' + on + '" type="button" data-tag="' + esc(tg) + '">' + esc(label) + '</button>';
-      }).join('') + '</div>';
-    }
-
-    if (!list.length) {
-      html += '<div class="empty">' +
-        '<img class="empty-art" src="assets/images/empty/empty-notes.jpg" alt="" loading="lazy">' +
-        '<div class="empty-text">' +
-          '<b>' + t('home.emptyTitle') + '</b><p>' + t('home.emptyHint') + '</p>' +
-        '</div></div>';
-    } else {
-      /* 第一篇：头条大图卡（仅在无筛选时突出） */
-      if (!state.q && state.tag === '全部' && !state.major && featured) {
-        var p = featured;
-        html += renderPostCard(p, true);
-        /* 热门笔记排行榜：默认视图（无搜索 / 无标签 / 无门类筛选）才出现 */
-        html += renderHotList();
-      }
-      var rest = (!state.q && state.tag === '全部' && !state.major) ? list.slice(1) : list;
-      if (rest.length) {
-        html += '<div class="post-grid">' + rest.map(function (p) {
-          return renderPostCard(p, false);
+      /* 标签筛选栏：浏览全部笔记视图默认显示标签栏 */
+      if (state.showAll || state.major || state.tag !== '全部') {
+        html += '<div class="filters">' + tags.map(function (tg) {
+          var on = state.tag === tg ? ' on' : '';
+          var label = tg === '全部' ? t('home.chipAll') : '#' + tg;
+          return '<button class="chip' + on + '" type="button" data-tag="' + esc(tg) + '">' + esc(label) + '</button>';
         }).join('') + '</div>';
+      }
+
+      if (!list.length) {
+        html += '<div class="empty">' +
+          '<img class="empty-art" src="assets/images/empty/empty-notes.jpg" alt="" loading="lazy">' +
+          '<div class="empty-text">' +
+            '<b>' + t('home.emptyTitle') + '</b><p>' + t('home.emptyHint') + '</p>' +
+          '</div></div>';
+      } else {
+        /* 第一篇：头条大图卡（仅在无筛选时突出） */
+        if (!state.q && state.tag === '全部' && !state.major && featured) {
+          var p = featured;
+          html += renderPostCard(p, true);
+          /* 热门笔记排行榜：默认视图（无搜索 / 无标签 / 无门类筛选）才出现 */
+          html += renderHotList();
+        }
+        var rest = (!state.q && state.tag === '全部' && !state.major) ? list.slice(1) : list;
+        if (rest.length) {
+          html += '<div class="post-grid">' + rest.map(function (p) {
+            return renderPostCard(p, false);
+          }).join('') + '</div>';
+        }
       }
     }
 
@@ -2294,7 +2298,8 @@
     });
     var hash = location.hash.replace(/^#/, '') || '/';
     closeMenu();
-    if (hash === '/' || hash === '') return renderHome();
+    if (hash === '/' || hash === '') { state.showAll = false; return renderHome(); }
+    if (hash === '/cat-grid' || hash === '/notes') { state.showAll = true; return renderHome(); }
     if (hash === '/about') return renderAbout();
     if (hash === '/quiz') return renderQuiz();
     if (hash === '/feed') return renderFeed();
