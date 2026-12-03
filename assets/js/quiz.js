@@ -162,6 +162,7 @@
   }
 
   /* ---------------- 状态 ---------------- */
+  var LS_RESUME = 'fn-quiz-resume';   /* 持久化中断点 */
   var session = null;
   /* session = {
    *   bankId: 'circuit' | 'wrong' | 'all',
@@ -170,6 +171,39 @@
    *   results: { [qid]: bool|null },
    *   idx: 0
    * } */
+
+  /* ---------- Session 持久化 ----------
+   * 把中断点（bankId + 已答过的题 id + 当前 idx）存 localStorage，
+   * 下次 startSession 时自动恢复到"上次做到第几题的下一题"。
+   * 只对 bank 级（非 wrong / 非 all）持久化——错题本 / 全部题目是动态过滤的。
+   */
+  function persistSession() {
+    if (!session || !session.bankId) return;
+    if (session.bankId === 'wrong' || session.bankId === 'all') return;
+    try {
+      var doneQids = session.list.slice(0, session.idx).map(function (q) { return q.id; });
+      var payload = {
+        bankId: session.bankId,
+        idx: session.idx,
+        total: session.list.length,
+        doneQids: doneQids,
+        at: Date.now()
+      };
+      localStorage.setItem(LS_RESUME, JSON.stringify(payload));
+    } catch (e) {}
+  }
+  function clearPersistedSession() {
+    try { localStorage.removeItem(LS_RESUME); } catch (e) {}
+  }
+  function loadPersistedSession() {
+    try {
+      var raw = localStorage.getItem(LS_RESUME);
+      if (!raw) return null;
+      var p = JSON.parse(raw);
+      if (!p || !p.bankId || typeof p.idx !== 'number') return null;
+      return p;
+    } catch (e) { return null; }
+  }
 
   function typeLabel(tp) {
     return tp === 'single' ? t('quiz.typeSingle') : (tp === 'multi' ? t('quiz.typeMulti') : t('quiz.typeJudge'));
@@ -253,6 +287,7 @@
       '</div>';
 
     /* 科目卡片：Lucide 图标 + 专属浅色底 + 底部进度条 + 状态角标 */
+    var resumeInfo = loadPersistedSession();   /* 只加载一次，首页共享 */
     html += '<div class="quiz-bank-grid">';
     (window.QUIZ_BANKS || []).forEach(function (b) {
       var wrongN = (b.questions || []).filter(function (q) { return wrong[q.id]; }).length;
@@ -262,11 +297,21 @@
       var bankAcc = bankStats.done > 0 ? Math.round(bankStats.correct * 100 / bankStats.done) : 0;
       var bankIcon = BANK_ICONS[b.id] || 'book-open';
       var bankTone = BANK_COLOR[b.id] || 'var(--bg-soft)';
+
+      /* 恢复点 badge —— 有未完成 session 时显示「继续第 X/N 题」 */
+      var resumeBadge = '';
+      if (resumeInfo && resumeInfo.bankId === b.id && resumeInfo.idx > 0 && resumeInfo.idx < bankTotal) {
+        resumeBadge = '<span class="qb-resume" data-bank="' + esc(b.id) + '">' +
+          '<i data-lucide="play-circle"></i> ' + t('quiz.resumeProgress', { n: resumeInfo.idx + 1, total: bankTotal }) +
+          '</span>';
+      }
+
       var statusBadge = bankPct >= 100 ? '<span class="qb-badge qb-done"><i data-lucide="check"></i></span>'
         : bankPct > 0 ? '<span class="qb-badge qb-doing"></span>'
         : '<span class="qb-badge qb-idle"></span>';
-      html += '<button class="quiz-bank-card" type="button" data-bank="' + esc(b.id) + '">' +
+      html += '<button class="quiz-bank-card' + (resumeBadge ? ' qb-has-resume' : '') + '" type="button" data-bank="' + esc(b.id) + '">' +
         statusBadge +
+        resumeBadge +
         '<div class="qb-ic-wrap" style="background:' + bankTone + '"><i data-lucide="' + bankIcon + '"></i></div>' +
         '<b>' + esc(bankName(b)) + '</b>' +
         '<p>' + esc(bankDesc(b)) + '</p>' +
@@ -321,19 +366,36 @@
   /* =====================================================================
    * 开始一次刷题会话
    * ===================================================================== */
-  function startSession(bankId, onlyWrong) {
+  function startSession(bankId, onlyWrong, forceRestart) {
     var list;
     if (bankId === 'wrong') {
       var wrong = loadWrong();
       list = allQuestions().filter(function (q) { return wrong[q.id]; });
       if (!list.length) { alert(t('quiz.wrongEmpty')); return; }
+      clearPersistedSession();
     } else {
       var bank = (window.QUIZ_BANKS || []).filter(function (b) { return b.id === bankId; })[0];
       list = bank ? (bank.questions || []).slice() : [];
     }
     if (!list.length) { alert(t('quiz.bankEmpty')); return; }
 
-    session = { bankId: bankId, list: list, picks: {}, results: {}, idx: 0 };
+    /* ---------- 恢复中断点 ----------
+     * 同 bank 且 forceRestart=false 时：idx 跳到上次做到的位置
+     */
+    var resume = (forceRestart || bankId === 'wrong') ? null : loadPersistedSession();
+    var idx = 0, picks = {}, results = {};
+    if (resume && resume.bankId === bankId && resume.idx > 0 && resume.idx < list.length) {
+      idx = resume.idx;
+    }
+
+    session = { bankId: bankId, list: list, picks: picks, results: results, idx: idx };
+
+    /* 恢复点已经 >= 总题数 —— 全做完了，清掉记录直接出成绩单 */
+    if (resume && idx >= list.length) {
+      clearPersistedSession();
+      session.idx = list.length;
+    }
+
     renderQuestion();
   }
 
@@ -506,11 +568,24 @@
       var st = loadStats();
       st.done = (st.done || 0) + 1;
       if (correct) st.correct = (st.correct || 0) + 1;
+      /* 按 bank 细分统计 —— 科目卡片进度条靠它 */
+      if (session && session.bankId && session.bankId !== 'wrong' && session.bankId !== 'all') {
+        if (!st.banks) st.banks = {};
+        if (!st.banks[session.bankId]) st.banks[session.bankId] = { done: 0, correct: 0 };
+        st.banks[session.bankId].done = (st.banks[session.bankId].done || 0) + 1;
+        if (correct) st.banks[session.bankId].correct = (st.banks[session.bankId].correct || 0) + 1;
+      }
       saveStats(st);
       if (!correct) addWrong(q); else removeWrong(q.id);
 
+      /* 持久化当前 session（中断点）—— 退出再进来从下一题继续 */
+      persistSession();
+
       submitBtnBusy(false);
       renderQuestion();
+      /* 顺带把科目卡片进度也刷一下（如果用户是从卡片直接进来的，renderQuestion 不会自动回到首页） */
+      var homeView = $('#quizHomeView');
+      if (homeView) renderHome(homeView);
     });
 
     function submitBtnBusy(b) {
@@ -538,6 +613,9 @@
    * ===================================================================== */
   function renderResult(view) {
     var s = session;
+    /* 整份卷子做完 → 清掉中断点，下次从头开始 */
+    clearPersistedSession();
+
     var right = s.list.filter(function (q) { return s.results[q.id] === true; }).length;
     var answered = s.list.filter(function (q) { return s.results[q.id] === true || s.results[q.id] === false; }).length;
     var skipped = s.list.length - answered;
