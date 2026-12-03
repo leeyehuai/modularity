@@ -976,6 +976,191 @@
     if (!keepScroll) resetScroll();
   }
 
+  /* ---------------- 全部笔记浏览页：#/notes / #/cat-grid ---------------- */
+  /* 首页 Hero CTA 「浏览全部笔记」跳转到这里，独立页面，不复用首页 Hero */
+  function renderNotes() {
+    renderSidebar(null);
+    var all = POSTS.slice();
+
+    /* 排序状态 */
+    var sortKey = 'fn-notes-sort';
+    var sortOrder = sessionStorage.getItem(sortKey) || 'date-desc';
+    var validSorts = ['date-desc', 'date-asc', 'views-desc', 'views-asc', 'minutes-desc', 'title-asc'];
+    if (validSorts.indexOf(sortOrder) === -1) sortOrder = 'date-desc';
+
+    /* 门类筛选（跨门类默认全部） */
+    var filterMajor = sessionStorage.getItem('fn-notes-major') || '';
+
+    function applySort(list, key) {
+      var l = list.slice();
+      switch (key) {
+        case 'date-desc':    l.sort(function (a, b) { return new Date(b.date) - new Date(a.date); }); break;
+        case 'date-asc':     l.sort(function (a, b) { return new Date(a.date) - new Date(b.date); }); break;
+        case 'views-desc':   l.sort(function (a, b) { return viewsOf(b) - viewsOf(a); }); break;
+        case 'views-asc':    l.sort(function (a, b) { return viewsOf(a) - viewsOf(b); }); break;
+        case 'minutes-desc': l.sort(function (a, b) { return (b.minutes || 0) - (a.minutes || 0); }); break;
+        case 'title-asc':    l.sort(function (a, b) { return postTitle(a).localeCompare(postTitle(b), 'zh-CN'); }); break;
+      }
+      return l;
+    }
+
+    /* 门类快速 chip */
+    var majorChips = [''].concat(MAJORS).map(function (m) {
+      var on = filterMajor === m ? ' on' : '';
+      var label = m ? majorLabel(m) : t('notes.majorAll', '全部');
+      return '<button class="mtb-tag' + on + '" data-major="' + esc(m) + '">' + esc(label) + '</button>';
+    }).join('');
+
+    /* 标签池（全量或按门类） */
+    var tagPool = [];
+    all.forEach(function (p) {
+      if (filterMajor && majorOf(p) !== filterMajor) return;
+      (p.tags || []).forEach(function (tag) { if (tagPool.indexOf(tag) === -1) tagPool.push(tag); });
+    });
+    var currentTag = sessionStorage.getItem('fn-notes-tag') || '全部';
+    if (currentTag !== '全部' && tagPool.indexOf(currentTag) === -1) currentTag = '全部';
+    var tagChips = ['全部'].concat(tagPool).map(function (tg) {
+      var on = currentTag === tg ? ' on' : '';
+      var label = tg === '全部' ? t('notes.tagAll', '全部') : esc(tg);
+      return '<button class="mtb-tag' + on + '" data-tag="' + esc(tg) + '">' + label + '</button>';
+    }).join('');
+
+    /* 搜索状态 */
+    var searchQ = sessionStorage.getItem('fn-notes-q') || '';
+
+    /* 应用全部过滤 + 排序 */
+    function buildList() {
+      var l = all;
+      if (filterMajor) l = l.filter(function (p) { return majorOf(p) === filterMajor; });
+      if (currentTag !== '全部') l = l.filter(function (p) { return (p.tags || []).indexOf(currentTag) !== -1; });
+      var q = searchQ.trim().toLowerCase();
+      if (q) l = l.filter(function (p) {
+        var hay = [p.title, p.desc, p.title_en || '', p.desc_en || '', p.category, (p.tags || []).join(' ')].join(' ').toLowerCase();
+        return hay.indexOf(q) !== -1;
+      });
+      return applySort(l, sortOrder);
+    }
+    var sorted = buildList();
+
+    var html =
+      '<div class="major-page">' +
+      '<div class="major-bread">' +
+      '<a href="#/"><i data-lucide="home"></i>' + t('side.home') + '</a>' +
+      '<span class="sep">/</span>' +
+      '<span class="cur">' + t('notes.title', '全部笔记') + '</span>' +
+      '</div>' +
+
+      '<section class="major-hero">' +
+      '<div class="mh-cover" style="background:linear-gradient(135deg,#2F5AF5 0%,#8B5CF6 100%);"></div>' +
+      '<div class="mh-overlay"></div>' +
+      '<div class="mh-body">' +
+      '<div class="mh-ic"><i data-lucide="library"></i></div>' +
+      '<div class="mh-info">' +
+      '<h1>' + t('notes.title', '全部笔记') + '</h1>' +
+      '<p>' + t('notes.desc', { n: POSTS.length }) + '</p>' +
+      '</div></div></section>' +
+
+      /* 搜索 + 排序 + 门类 + 标签 */
+      '<section class="major-toolbar">' +
+      '<div class="mtb-search">' +
+      '<i data-lucide="search"></i>' +
+      '<input id="notesSearch" type="search" placeholder="' + t('notes.searchPh', '搜索标题、标签、描述…') + '" value="' + esc(searchQ) + '">' +
+      (searchQ ? '<button type="button" class="mtb-clear" id="notesSearchClear" aria-label="clear"><i data-lucide="x"></i></button>' : '') +
+      '</div>' +
+      '<div class="mtb-row">' +
+      '<div class="mtb-sort">' +
+      '<span class="mtb-label">' + t('major.sortBy') + '</span>' +
+      '<select id="notesSort" class="ed-input">' +
+      '<option value="date-desc"'    + (sortOrder === 'date-desc'    ? ' selected' : '') + '>' + t('major.sortDateDesc') + '</option>' +
+      '<option value="date-asc"'     + (sortOrder === 'date-asc'     ? ' selected' : '') + '>' + t('major.sortDateAsc') + '</option>' +
+      '<option value="views-desc"'   + (sortOrder === 'views-desc'   ? ' selected' : '') + '>' + t('major.sortViewsDesc') + '</option>' +
+      '<option value="views-asc"'    + (sortOrder === 'views-asc'    ? ' selected' : '') + '>' + t('major.sortViewsAsc') + '</option>' +
+      '<option value="minutes-desc"' + (sortOrder === 'minutes-desc' ? ' selected' : '') + '>' + t('major.sortMinutesDesc') + '</option>' +
+      '<option value="title-asc"'    + (sortOrder === 'title-asc'    ? ' selected' : '') + '>' + t('major.sortTitleAsc') + '</option>' +
+      '</select></div>' +
+      '</div>' +
+      '<div class="mtb-tags-group">' +
+      '<div class="mtb-tags-label">' + t('notes.filterMajor', '门类') + '</div>' +
+      '<div class="mtb-tags">' + majorChips + '</div>' +
+      '</div>' +
+      (tagChips ? '<div class="mtb-tags-group">' +
+        '<div class="mtb-tags-label">' + t('notes.filterTag', '标签') + '</div>' +
+        '<div class="mtb-tags">' + tagChips + '</div>' +
+        '</div>' : '') +
+      '</section>' +
+
+      '<section class="major-list" id="majorList">' +
+      (sorted.length ? sorted.map(function (p) { return renderPostCard(p, ''); }).join('') : '') +
+      '</section>' +
+
+      (!sorted.length ?
+        '<div class="major-empty"><i data-lucide="file-question"></i><p>' + t('notes.empty', '没有匹配的笔记') + '</p>' +
+        '<button class="btn ghost" id="notesReset">' + t('notes.reset', '重置筛选') + '</button></div>' : '') +
+
+      '</div>';
+
+    el.view.innerHTML = html;
+    el.search.value = '';
+    window.lucide && window.lucide.createIcons({ container: el.view });
+
+    /* 排序切换 → sessionStorage 存值 + 重渲染 */
+    var sortSel = document.getElementById('notesSort');
+    if (sortSel) sortSel.addEventListener('change', function () {
+      sessionStorage.setItem(sortKey, sortSel.value);
+      route();
+    });
+
+    /* 门类 chip → sessionStorage + 重渲染（标签池会变） */
+    el.view.querySelectorAll('#notesView .mtb-tag[data-major], .major-page .mtb-tag[data-major]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        sessionStorage.setItem('fn-notes-major', btn.getAttribute('data-major') || '');
+        sessionStorage.setItem('fn-notes-tag', '全部');
+        route();
+      });
+    });
+
+    /* 标签 chip → sessionStorage + 重渲染 */
+    el.view.querySelectorAll('.mtb-tag[data-tag]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        sessionStorage.setItem('fn-notes-tag', btn.getAttribute('data-tag'));
+        route();
+      });
+    });
+
+    /* 搜索框 → 实时过滤（300ms 防抖） */
+    var searchInput = document.getElementById('notesSearch');
+    var searchTimer = null;
+    if (searchInput) {
+      searchInput.addEventListener('input', function () {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(function () {
+          sessionStorage.setItem('fn-notes-q', searchInput.value);
+          route();
+        }, 300);
+      });
+    }
+    var clearBtn = document.getElementById('notesSearchClear');
+    if (clearBtn) clearBtn.addEventListener('click', function () {
+      sessionStorage.setItem('fn-notes-q', '');
+      route();
+    });
+
+    /* 重置按钮 */
+    var resetBtn = document.getElementById('notesReset');
+    if (resetBtn) resetBtn.addEventListener('click', function () {
+      sessionStorage.removeItem('fn-notes-major');
+      sessionStorage.removeItem('fn-notes-tag');
+      sessionStorage.removeItem('fn-notes-q');
+      route();
+    });
+
+    /* 卡片点击绑定 */
+    el.view.querySelectorAll('.major-list .post-card[data-slug]').forEach(bindPostCardClick);
+
+    document.title = t('notes.title', '全部笔记') + ' · ' + t('home.docTitle');
+    resetScroll();
+  }
+
   /* 渲染一张文章卡：静态文章只读；自己的云端文章附加速捷删除按钮 */
   function renderPostCard(p, featured) {
     var cls = 'post-card' + (featured ? ' post-card-featured' : '');
@@ -2299,7 +2484,7 @@
     var hash = location.hash.replace(/^#/, '') || '/';
     closeMenu();
     if (hash === '/' || hash === '') { state.showAll = false; return renderHome(); }
-    if (hash === '/cat-grid' || hash === '/notes') { state.showAll = true; return renderHome(); }
+    if (hash === '/cat-grid' || hash === '/notes') { state.showAll = true; return renderNotes(); }
     if (hash === '/about') return renderAbout();
     if (hash === '/quiz') return renderQuiz();
     if (hash === '/feed') return renderFeed();
