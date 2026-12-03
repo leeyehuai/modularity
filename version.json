@@ -1,7 +1,7 @@
 {
-  "version": "v0.0.161-04dbeb2",
-  "shortHash": "04dbeb2",
-  "buildAt": "2026-12-03T08:03:14.357Z",
+  "version": "v0.0.162-2ef630b",
+  "shortHash": "2ef630b",
+  "buildAt": "2026-12-03T08:16:06.177Z",
   "files": {
     "index.html": 12479,
     "auth.html": 14232,
