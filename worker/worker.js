@@ -2197,11 +2197,10 @@ export default {
           }
 
           if (path === '/api/ai/enhance') {
-            /* 写作辅助：美化 / 扩写 / 精简
-               与 summarize 共用登录限流，但放开游客（3次/天 IP 兜底）
-               mode: polish | expand | condense */
+            /* 写作辅助：美化 / 扩写 / 精简 / 自动排版
+               mode: polish | expand | condense | format */
             const text = String(body.text || '').trim();
-            const mode = ['polish', 'expand', 'condense'].includes(body.mode) ? body.mode : 'polish';
+            const mode = ['polish', 'expand', 'condense', 'format'].includes(body.mode) ? body.mode : 'polish';
             const title = String(body.title || '').trim().slice(0, 80);
             if (!text) return error('内容为空');
 
@@ -2209,7 +2208,18 @@ export default {
             const taskMap = {
               polish:   '请润色下面这段文字：修复错别字与语病、使用更专业流畅的中文表达、保持原意与技术细节不变。直接输出润色后的正文，不要任何说明。',
               expand:   '请以作者的身份补充扩展下面这段文字：增加背景解释、案例、类比或补充知识点标注【拓展】。保持风格一致、技术准确。直接输出扩写后的正文。',
-              condense: '请把下面这段文字精简成原长的 1/3～1/2：去除冗余、保留核心观点与数据、语言凝练。直接输出精简后的正文。'
+              condense: '请把下面这段文字精简成原长的 1/3～1/2：去除冗余、保留核心观点与数据、语言凝练。直接输出精简后的正文。',
+              format:   `请对下面这段文字做「自动排版」，让它更适合在线阅读。要求：
+
+1. **标题层级**：如果内容里有一级/二级标题，用 \`## 标题\` / \`### 标题\` 明确标出；没有就不要硬加
+2. **段落分隔**：每 200-300 字独立成段，段与段之间空一行
+3. **重点标记**：关键结论用 \`**加粗**\` 标出，技术名词/命令/变量用 \`\` 反引号\`\` 包裹
+4. **列表整理**：并列的要点改用 \`- \` 无序列表，有顺序的步骤用 \`1. \` 有序列表
+5. **公式/代码**：数学公式用 \`$...$\` 包裹，编程语言/命令块用 \`\`\`lang\`\`\` 包裹
+6. **表格**：有对比关系的数据改用 Markdown 表格呈现
+7. **不要造内容**：只调整原有文字的结构和格式，不添加新知识点
+
+直接输出排版后的 Markdown 正文，不要任何说明或解释。`
             };
             const userPrompt = title
               ? `【标题】${title}\n\n【正文】${plain}\n\n【任务】${taskMap[mode]}`

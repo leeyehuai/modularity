@@ -1038,6 +1038,7 @@
       '      <button type="button" class="btn ghost sm" data-ai-act="polish"><i data-lucide="sparkles"></i>' + t('ed.aiPolish') + '</button>' +
       '      <button type="button" class="btn ghost sm" data-ai-act="expand"><i data-lucide="plus-square"></i>' + t('ed.aiExpand') + '</button>' +
       '      <button type="button" class="btn ghost sm" data-ai-act="condense"><i data-lucide="minimize-2"></i>' + t('ed.aiCondense') + '</button>' +
+      '      <button type="button" class="btn ghost sm" data-ai-act="format"><i data-lucide="layout"></i>' + t('ed.aiFormat') + '</button>' +
       '    </div>' +
       '    <div class="note-insert-row">' +
       '      <select class="ed-input note-insert-select" id="edNotePick">' +
@@ -1250,13 +1251,13 @@
         var act = btn.getAttribute('data-ai-act');
         var cur = bodyI.value.trim();
         if (!cur) { stateI.textContent = t('ed.aiNeedContent'); return; }
-        var labelMap = { polish: t('ed.aiPolishing'), expand: t('ed.aiExpanding'), condense: t('ed.aiCondensing') };
+        var labelMap = { polish: t('ed.aiPolishing'), expand: t('ed.aiExpanding'), condense: t('ed.aiCondensing'), format: t('ed.aiFormatting') };
         btn.disabled = true; btn.querySelector('i').className = 'fa fa-spinner fa-spin';
         stateI.textContent = labelMap[act] || 'AI...';
         try {
           var result = await window.FNAI.enhance({ text: cur, mode: act, title: titleI.value.trim() });
           /* 让用户选择覆盖 or 追加 */
-          var modeName = { polish: t('ed.aiPolish'), expand: t('ed.aiExpand'), condense: t('ed.aiCondense') }[act] || act;
+          var modeName = { polish: t('ed.aiPolish'), expand: t('ed.aiExpand'), condense: t('ed.aiCondense'), format: t('ed.aiFormat') }[act] || act;
           var choice = window.confirm(t('ed.aiReplaceConfirm', { act: modeName }) + '\n\n' + t('ed.aiOkReplace') + '\n' + t('ed.aiCancelKeep'));
           if (choice) {
             bodyI.value = result.text;
