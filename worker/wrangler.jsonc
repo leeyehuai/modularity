@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "notes-api",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-26",
+  "vars": {
+    "ADMIN_USERNAMES": "leeyehuai"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "RATE_LIMIT",
+      "id": "21a11c13dd3445e8955140cb5262bdf4"
+    }
+  ]
+}
