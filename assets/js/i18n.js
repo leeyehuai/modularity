@@ -196,7 +196,7 @@
       /* 首页 */
       'home.heroTitle': '把笔记写成可查的资产',
       'home.heroTitleHL': '可查的资产',
-      'home.heroDesc': '这里记录了 CSS 布局、JavaScript 原理、HTTP 缓存、TypeScript 与工程化实践中的关键结论。每篇都尽量给出可运行的代码，而不是概念堆砌。',
+      'home.heroDesc': '覆盖工科、英语、数学、编程语言四大门类的考研与期末笔记。AI 问答、自动出题、错题讲解、学习圈，让每一次复习都有迹可循。',
       'home.ctaQuiz': '开始刷题',
       'home.ctaBrowse': '浏览全部笔记',
       'home.notesUnit': '篇笔记',
@@ -1068,7 +1068,7 @@
       /* Home */
       'home.heroTitle': 'Turn notes into a searchable asset',
       'home.heroTitleHL': 'a searchable asset',
-      'home.heroDesc': 'Key takeaways from CSS layout, JavaScript internals, HTTP caching, TypeScript and engineering practice. Every note comes with runnable code rather than vague concepts.',
+      'home.heroDesc': 'Exam and review notes across Engineering, English, Math and Programming — four majors. AI Q&A, auto-generated quizzes, error analysis, and Study Circle, so every revision leaves a trace.',
       'home.ctaQuiz': 'Start quizzing',
       'home.ctaBrowse': 'Browse all notes',
       'home.notesUnit': 'notes',
