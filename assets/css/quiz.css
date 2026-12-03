@@ -275,3 +275,54 @@
 .result-wrong-tip {
   margin-top: 18px; font-size: 13px; color: #e5484d;
 }
+
+/* ---------- 移动端响应式 ---------- */
+/* 平板 / 大屏手机：题库卡片 2 列（auto-fill minmax 190px 会自动 2 列，但 gap/字号需调） */
+@media (max-width: 720px) {
+  .quiz-hero h1 { font-size: 24px; }
+  .quiz-hero-stats { gap: 14px; }
+  .quiz-hero-stats b { font-size: 18px; }
+  .quiz-hero-stats span { font-size: 11px; }
+  /* 答题卡片 padding 缩 */
+  .quiz-card { padding: 20px 16px; border-radius: 14px; }
+  .quiz-stem { font-size: 16px; margin-bottom: 14px; }
+  /* 选项间距缩小 */
+  .quiz-opts { gap: 8px; }
+  .quiz-opt { padding: 11px 12px; font-size: 14px; gap: 10px; }
+  .opt-tag { width: 22px; height: 22px; font-size: 11px; }
+  /* 底部操作按钮：从 flex-end 改换行靠右，间距缩小 */
+  .quiz-actions { gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+  .quiz-bar { padding: 8px 0; gap: 8px; }
+  .quiz-progress-text { font-size: 12px; }
+  /* 题库卡片入口横幅缩 */
+  .quiz-entry-banner { padding: 12px 14px; gap: 10px; margin: 12px 0 18px; }
+  .quiz-entry-banner .qeb-icon { width: 36px; height: 36px; font-size: 18px; }
+  .qb-ring { width: 34px; height: 34px; }
+  .qb-ring-label { top: 22px; font-size: 10px; }
+}
+
+/* 小屏手机（390px iPhone / 360px Android）：题库卡片 1 列 */
+@media (max-width: 480px) {
+  .quiz-bank-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .quiz-bank-card { padding: 16px; border-radius: 12px; }
+  .quiz-bank-card b { font-size: 15px; }
+  .quiz-bank-card p { font-size: 12px; }
+  .qb-meta { font-size: 11.5px; }
+  /* 错题本红条缩 */
+  .quiz-wrong-band { padding: 12px 14px; font-size: 13px; flex-wrap: wrap; }
+  /* 答题卡片 */
+  .quiz-card { padding: 16px 14px; border-radius: 12px; }
+  .quiz-stem { font-size: 15px; line-height: 1.65; }
+  .quiz-opt { padding: 10px 12px; font-size: 13.5px; }
+  /* 结果页缩 */
+  .result-circle { width: 110px; height: 110px; }
+  .result-circle b { font-size: 28px; }
+  .quiz-result h1 { font-size: 20px; }
+  /* 题号点阵导航缩 */
+  .qp-nav-dot { width: 18px; height: 18px; font-size: 10px; }
+  /* 进度条 */
+  .quiz-progress { height: 5px; margin-bottom: 14px; }
+}

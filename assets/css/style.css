@@ -1703,10 +1703,20 @@ pre code.hljs { display: block; overflow-x: auto; }
 }
 
 @media (max-width: 720px) {
-  .topbar-inner { padding: 0 16px; gap: 10px; }
+  .topbar-inner { padding: 0 16px; gap: 8px; }
   .brand-text em { display: none; }
   .search { display: none; }
   .gh-link { display: none; }
+  /* 移动端顶栏：只留核心（主题 + 搜索 icon + 登录/头像 + 语言），其余全部隐藏。
+     全部功能在侧边栏（menuBtn 打开）和用户菜单里都有替代入口。 */
+  .topbar-right { gap: 6px; }
+  .topbar-right #browserBtn,
+  .topbar-right #transBtn,
+  .topbar-right #resourcesBtn,
+  .topbar-right #writeBtn,
+  .topbar-right #mineBtn,
+  .topbar-right #trashBtn,
+  .topbar-right #notifyBtn { display: none; }
   .layout { padding: 0 16px; }
   .main { padding: 26px 0 56px; }
   .hero { padding: 30px 22px; border-radius: 16px; }
@@ -1715,6 +1725,31 @@ pre code.hljs { display: block; overflow-x: auto; }
   .pager { grid-template-columns: 1fr; }
   .pager .next { text-align: left; }
   .prose { font-size: 15px; }
+  /* 关于本站等 page-head 标题缩小 */
+  .page-head h1 { font-size: 24px; }
+}
+
+/* 小屏手机（390px iPhone / 360px Android）：进一步压缩顶栏 + 隐藏次要导航元素 */
+@media (max-width: 480px) {
+  .topbar-inner { padding: 0 12px; gap: 6px; height: 52px; }
+  /* 手机自带返回/前进手势，顶栏的 back/forward 隐藏 */
+  #backBtn, #forwardBtn { display: none; }
+  /* 登录后只显示头像，隐藏用户名 */
+  .auth-name { display: none !important; }
+  .auth-avatar-chip { margin-right: 0; }
+  .auth-btn-text { display: none; }
+  /* Hero 标题再缩一档 —— clamp 会保护，但 480px 下 clamp 下限 28px 仍偏大 */
+  .hero h1 { font-size: 26px; line-height: 1.35; letter-spacing: -.01em; }
+  .hero-stats b { font-size: 18px; }
+  .hero-stats span { font-size: 11.5px; }
+  /* 关于站 / profile 等 page-head 标题再缩 */
+  .page-head h1 { font-size: 20px; }
+  /* 主页笔记卡片缩小间距 */
+  .feed-hero { padding: 22px 16px; border-radius: 14px; }
+  /* 关于站 prose 字号 */
+  .prose { font-size: 14.5px; line-height: 1.75; }
+  /* 底部 FAB 发帖按钮下移避开 home indicator */
+  .fab-new { bottom: 28px; right: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
