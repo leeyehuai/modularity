@@ -1273,12 +1273,6 @@ export default {
         const feedsResp = await feedsRouter(request);
         if (feedsResp) return feedsResp;
       } catch (e) { /* 失败则走原 API 逻辑，不影响主功能 */ }
-
-      /* ---- /api/config（公开 GET，前端拉取分类/科目/题库元数据） ----
-         数据驱动核心：新增科目/分类只需改上面的 CONFIG，前端自动读取 */
-      if (path === '/api/config') {
-        return json(CONFIG);
-      }
     }
 
 
@@ -1292,6 +1286,12 @@ export default {
     const ip = clientIp(request);
 
     try {
+      /* ---- /api/config（公开 GET，前端拉取分类/科目/题库元数据） ----
+         数据驱动核心：新增科目/分类只需改上面的 CONFIG，前端自动读取 */
+      if (path === '/api/config' && request.method === 'GET') {
+        return json(CONFIG);
+      }
+
       /* ---- 验证码获取（公开接口，单独限流防刷） ---- */
       if (path === '/api/captcha' && request.method === 'GET') {
         const limit = rateLimit(`captcha:${ip}`, 3600 * 1000, LIMITS.captchaPerHour);
