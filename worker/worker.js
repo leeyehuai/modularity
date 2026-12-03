@@ -33,142 +33,287 @@ const GITHUB_API = 'https://api.github.com';
  * ===================================================================== */
 const QUIZ_ANSWERS = {
   /* 电路 */
-  'circuit-s1': ['C'],   'circuit-s2': ['B'],   'circuit-s3': ['A'],
-  'circuit-m1': ['A', 'B', 'C'],   'circuit-j1': ['T'],   'circuit-j2': ['F'],
-  'circuit-s4': ['A'],   'circuit-s5': ['C'],   'circuit-s6': ['A'],
-  'circuit-s7': ['A'],   'circuit-s8': ['B'],   'circuit-m2': ['A', 'B', 'C'],
-  'circuit-m3': ['A', 'B', 'C'],   'circuit-j3': ['T'],   'circuit-j4': ['T'],
-  'circuit-s9': ['B'],   'circuit-s10': ['A'],   'circuit-s11': ['B'],
-  'circuit-m4': ['A', 'B', 'C'],   'circuit-m5': ['A', 'B', 'C', 'D'],   'circuit-j5': ['T'],
-  'circuit-j6': ['T'],   'circuit-s12': ['C'],   'circuit-s13': ['D'],
-  'circuit-s14': ['A'],   'circuit-s15': ['B'],   'circuit-s16': ['A'],
-  'circuit-s17': ['B'],   'circuit-s18': ['C'],   'circuit-s19': ['C'],
-  'circuit-s20': ['A'],   'circuit-s21': ['B'],   'circuit-s22': ['B'],
-  'circuit-s23': ['A'],   'circuit-m6': ['A', 'B', 'C'],   'circuit-m7': ['A', 'B', 'C'],
-  'circuit-m8': ['A', 'B', 'D'],   'circuit-m9': ['A', 'B', 'C', 'D'],   'circuit-m10': ['A', 'B', 'C'],
-  'circuit-m11': ['A', 'B', 'C', 'D'],   'circuit-m12': ['A', 'B', 'C'],   'circuit-m13': ['A', 'B', 'C'],
-  'circuit-m14': ['A', 'B', 'C'],   'circuit-m15': ['A', 'B', 'C'],   'circuit-j7': ['F'],
-  'circuit-j8': ['T'],   'circuit-j9': ['T'],   'circuit-j10': ['T'],
-  'circuit-j11': ['T'],   'circuit-j12': ['T'],
+  'circuit-s1': ['C'],   'circuit-s2': ['B'],   'circuit-s3': ['A'],   
+  'circuit-m1': ['A', 'B', 'C'],   'circuit-j1': ['T'],   'circuit-j2': ['F'],   
+  'circuit-s4': ['A'],   'circuit-s5': ['C'],   'circuit-s6': ['A'],   
+  'circuit-s7': ['A'],   'circuit-s8': ['B'],   'circuit-m2': ['A', 'B', 'C'],   
+  'circuit-m3': ['A', 'B', 'C'],   'circuit-j3': ['T'],   'circuit-j4': ['T'],   
+  'circuit-s9': ['B'],   'circuit-s10': ['A'],   'circuit-s11': ['B'],   
+  'circuit-m4': ['A', 'B', 'C'],   'circuit-m5': ['A', 'B', 'C', 'D'],   'circuit-j5': ['T'],   
+  'circuit-j6': ['T'],   'circuit-s12': ['C'],   'circuit-s13': ['D'],   
+  'circuit-s14': ['A'],   'circuit-s15': ['B'],   'circuit-s16': ['A'],   
+  'circuit-s17': ['B'],   'circuit-s18': ['C'],   'circuit-s19': ['C'],   
+  'circuit-s20': ['A'],   'circuit-s21': ['B'],   'circuit-s22': ['B'],   
+  'circuit-s23': ['A'],   'circuit-m6': ['A', 'B', 'C'],   'circuit-m7': ['A', 'B', 'C'],   
+  'circuit-m8': ['A', 'B', 'D'],   'circuit-m9': ['A', 'B', 'C', 'D'],   'circuit-m10': ['A', 'B', 'C'],   
+  'circuit-m11': ['A', 'B', 'C', 'D'],   'circuit-m12': ['A', 'B', 'C'],   'circuit-m13': ['A', 'B', 'C'],   
+  'circuit-m14': ['A', 'B', 'C'],   'circuit-m15': ['A', 'B', 'C'],   'circuit-j7': ['F'],   
+  'circuit-j8': ['T'],   'circuit-j9': ['T'],   'circuit-j10': ['T'],   
+  'circuit-j11': ['T'],   'circuit-j12': ['T'],   'circuit-s80': ['A'],   
+  'circuit-s81': ['B'],   'circuit-s82': ['B'],   'circuit-s83': ['B'],   
+  'circuit-s84': ['B'],   'circuit-s85': ['B'],   'circuit-s86': ['A'],   
+  'circuit-s87': ['C'],   'circuit-s88': ['C'],   'circuit-j57': ['T'],   
+  'circuit-s89': ['B'],   'circuit-s90': ['C'],   'circuit-s91': ['A'],   
+  'circuit-s92': ['A'],   'circuit-s93': ['A'],   'circuit-s94': ['A'],   
+  'circuit-s95': ['C'],   'circuit-s96': ['B'],   'circuit-s97': ['A'],   
+  'circuit-s98': ['A'],   'circuit-s99': ['B'],   'circuit-s100': ['A'],   
+  'circuit-m58': ['A', 'B', 'D'],   'circuit-m59': ['A', 'B', 'C'],   'circuit-j58': ['T'],   
+  'circuit-j59': ['T'],   'circuit-s101': ['B'],   'circuit-s102': ['A'],   
+  'circuit-s103': ['C'],   'circuit-s104': ['C'],   'circuit-s105': ['B'],   
+  'circuit-s106': ['A'],   'circuit-s107': ['A'],   'circuit-s108': ['C'],   
+  'circuit-s109': ['A'],   'circuit-s110': ['A'],   'circuit-s111': ['A'],   
+  'circuit-s112': ['D'],   'circuit-s113': ['B'],   'circuit-s114': ['A'],   
+  'circuit-s115': ['A'],   'circuit-s116': ['A'],   'circuit-s117': ['B'],   
+  'circuit-s118': ['D'],   'circuit-s119': ['B'],   'circuit-s120': ['A'],   
+  'circuit-s121': ['A'],   'circuit-s122': ['B'],   'circuit-s123': ['A'],   
+  'circuit-s124': ['B'],
   /* 电机学 */
-  'motor-s1': ['B'],   'motor-s2': ['C'],   'motor-s3': ['B'],
-  'motor-m1': ['A', 'B', 'C', 'D'],   'motor-j1': ['T'],   'motor-j2': ['F'],
-  'motor-s4': ['B'],   'motor-s5': ['B'],   'motor-s6': ['B'],
-  'motor-s7': ['B'],   'motor-s8': ['B'],   'motor-m2': ['A', 'B', 'C', 'D'],
-  'motor-m3': ['A', 'B', 'C', 'D'],   'motor-j3': ['T'],   'motor-j4': ['T'],
-  'motor-s9': ['B'],   'motor-s10': ['A'],   'motor-s11': ['B'],
-  'motor-m4': ['A', 'B', 'C'],   'motor-m5': ['A', 'B', 'C', 'D'],   'motor-j5': ['T'],
-  'motor-j6': ['T'],   'motor-s12': ['B'],   'motor-s13': ['B'],
-  'motor-s14': ['B'],   'motor-s15': ['B'],   'motor-s16': ['C'],
-  'motor-s17': ['B'],   'motor-s18': ['A'],   'motor-s19': ['B'],
-  'motor-s20': ['C'],   'motor-s21': ['B'],   'motor-s22': ['A'],
-  'motor-s23': ['C'],   'motor-m6': ['A', 'B', 'C', 'D'],   'motor-m7': ['A', 'B'],
-  'motor-m8': ['A', 'B', 'C'],   'motor-m9': ['A', 'B', 'C'],   'motor-m10': ['A', 'B', 'C'],
-  'motor-m11': ['A', 'B', 'C'],   'motor-m12': ['A', 'B', 'C'],   'motor-m13': ['A', 'B', 'C'],
-  'motor-m14': ['A', 'C', 'D'],   'motor-m15': ['A', 'B', 'C', 'D'],   'motor-j7': ['F'],
-  'motor-j8': ['T'],   'motor-j9': ['F'],   'motor-j10': ['T'],
-  'motor-j11': ['T'],   'motor-j12': ['T'],
+  'motor-s1': ['B'],   'motor-s2': ['C'],   'motor-s3': ['B'],   
+  'motor-m1': ['A', 'B', 'C', 'D'],   'motor-j1': ['T'],   'motor-j2': ['F'],   
+  'motor-s4': ['B'],   'motor-s5': ['B'],   'motor-s6': ['B'],   
+  'motor-s7': ['B'],   'motor-s8': ['B'],   'motor-m2': ['A', 'B', 'C', 'D'],   
+  'motor-m3': ['A', 'B', 'C', 'D'],   'motor-j3': ['T'],   'motor-j4': ['T'],   
+  'motor-s9': ['B'],   'motor-s10': ['A'],   'motor-s11': ['B'],   
+  'motor-m4': ['A', 'B', 'C'],   'motor-m5': ['A', 'B', 'C', 'D'],   'motor-j5': ['T'],   
+  'motor-j6': ['T'],   'motor-s12': ['B'],   'motor-s13': ['B'],   
+  'motor-s14': ['B'],   'motor-s15': ['B'],   'motor-s16': ['C'],   
+  'motor-s17': ['B'],   'motor-s18': ['A'],   'motor-s19': ['B'],   
+  'motor-s20': ['C'],   'motor-s21': ['B'],   'motor-s22': ['A'],   
+  'motor-s23': ['C'],   'motor-m6': ['A', 'B', 'C', 'D'],   'motor-m7': ['A', 'B'],   
+  'motor-m8': ['A', 'B', 'C'],   'motor-m9': ['A', 'B', 'C'],   'motor-m10': ['A', 'B', 'C'],   
+  'motor-m11': ['A', 'B', 'C'],   'motor-m12': ['A', 'B', 'C'],   'motor-m13': ['A', 'B', 'C'],   
+  'motor-m14': ['A', 'C', 'D'],   'motor-m15': ['A', 'B', 'C', 'D'],   'motor-j7': ['F'],   
+  'motor-j8': ['T'],   'motor-j9': ['F'],   'motor-j10': ['T'],   
+  'motor-j11': ['T'],   'motor-j12': ['T'],   'motor-s51': ['A'],   
+  'motor-s52': ['B'],   'motor-s53': ['B'],   'motor-s54': ['B'],   
+  'motor-s55': ['B'],   'motor-s56': ['B'],   'motor-s57': ['B'],   
+  'motor-s58': ['A'],   'motor-m51': ['A', 'B', 'C'],   'motor-m52': ['A', 'B', 'D'],   
+  'motor-j51': ['T'],   'motor-j52': ['F'],   'motor-s59': ['C'],   
+  'motor-s60': ['C'],   'motor-s61': ['B'],   'motor-s62': ['B'],   
+  'motor-s63': ['B'],   'motor-s64': ['A'],   'motor-s65': ['B'],   
+  'motor-s66': ['A'],   'motor-s67': ['C'],   'motor-s68': ['B'],   
+  'motor-m53': ['A', 'B', 'C'],   'motor-m54': ['A', 'B', 'C'],   'motor-j53': ['T'],   
+  'motor-j54': ['T'],   'motor-s69': ['B'],   'motor-s70': ['B'],   
+  'motor-s71': ['B'],   'motor-s72': ['B'],   'motor-s73': ['A'],   
+  'motor-s74': ['D'],   'motor-s75': ['B'],   'motor-s76': ['A'],   
+  'motor-s77': ['A'],   'motor-s78': ['C'],   'motor-m55': ['A', 'B', 'C'],   
+  'motor-j55': ['T'],   'motor-j56': ['T'],   'motor-s79': ['B'],   
+  'motor-s80': ['C'],   'motor-s81': ['B'],   'motor-s82': ['A'],   
+  'motor-s83': ['A'],   'motor-j57': ['T'],   'motor-m56': ['A', 'B'],   
+  'motor-s84': ['A'],   'motor-s85': ['B'],   'motor-s86': ['B'],   
+  'motor-s87': ['B'],
   /* 传感器与测试技术 */
-  'sensor-s1': ['B'],   'sensor-s2': ['C'],   'sensor-s3': ['C'],
-  'sensor-m1': ['A', 'B', 'C'],   'sensor-j1': ['T'],   'sensor-j2': ['T'],
-  'sensor-s4': ['A'],   'sensor-s5': ['A'],   'sensor-s6': ['C'],
-  'sensor-s7': ['B'],   'sensor-s8': ['B'],   'sensor-m2': ['A', 'B', 'C'],
-  'sensor-m3': ['A', 'B', 'C', 'D'],   'sensor-j3': ['T'],   'sensor-j4': ['T'],
-  'sensor-s9': ['B'],   'sensor-s10': ['B'],   'sensor-s11': ['A'],
-  'sensor-m4': ['A', 'B', 'C'],   'sensor-m5': ['A', 'B', 'C'],   'sensor-j5': ['T'],
-  'sensor-j6': ['T'],   'sensor-s12': ['B'],   'sensor-s13': ['A'],
-  'sensor-s14': ['C'],   'sensor-s15': ['B'],   'sensor-s16': ['D'],
-  'sensor-s17': ['B'],   'sensor-s18': ['A'],   'sensor-s19': ['D'],
-  'sensor-s20': ['C'],   'sensor-s21': ['A'],   'sensor-s22': ['B'],
-  'sensor-s23': ['C'],   'sensor-m6': ['A', 'B', 'C'],   'sensor-m7': ['A', 'B', 'C', 'D'],
-  'sensor-m8': ['A', 'B', 'C', 'D'],   'sensor-m9': ['A', 'B', 'C'],   'sensor-m10': ['A', 'B', 'C', 'D'],
-  'sensor-m11': ['A', 'B', 'C', 'D'],   'sensor-m12': ['A', 'B', 'C', 'D'],   'sensor-m13': ['A', 'B', 'C', 'D'],
-  'sensor-m14': ['A', 'B', 'C', 'D'],   'sensor-m15': ['A', 'B', 'C', 'D'],   'sensor-j7': ['T'],
-  'sensor-j8': ['F'],   'sensor-j9': ['T'],   'sensor-j10': ['T'],
-  'sensor-j11': ['T'],   'sensor-j12': ['T'],
+  'sensor-s1': ['B'],   'sensor-s2': ['C'],   'sensor-s3': ['C'],   
+  'sensor-m1': ['A', 'B', 'C'],   'sensor-j1': ['T'],   'sensor-j2': ['T'],   
+  'sensor-s4': ['A'],   'sensor-s5': ['A'],   'sensor-s6': ['C'],   
+  'sensor-s7': ['B'],   'sensor-s8': ['B'],   'sensor-m2': ['A', 'B', 'C'],   
+  'sensor-m3': ['A', 'B', 'C', 'D'],   'sensor-j3': ['T'],   'sensor-j4': ['T'],   
+  'sensor-s9': ['B'],   'sensor-s10': ['B'],   'sensor-s11': ['A'],   
+  'sensor-m4': ['A', 'B', 'C'],   'sensor-m5': ['A', 'B', 'C'],   'sensor-j5': ['T'],   
+  'sensor-j6': ['T'],   'sensor-s12': ['B'],   'sensor-s13': ['A'],   
+  'sensor-s14': ['C'],   'sensor-s15': ['B'],   'sensor-s16': ['D'],   
+  'sensor-s17': ['B'],   'sensor-s18': ['A'],   'sensor-s19': ['D'],   
+  'sensor-s20': ['C'],   'sensor-s21': ['A'],   'sensor-s22': ['B'],   
+  'sensor-s23': ['C'],   'sensor-m6': ['A', 'B', 'C'],   'sensor-m7': ['A', 'B', 'C', 'D'],   
+  'sensor-m8': ['A', 'B', 'C', 'D'],   'sensor-m9': ['A', 'B', 'C'],   'sensor-m10': ['A', 'B', 'C', 'D'],   
+  'sensor-m11': ['A', 'B', 'C', 'D'],   'sensor-m12': ['A', 'B', 'C', 'D'],   'sensor-m13': ['A', 'B', 'C', 'D'],   
+  'sensor-m14': ['A', 'B', 'C', 'D'],   'sensor-m15': ['A', 'B', 'C', 'D'],   'sensor-j7': ['T'],   
+  'sensor-j8': ['F'],   'sensor-j9': ['T'],   'sensor-j10': ['T'],   
+  'sensor-j11': ['T'],   'sensor-j12': ['T'],   'sensor-s51': ['B'],   
+  'sensor-s52': ['A'],   'sensor-s53': ['A'],   'sensor-s54': ['D'],   
+  'sensor-s55': ['B'],   'sensor-s56': ['A'],   'sensor-m51': ['A', 'B', 'C'],   
+  'sensor-m52': ['A', 'B', 'C'],   'sensor-j51': ['T'],   'sensor-j52': ['T'],   
+  'sensor-s57': ['A'],   'sensor-s58': ['B'],   'sensor-s59': ['B'],   
+  'sensor-s60': ['A'],   'sensor-s61': ['C'],   'sensor-s62': ['C'],   
+  'sensor-s63': ['B'],   'sensor-s64': ['A'],   'sensor-s65': ['C'],   
+  'sensor-s66': ['B'],   'sensor-m53': ['A', 'B', 'C'],   'sensor-m54': ['A', 'B', 'C'],   
+  'sensor-m55': ['A', 'B', 'C'],   'sensor-j53': ['T'],   'sensor-j54': ['T'],   
+  'sensor-s67': ['B'],   'sensor-s68': ['A'],   'sensor-s69': ['A'],   
+  'sensor-s70': ['A'],   'sensor-s71': ['B'],   'sensor-s72': ['C'],   
+  'sensor-s73': ['A'],   'sensor-m56': ['A', 'B', 'C'],   'sensor-j55': ['T'],   
+  'sensor-s74': ['A'],   'sensor-s75': ['D'],   'sensor-s76': ['B'],   
+  'sensor-s77': ['A'],   'sensor-s78': ['A'],   'sensor-s79': ['A'],   
+  'sensor-s80': ['B'],   'sensor-s81': ['C'],   'sensor-s82': ['C'],   
+  'sensor-s83': ['B'],   'sensor-m57': ['A', 'B', 'C'],   'sensor-j56': ['T'],   
+  'sensor-s84': ['A'],   'sensor-s85': ['A'],   'sensor-s86': ['A'],   
+  'sensor-s87': ['A'],
   /* 电力电子技术 */
-  'pe-s1': ['B'],   'pe-s2': ['C'],   'pe-s3': ['C'],
-  'pe-m1': ['A', 'B', 'C'],   'pe-j1': ['T'],   'pe-j2': ['T'],
-  'pe-s4': ['B'],   'pe-s5': ['A'],   'pe-s6': ['B'],
-  'pe-s7': ['A'],   'pe-s8': ['D'],   'pe-m2': ['A', 'B', 'D'],
-  'pe-m3': ['A', 'B', 'C'],   'pe-j3': ['T'],   'pe-j4': ['T'],
-  'pe-s9': ['B'],   'pe-s10': ['A'],   'pe-s11': ['C'],
-  'pe-m4': ['A', 'B', 'C'],   'pe-m5': ['A', 'B', 'C', 'D'],   'pe-j5': ['T'],
-  'pe-j6': ['T'],   'pe-s12': ['B'],   'pe-s13': ['C'],
-  'pe-s14': ['A'],   'pe-s15': ['B'],   'pe-s16': ['B'],
-  'pe-s17': ['C'],   'pe-s18': ['A'],   'pe-s19': ['B'],
-  'pe-s20': ['C'],   'pe-s21': ['A'],   'pe-s22': ['B'],
-  'pe-s23': ['B'],   'pe-m6': ['A', 'B', 'C', 'D'],   'pe-m7': ['A', 'B', 'C', 'D'],
-  'pe-m8': ['A', 'B', 'C', 'D'],   'pe-m9': ['A', 'B', 'C'],   'pe-m10': ['A', 'B', 'C', 'D'],
-  'pe-m11': ['A', 'B'],   'pe-m12': ['A', 'B', 'C'],   'pe-m13': ['A', 'B', 'C'],
-  'pe-m14': ['A', 'B', 'C'],   'pe-m15': ['A', 'B', 'C'],   'pe-j7': ['T'],
-  'pe-j8': ['T'],   'pe-j9': ['T'],   'pe-j10': ['F'],
-  'pe-j11': ['T'],   'pe-j12': ['T'],
+  'pe-s1': ['B'],   'pe-s2': ['C'],   'pe-s3': ['C'],   
+  'pe-m1': ['A', 'B', 'C'],   'pe-j1': ['T'],   'pe-j2': ['T'],   
+  'pe-s4': ['B'],   'pe-s5': ['A'],   'pe-s6': ['B'],   
+  'pe-s7': ['A'],   'pe-s8': ['D'],   'pe-m2': ['A', 'B', 'D'],   
+  'pe-m3': ['A', 'B', 'C'],   'pe-j3': ['T'],   'pe-j4': ['T'],   
+  'pe-s9': ['B'],   'pe-s10': ['A'],   'pe-s11': ['C'],   
+  'pe-m4': ['A', 'B', 'C'],   'pe-m5': ['A', 'B', 'C', 'D'],   'pe-j5': ['T'],   
+  'pe-j6': ['T'],   'pe-s12': ['B'],   'pe-s13': ['C'],   
+  'pe-s14': ['A'],   'pe-s15': ['B'],   'pe-s16': ['B'],   
+  'pe-s17': ['C'],   'pe-s18': ['A'],   'pe-s19': ['B'],   
+  'pe-s20': ['C'],   'pe-s21': ['A'],   'pe-s22': ['B'],   
+  'pe-s23': ['B'],   'pe-m6': ['A', 'B', 'C', 'D'],   'pe-m7': ['A', 'B', 'C', 'D'],   
+  'pe-m8': ['A', 'B', 'C', 'D'],   'pe-m9': ['A', 'B', 'C'],   'pe-m10': ['A', 'B', 'C', 'D'],   
+  'pe-m11': ['A', 'B'],   'pe-m12': ['A', 'B', 'C'],   'pe-m13': ['A', 'B', 'C'],   
+  'pe-m14': ['A', 'B', 'C'],   'pe-m15': ['A', 'B', 'C'],   'pe-j7': ['T'],   
+  'pe-j8': ['T'],   'pe-j9': ['T'],   'pe-j10': ['F'],   
+  'pe-j11': ['T'],   'pe-j12': ['T'],   'pe-s51': ['B'],   
+  'pe-s52': ['A'],   'pe-s53': ['B'],   'pe-s54': ['A'],   
+  'pe-s55': ['D'],   'pe-s56': ['B'],   'pe-s57': ['C'],   
+  'pe-m51': ['A', 'B', 'C'],   'pe-m52': ['A', 'B', 'C', 'D'],   'pe-j51': ['T'],   
+  'pe-j52': ['T'],   'pe-j53': ['T'],   'pe-s58': ['A'],   
+  'pe-s59': ['C'],   'pe-s60': ['A'],   'pe-s61': ['B'],   
+  'pe-s62': ['C'],   'pe-s63': ['B'],   'pe-s64': ['A'],   
+  'pe-s65': ['A'],   'pe-m53': ['A', 'B', 'C'],   'pe-m54': ['A', 'B', 'C'],   
+  'pe-j54': ['T'],   'pe-j55': ['T'],   'pe-s66': ['A'],   
+  'pe-s67': ['B'],   'pe-s68': ['A'],   'pe-s69': ['B'],   
+  'pe-s70': ['A'],   'pe-s71': ['A'],   'pe-s72': ['B'],   
+  'pe-s73': ['C'],   'pe-s74': ['A'],   'pe-s75': ['B'],   
+  'pe-m55': ['A', 'B', 'D'],   'pe-m56': ['A', 'B', 'C'],   'pe-j56': ['T'],   
+  'pe-j57': ['T'],   'pe-s76': ['A'],   'pe-s77': ['C'],   
+  'pe-s78': ['A'],   'pe-s79': ['A'],   'pe-s80': ['A'],   
+  'pe-s81': ['A'],   'pe-s82': ['C'],   'pe-s83': ['A'],   
+  'pe-s84': ['A'],   'pe-m57': ['A', 'B'],   'pe-j58': ['T'],   
+  'pe-s85': ['A'],
   /* 考研数学一 */
-  'math1-s1': ['B'],   'math1-s2': ['C'],   'math1-s3': ['C'],
-  'math1-m1': ['A', 'B', 'C', 'D'],   'math1-j1': ['T'],   'math1-j2': ['T'],
-  'math1-s4': ['A'],   'math1-s5': ['B'],   'math1-m2': ['A', 'B'],
-  'math1-m3': ['A', 'B', 'C', 'D'],   'math1-j3': ['T'],   'math1-j4': ['F'],
-  'math1-s6': ['C'],   'math1-s7': ['B'],   'math1-s8': ['C'],
-  'math1-s9': ['A'],   'math1-s10': ['B'],   'math1-s11': ['A'],
-  'math1-s12': ['B'],   'math1-s13': ['C'],   'math1-s14': ['C'],
-  'math1-s15': ['A'],   'math1-s16': ['B'],   'math1-s17': ['C'],
-  'math1-m4': ['A', 'B', 'C', 'D'],   'math1-m5': ['A', 'B', 'C'],   'math1-m6': ['A', 'B', 'C', 'D'],
-  'math1-m7': ['A', 'B', 'C', 'D'],   'math1-m8': ['A', 'B', 'C', 'D'],   'math1-m9': ['A', 'B', 'C', 'D'],
-  'math1-m10': ['A', 'B', 'C', 'D'],   'math1-m11': ['A', 'C', 'D'],   'math1-m12': ['A', 'B', 'C', 'D'],
-  'math1-j5': ['F'],   'math1-j6': ['T'],   'math1-j7': ['T'],
-  'math1-j8': ['F'],   'math1-j9': ['T'],   'math1-j10': ['T'],
-  'math1-j11': ['T'],   'math1-j12': ['F'],   'math1-j13': ['T'],
-  'math1-j14': ['T'],   'math1-j15': ['F'],   'math1-j16': ['F'],
+  'math1-s1': ['B'],   'math1-s2': ['C'],   'math1-s3': ['C'],   
+  'math1-m1': ['A', 'B', 'C', 'D'],   'math1-j1': ['T'],   'math1-j2': ['T'],   
+  'math1-s4': ['A'],   'math1-s5': ['B'],   'math1-m2': ['A', 'B'],   
+  'math1-m3': ['A', 'B', 'C', 'D'],   'math1-j3': ['T'],   'math1-j4': ['F'],   
+  'math1-s6': ['C'],   'math1-s7': ['B'],   'math1-s8': ['C'],   
+  'math1-s9': ['A'],   'math1-s10': ['B'],   'math1-s11': ['A'],   
+  'math1-s12': ['B'],   'math1-s13': ['C'],   'math1-s14': ['C'],   
+  'math1-s15': ['A'],   'math1-s16': ['B'],   'math1-s17': ['C'],   
+  'math1-m4': ['A', 'B', 'C', 'D'],   'math1-m5': ['A', 'B', 'C'],   'math1-m6': ['A', 'B', 'C', 'D'],   
+  'math1-m7': ['A', 'B', 'C', 'D'],   'math1-m8': ['A', 'B', 'C', 'D'],   'math1-m9': ['A', 'B', 'C', 'D'],   
+  'math1-m10': ['A', 'B', 'C', 'D'],   'math1-m11': ['A', 'C', 'D'],   'math1-m12': ['A', 'B', 'C', 'D'],   
+  'math1-j5': ['F'],   'math1-j6': ['T'],   'math1-j7': ['T'],   
+  'math1-j8': ['F'],   'math1-j9': ['T'],   'math1-j10': ['T'],   
+  'math1-j11': ['T'],   'math1-j12': ['F'],   'math1-j13': ['T'],   
+  'math1-j14': ['T'],   'math1-j15': ['F'],   'math1-j16': ['F'],   
+  'math1-s46': ['B'],   'math1-s47': ['C'],   'math1-s48': ['B'],   
+  'math1-s49': ['B'],   'math1-s50': ['B'],   'math1-s51': ['B'],   
+  'math1-s52': ['A'],   'math1-s53': ['B'],   'math1-m46': ['A', 'C'],   
+  'math1-j46': ['F'],   'math1-s54': ['D'],   'math1-s55': ['C'],   
+  'math1-s56': ['C'],   'math1-s57': ['B'],   'math1-s58': ['B'],   
+  'math1-s59': ['A'],   'math1-s60': ['B'],   'math1-m47': ['A', 'B', 'C'],   
+  'math1-j47': ['F'],   'math1-s61': ['A'],   'math1-s62': ['A'],   
+  'math1-s63': ['C'],   'math1-s64': ['A'],   'math1-s65': ['A'],   
+  'math1-s66': ['A'],   'math1-s67': ['B'],   'math1-s68': ['A'],   
+  'math1-s69': ['B'],   'math1-s70': ['A'],   'math1-s71': ['A'],   
+  'math1-s72': ['A'],   'math1-m48': ['A', 'B', 'C'],   'math1-j48': ['T'],   
+  'math1-s73': ['B'],   'math1-s74': ['A'],   'math1-s75': ['A'],   
+  'math1-s76': ['C'],   'math1-s77': ['C'],   'math1-s78': ['C'],   
+  'math1-s79': ['A'],   'math1-s80': ['C'],   'math1-s81': ['B'],   
+  'math1-s82': ['B'],   'math1-s83': ['C'],   'math1-s84': ['B'],   
+  'math1-s85': ['C'],   'math1-s86': ['B'],   'math1-s87': ['C'],   
+  'math1-s88': ['B'],   'math1-s89': ['B'],   'math1-s90': ['D'],   
+  'math1-s91': ['A'],   'math1-s92': ['B'],   'math1-s93': ['A'],   
+  'math1-s94': ['A'],
   /* 考研数学二 */
-  'math2-s1': ['A'],   'math2-s2': ['B'],   'math2-s3': ['A'],
-  'math2-m1': ['A', 'C'],   'math2-j1': ['T'],   'math2-j2': ['F'],
-  'math2-s4': ['B'],   'math2-s5': ['B'],   'math2-m2': ['A', 'B'],
-  'math2-m3': ['A', 'B', 'C'],   'math2-j3': ['T'],   'math2-j4': ['F'],
-  'math2-s6': ['B'],   'math2-s7': ['A'],   'math2-s8': ['C'],
-  'math2-s9': ['B'],   'math2-s10': ['C'],   'math2-s11': ['B'],
-  'math2-s12': ['A'],   'math2-s13': ['B'],   'math2-s14': ['A'],
-  'math2-s15': ['C'],   'math2-s16': ['B'],   'math2-s17': ['C'],
-  'math2-m4': ['A', 'B', 'C', 'D'],   'math2-m5': ['A', 'B', 'C', 'D'],   'math2-m6': ['A', 'B', 'C', 'D'],
-  'math2-m7': ['A', 'B', 'C'],   'math2-m8': ['A', 'B', 'C', 'D'],   'math2-m9': ['A', 'B', 'C', 'D'],
-  'math2-m10': ['A', 'C', 'D'],   'math2-m11': ['A', 'B'],   'math2-m12': ['A', 'B', 'C'],
-  'math2-j5': ['T'],   'math2-j6': ['F'],   'math2-j7': ['T'],
-  'math2-j8': ['T'],   'math2-j9': ['T'],   'math2-j10': ['T'],
-  'math2-j11': ['T'],   'math2-j12': ['F'],   'math2-j13': ['T'],
-  'math2-j14': ['T'],   'math2-j15': ['T'],   'math2-j16': ['F'],
+  'math2-s1': ['A'],   'math2-s2': ['B'],   'math2-s3': ['A'],   
+  'math2-m1': ['A', 'C'],   'math2-j1': ['T'],   'math2-j2': ['F'],   
+  'math2-s4': ['B'],   'math2-s5': ['B'],   'math2-m2': ['A', 'B'],   
+  'math2-m3': ['A', 'B', 'C'],   'math2-j3': ['T'],   'math2-j4': ['F'],   
+  'math2-s6': ['B'],   'math2-s7': ['A'],   'math2-s8': ['C'],   
+  'math2-s9': ['B'],   'math2-s10': ['C'],   'math2-s11': ['B'],   
+  'math2-s12': ['A'],   'math2-s13': ['B'],   'math2-s14': ['A'],   
+  'math2-s15': ['C'],   'math2-s16': ['B'],   'math2-s17': ['C'],   
+  'math2-m4': ['A', 'B', 'C', 'D'],   'math2-m5': ['A', 'B', 'C', 'D'],   'math2-m6': ['A', 'B', 'C', 'D'],   
+  'math2-m7': ['A', 'B', 'C'],   'math2-m8': ['A', 'B', 'C', 'D'],   'math2-m9': ['A', 'B', 'C', 'D'],   
+  'math2-m10': ['A', 'C', 'D'],   'math2-m11': ['A', 'B'],   'math2-m12': ['A', 'B', 'C'],   
+  'math2-j5': ['T'],   'math2-j6': ['F'],   'math2-j7': ['T'],   
+  'math2-j8': ['T'],   'math2-j9': ['T'],   'math2-j10': ['T'],   
+  'math2-j11': ['T'],   'math2-j12': ['F'],   'math2-j13': ['T'],   
+  'math2-j14': ['T'],   'math2-j15': ['T'],   'math2-j16': ['F'],   
+  'math2-s46': ['B'],   'math2-s47': ['B'],   'math2-s48': ['A'],   
+  'math2-s49': ['A'],   'math2-s50': ['B'],   'math2-s51': ['A'],   
+  'math2-s52': ['A'],   'math2-s53': ['B'],   'math2-s54': ['C'],   
+  'math2-s55': ['B'],   'math2-s56': ['A'],   'math2-s57': ['A'],   
+  'math2-s58': ['B'],   'math2-s59': ['A'],   'math2-s60': ['B'],   
+  'math2-s61': ['A'],   'math2-s62': ['A'],   'math2-m46': ['A', 'B', 'C', 'D'],   
+  'math2-j46': ['T'],   'math2-s63': ['B'],   'math2-s64': ['B'],   
+  'math2-s65': ['A'],   'math2-s66': ['A'],   'math2-s67': ['C'],   
+  'math2-s68': ['B'],   'math2-s69': ['A'],   'math2-s70': ['A'],   
+  'math2-s71': ['B'],   'math2-s72': ['B'],   'math2-s73': ['B'],   
+  'math2-s74': ['A'],   'math2-s75': ['B'],   'math2-s76': ['B'],   
+  'math2-s77': ['B'],   'math2-s78': ['B'],   'math2-s79': ['B'],   
+  'math2-s80': ['B'],   'math2-s81': ['A'],   'math2-s82': ['B'],   
+  'math2-s83': ['D'],   'math2-s84': ['B'],   'math2-s85': ['A'],   
+  'math2-s86': ['A'],   'math2-s87': ['A'],   'math2-s88': ['B'],   
+  'math2-s89': ['A'],   'math2-s90': ['C'],   'math2-s91': ['A'],   
+  'math2-s92': ['A'],   'math2-s93': ['B'],   'math2-s94': ['A'],   
+  'math2-s95': ['A'],   'math2-s96': ['A'],   'math2-s97': ['A'],   
+  'math2-s98': ['C'],
   /* 考研英语一 */
-  'eng1-s1': ['C'],   'eng1-s2': ['B'],   'eng1-s3': ['B'],
-  'eng1-m1': ['A', 'B', 'D'],   'eng1-j1': ['T'],   'eng1-j2': ['F'],
-  'eng1-s4': ['B'],   'eng1-s5': ['A'],   'eng1-m2': ['A', 'B', 'C'],
-  'eng1-m3': ['A', 'B', 'C'],   'eng1-j3': ['T'],   'eng1-j4': ['T'],
-  'eng1-s6': ['B'],   'eng1-s7': ['C'],   'eng1-s8': ['B'],
-  'eng1-s9': ['B'],   'eng1-s10': ['B'],   'eng1-s11': ['B'],
-  'eng1-s12': ['A'],   'eng1-s13': ['B'],   'eng1-s14': ['A'],
-  'eng1-s15': ['B'],   'eng1-s16': ['B'],   'eng1-s17': ['A'],
-  'eng1-m4': ['A', 'B', 'C', 'D'],   'eng1-m5': ['A', 'B', 'C', 'D'],   'eng1-m6': ['A', 'B', 'C', 'D'],
-  'eng1-m7': ['A', 'B', 'C', 'D'],   'eng1-m8': ['A', 'B', 'C', 'D'],   'eng1-m9': ['A', 'B', 'C', 'D'],
-  'eng1-m10': ['A', 'B', 'C'],   'eng1-m11': ['A', 'B', 'C', 'D'],   'eng1-m12': ['A', 'B', 'C', 'D'],
-  'eng1-j5': ['F'],   'eng1-j6': ['T'],   'eng1-j7': ['T'],
-  'eng1-j8': ['T'],   'eng1-j9': ['F'],   'eng1-j10': ['T'],
-  'eng1-j11': ['T'],   'eng1-j12': ['T'],   'eng1-j13': ['T'],
-  'eng1-j14': ['T'],   'eng1-j15': ['F'],   'eng1-j16': ['T'],
+  'eng1-s1': ['C'],   'eng1-s2': ['B'],   'eng1-s3': ['B'],   
+  'eng1-m1': ['A', 'B', 'D'],   'eng1-j1': ['T'],   'eng1-j2': ['F'],   
+  'eng1-s4': ['B'],   'eng1-s5': ['A'],   'eng1-m2': ['A', 'B', 'C'],   
+  'eng1-m3': ['A', 'B', 'C'],   'eng1-j3': ['T'],   'eng1-j4': ['T'],   
+  'eng1-s6': ['B'],   'eng1-s7': ['C'],   'eng1-s8': ['B'],   
+  'eng1-s9': ['B'],   'eng1-s10': ['B'],   'eng1-s11': ['B'],   
+  'eng1-s12': ['A'],   'eng1-s13': ['B'],   'eng1-s14': ['A'],   
+  'eng1-s15': ['B'],   'eng1-s16': ['B'],   'eng1-s17': ['A'],   
+  'eng1-m4': ['A', 'B', 'C', 'D'],   'eng1-m5': ['A', 'B', 'C', 'D'],   'eng1-m6': ['A', 'B', 'C', 'D'],   
+  'eng1-m7': ['A', 'B', 'C', 'D'],   'eng1-m8': ['A', 'B', 'C', 'D'],   'eng1-m9': ['A', 'B', 'C', 'D'],   
+  'eng1-m10': ['A', 'B', 'C'],   'eng1-m11': ['A', 'B', 'C', 'D'],   'eng1-m12': ['A', 'B', 'C', 'D'],   
+  'eng1-j5': ['F'],   'eng1-j6': ['T'],   'eng1-j7': ['T'],   
+  'eng1-j8': ['T'],   'eng1-j9': ['F'],   'eng1-j10': ['T'],   
+  'eng1-j11': ['T'],   'eng1-j12': ['T'],   'eng1-j13': ['T'],   
+  'eng1-j14': ['T'],   'eng1-j15': ['F'],   'eng1-j16': ['T'],   
+  'eng1-s46': ['A'],   'eng1-s47': ['C'],   'eng1-s48': ['B'],   
+  'eng1-s49': ['B'],   'eng1-s50': ['B'],   'eng1-s51': ['A'],   
+  'eng1-s52': ['A'],   'eng1-s53': ['B'],   'eng1-s54': ['B'],   
+  'eng1-s55': ['A'],   'eng1-s56': ['B'],   'eng1-s57': ['C'],   
+  'eng1-s58': ['A'],   'eng1-s59': ['B'],   'eng1-s60': ['B'],   
+  'eng1-s61': ['A'],   'eng1-s62': ['A'],   'eng1-s63': ['B'],   
+  'eng1-s64': ['B'],   'eng1-s65': ['A'],   'eng1-s66': ['A'],   
+  'eng1-s67': ['B'],   'eng1-s68': ['A'],   'eng1-s69': ['A'],   
+  'eng1-s70': ['B'],   'eng1-s71': ['B'],   'eng1-s72': ['A'],   
+  'eng1-s73': ['B'],   'eng1-s74': ['B'],   'eng1-s75': ['A'],   
+  'eng1-s76': ['B'],   'eng1-s77': ['C'],   'eng1-s78': ['B'],   
+  'eng1-s79': ['A'],   'eng1-s80': ['B'],   'eng1-s81': ['B'],   
+  'eng1-s82': ['B'],   'eng1-s83': ['B'],   'eng1-s84': ['B'],   
+  'eng1-s85': ['B'],   'eng1-s86': ['B'],   'eng1-s87': ['B'],   
+  'eng1-s88': ['B'],   'eng1-s89': ['B'],   'eng1-s90': ['B'],   
+  'eng1-s91': ['B'],   'eng1-s92': ['A'],   'eng1-s93': ['B'],   
+  'eng1-s94': ['B'],   'eng1-s95': ['A'],   'eng1-s96': ['B'],   
+  'eng1-s97': ['A'],   'eng1-s98': ['A'],   'eng1-s99': ['B'],   
+  'eng1-s100': ['C'],
   /* 考研英语二 */
-  'eng2-s1': ['B'],   'eng2-s2': ['A'],   'eng2-s3': ['C'],
-  'eng2-m1': ['A', 'B', 'C'],   'eng2-j1': ['T'],   'eng2-j2': ['F'],
-  'eng2-s4': ['B'],   'eng2-s5': ['A'],   'eng2-m2': ['A', 'B', 'D'],
-  'eng2-m3': ['A', 'B', 'D'],   'eng2-j3': ['T'],   'eng2-j4': ['F'],
-  'eng2-s6': ['B'],   'eng2-s7': ['B'],   'eng2-s8': ['B'],
-  'eng2-s9': ['C'],   'eng2-s10': ['A'],   'eng2-s11': ['B'],
-  'eng2-s12': ['B'],   'eng2-s13': ['B'],   'eng2-s14': ['A'],
-  'eng2-s15': ['B'],   'eng2-s16': ['A'],   'eng2-s17': ['B'],
-  'eng2-m4': ['A', 'B', 'C', 'D'],   'eng2-m5': ['A', 'B', 'C', 'D'],   'eng2-m6': ['A', 'B', 'C', 'D'],
-  'eng2-m7': ['A', 'B', 'C', 'D'],   'eng2-m8': ['A', 'B', 'C', 'D'],   'eng2-m9': ['A', 'B', 'C'],
-  'eng2-m10': ['A', 'B', 'C'],   'eng2-m11': ['A', 'B', 'C', 'D'],   'eng2-m12': ['A', 'B', 'C', 'D'],
-  'eng2-j5': ['T'],   'eng2-j6': ['T'],   'eng2-j7': ['T'],
-  'eng2-j8': ['F'],   'eng2-j9': ['T'],   'eng2-j10': ['T'],
-  'eng2-j11': ['T'],   'eng2-j12': ['T'],   'eng2-j13': ['T'],
-  'eng2-j14': ['F'],   'eng2-j15': ['T'],   'eng2-j16': ['T']
+  'eng2-s1': ['B'],   'eng2-s2': ['A'],   'eng2-s3': ['C'],   
+  'eng2-m1': ['A', 'B', 'C'],   'eng2-j1': ['T'],   'eng2-j2': ['F'],   
+  'eng2-s4': ['B'],   'eng2-s5': ['A'],   'eng2-m2': ['A', 'B', 'D'],   
+  'eng2-m3': ['A', 'B', 'D'],   'eng2-j3': ['T'],   'eng2-j4': ['F'],   
+  'eng2-s6': ['B'],   'eng2-s7': ['B'],   'eng2-s8': ['B'],   
+  'eng2-s9': ['C'],   'eng2-s10': ['A'],   'eng2-s11': ['B'],   
+  'eng2-s12': ['B'],   'eng2-s13': ['B'],   'eng2-s14': ['A'],   
+  'eng2-s15': ['B'],   'eng2-s16': ['A'],   'eng2-s17': ['B'],   
+  'eng2-m4': ['A', 'B', 'C', 'D'],   'eng2-m5': ['A', 'B', 'C', 'D'],   'eng2-m6': ['A', 'B', 'C', 'D'],   
+  'eng2-m7': ['A', 'B', 'C', 'D'],   'eng2-m8': ['A', 'B', 'C', 'D'],   'eng2-m9': ['A', 'B', 'C'],   
+  'eng2-m10': ['A', 'B', 'C'],   'eng2-m11': ['A', 'B', 'C', 'D'],   'eng2-m12': ['A', 'B', 'C', 'D'],   
+  'eng2-j5': ['T'],   'eng2-j6': ['T'],   'eng2-j7': ['T'],   
+  'eng2-j8': ['F'],   'eng2-j9': ['T'],   'eng2-j10': ['T'],   
+  'eng2-j11': ['T'],   'eng2-j12': ['T'],   'eng2-j13': ['T'],   
+  'eng2-j14': ['F'],   'eng2-j15': ['T'],   'eng2-j16': ['T'],   
+  'eng2-s46': ['B'],   'eng2-s47': ['A'],   'eng2-s48': ['B'],   
+  'eng2-s49': ['A'],   'eng2-s50': ['B'],   'eng2-s51': ['A'],   
+  'eng2-s52': ['A'],   'eng2-s53': ['C'],   'eng2-s54': ['B'],   
+  'eng2-s55': ['A'],   'eng2-s56': ['B'],   'eng2-s57': ['A'],   
+  'eng2-s58': ['A'],   'eng2-s59': ['A'],   'eng2-s60': ['B'],   
+  'eng2-s61': ['B'],   'eng2-s62': ['B'],   'eng2-s63': ['A'],   
+  'eng2-s64': ['A'],   'eng2-s65': ['A'],   'eng2-s66': ['A'],   
+  'eng2-s67': ['B'],   'eng2-s68': ['B'],   'eng2-s69': ['A'],   
+  'eng2-s70': ['A'],   'eng2-s71': ['A'],   'eng2-s72': ['A'],   
+  'eng2-s73': ['A'],   'eng2-s74': ['A'],   'eng2-s75': ['B'],   
+  'eng2-s76': ['B'],   'eng2-s77': ['C'],   'eng2-s78': ['B'],   
+  'eng2-s79': ['C'],   'eng2-s80': ['B'],   'eng2-s81': ['B'],   
+  'eng2-s82': ['B'],   'eng2-s83': ['B'],   'eng2-s84': ['B'],   
+  'eng2-s85': ['A'],   'eng2-s86': ['A'],   'eng2-s87': ['B'],   
+  'eng2-s88': ['B'],   'eng2-s89': ['B'],   'eng2-s90': ['A'],   
+  'eng2-s91': ['A'],   'eng2-s92': ['B'],   'eng2-s93': ['A'],   
+  'eng2-s94': ['A'],   'eng2-s95': ['A'],   'eng2-s96': ['B'],   
+  'eng2-s97': ['A'],   'eng2-s98': ['B'],   'eng2-s99': ['B'],   
+  'eng2-s100': ['B'],
 };
+;
 
 /* 判断用户名是否为管理员（基于 ADMIN_USERNAMES 环境变量） */
 function isAdminUsername(env, username) {
@@ -408,12 +553,7 @@ const LIMITS = {
   aiPerMin: 10,          /* 登录用户每分钟 */
   aiGuestPerMin: 5,      /* 游客每分钟（IP） */
   aiPerDay: 100,          /* 登录用户每天（username 维度，跨设备） */
-  aiGuestPerDay: 3,       /* 游客每天（IP 维度） */
-  /* TTS 语音合成 —— 每分钟（内存）+ 每天（KV 持久化） */
-  ttsPerMin: 30,          /* 登录用户每分钟 */
-  ttsGuestPerMin: 10,     /* 游客每分钟（IP） */
-  ttsPerDay: 30,          /* 登录用户每天 */
-  ttsGuestPerDay: 10      /* 游客每天 */
+  aiGuestPerDay: 3        /* 游客每天（IP 维度） */
 };
 
 /* =====================================================================
@@ -564,14 +704,7 @@ const CONFIG = {
   ai: {
     features: ['summarize', 'explain', 'ask', 'enhance', 'quiz-explain', 'quiz-generate', 'translate'],
     dailyLimitGuest: 3,
-    dailyLimitUser: 100,
-    ttsDailyLimitGuest: 10,
-    ttsDailyLimitUser: 30,
-    ttsVoices: [
-      { id: 'BV001', zh: '温柔女声', voice: 'zh_female_vv_uranus_bigtts' },
-      { id: 'BV002', zh: '磁性男声', voice: 'zh_male_m191_uranus_bigtts' },
-      { id: 'BV003', zh: '活泼童声', voice: 'zh_female_tuanzi_uranus_bigtts' }
-    ]
+    dailyLimitUser: 100
   }
 };
 
@@ -591,9 +724,7 @@ const CONFIG = {
  *        POST /api/ai/explain   { question, context? }
  *        POST /api/ai/ask       { question, notes[] }   ← 轻量 RAG：notes 是
  *                                前端本地检索出来的相关笔记片段（不做向量库）
- *        POST /api/tts          { text, voice }  ← 豆包 TTS 语音合成
- *                                voice: BV001(女) | BV002(男) | BV003(童声)
- *                                返回: audio/pcm 16kHz 16bit mono 二进制流
+ *        POST /api/ai/translate  { text, from, to }  ← AI 模型翻译（复用 AI 限流）
  * ===================================================================== */
 const AI_DEFAULTS = {
   baseUrl: 'https://api.deepseek.com',
@@ -601,14 +732,6 @@ const AI_DEFAULTS = {
   maxInputChars: 12000,        /* 单次喂给模型的最大正文字符数 */
   maxOutputTokens: 1024
 };
-
-/* base64 → ArrayBuffer（给豆包 TTS PCM 用） */
-function base64ToArrayBuffer(b64) {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes.buffer;
-}
 
 /* 纯文本正则版 DOMPurify-lite（Worker 无 DOM，只能正则）
  * 作用：删 script/style/iframe/embed/object 标签、所有 onXxx 属性、
@@ -2317,132 +2440,6 @@ export default {
           return error('未知的 AI 接口', 404);
         } catch (e) {
           return error(e.message || 'AI 服务暂时不可用', e.status || 502);
-        }
-      }
-
-      /* ===================== TTS 语音合成 =====================
-         默认走豆包 TTS（火山引擎 OpenSpeech V3）
-         可选 DeepSeek（配 AI_API_KEY 时自动 fallback）
-         
-         三种豆包语音包:
-           BV001_streaming  — 温柔女声（默认）
-           BV002_streaming  — 磁性男声
-           BV003_streaming  — 童声
-        
-         输入: { text, voice }  输出: audio/mpeg 二进制
-         环境变量: VOLC_TTS_TOKEN + VOLC_TTS_APPID */
-      if (path === '/api/tts' && request.method === 'POST') {
-        const { text, voice } = await request.json();
-        const plain = String(text || '').trim().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 2000);
-        if (!plain) return error('文本为空');
-
-        /* ====================================================================
-         * TTS 限流 —— 与 AI 同体系：内存快挡 + KV 持久化每日配额
-         *   登录用户：30/min + 30/day
-         *   游客：   10/min + 10/day（IP 维度）
-         * ==================================================================== */
-        const isGuest = !currentUser;
-        /* Layer 1 —— 分钟级内存限流（双保险：用户+IP 任一命中即挡） */
-        const perMin = isGuest ? LIMITS.ttsGuestPerMin : LIMITS.ttsPerMin;
-        const dayKey = isGuest ? `tts-ip:${ip}` : `tts-user:${currentUser}`;
-        const rlMin = rateLimit(dayKey, 60 * 1000, perMin);
-        if (!rlMin.ok) return error(`语音合成太频繁，请 ${rlMin.retryAfter} 秒后再试`, 429);
-        /* Layer 2 —— 每日级 KV 持久化 */
-        const perDay = isGuest ? LIMITS.ttsGuestPerDay : LIMITS.ttsPerDay;
-        const rlDay = await kvDailyLimit(env, dayKey, perDay);
-        if (!rlDay.ok) {
-          const tomorrowSec = rlDay.retryAfter || 86400;
-          const hours = Math.floor(tomorrowSec / 3600);
-          const minutes = Math.floor((tomorrowSec % 3600) / 60);
-          const timeHint = hours > 0 ? `${hours}小时${minutes}分后` : `${minutes}分钟后`;
-          return error(isGuest
-            ? `游客今日语音额度已用完（${perDay}次/天），${timeHint}恢复`
-            : `今日语音额度已用完（${perDay}次/天），${timeHint}恢复`, 429);
-        }
-
-        /* 语音映射：前端 → 豆包 2.0 voice_type */
-        const volcMap = {
-          BV001: 'zh_female_vv_uranus_bigtts', female: 'zh_female_vv_uranus_bigtts',     // Vivi 2.0 温柔女声
-          BV002: 'zh_male_m191_uranus_bigtts',   male:   'zh_male_m191_uranus_bigtts',   // 云舟 2.0 磁性男声
-          BV003: 'zh_female_tuanzi_uranus_bigtts', kid:  'zh_female_tuanzi_uranus_bigtts', // 团子 2.0 童声
-          deepseek_tts_sequel: 'zh_female_vv_uranus_bigtts',
-          deepseek_tts_hero:   'zh_male_m191_uranus_bigtts',
-          deepseek_tts_journey:'zh_female_tuanzi_uranus_bigtts'
-        };
-        const voiceType = volcMap[voice] || 'zh_female_vv_uranus_bigtts';
-
-        try {
-          const token = env.VOLC_TTS_TOKEN || env.VOLC_ACCESS_KEY;
-          const appid = env.VOLC_TTS_APPID || env.VOLC_APPID;
-          if (!token || !appid) {
-            return new Response(JSON.stringify({ error: '语音合成暂未配置（缺少 VOLC_TTS_APPID 或 VOLC_TTS_TOKEN）' }), { headers: { 'Content-Type': 'application/json' }, status: 503 });
-          }
-
-          const volcBody = JSON.stringify({
-            user: { uid: 'fn-user' },
-            req_params: {
-              text: plain,
-              speaker: voiceType,
-              audio_params: {
-                format: 'mp3',
-                sample_rate: 24000,
-                speech_rate: 0
-              }
-            }
-          });
-
-          /* 依次试：2.0 Resource-Id → 1.0 Resource-Id（新版控制台常用 2.0） */
-          const resourceIds = ['seed-tts-2.0', 'seed-tts-1.0'];
-          const allErrs = [];
-          for (const rid of resourceIds) {
-            const res = await fetch('https://openspeech.bytedance.com/api/v3/tts/unidirectional', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'X-Api-App-Id': String(appid),
-                'X-Api-Access-Key': token,
-                'X-Api-Resource-Id': rid
-              },
-              body: volcBody
-            });
-            if (!res.ok) {
-              const txt = await res.text();
-              const e = `${rid}: HTTP ${res.status} ${txt.slice(0, 200)}`;
-              allErrs.push(e);
-              console.warn('[TTS]', e);
-              continue;
-            }
-            const reader = res.body.getReader();
-            const decoder = new TextDecoder();
-            let rawText = '';
-            let done = false;
-            while (!done) {
-              const { value, done: d } = await reader.read();
-              done = d;
-              if (value) rawText += decoder.decode(value, { stream: true });
-            }
-            console.warn('[TTS]', rid, 'raw length:', rawText.length, 'preview:', rawText.slice(0, 200));
-
-            /* V3 单向流式：可能返回 SSE 格式（带 data: 前缀）或纯 JSON，按 \n 分割后逐个解析 */
-            let audioBase64 = '';
-            for (const segment of rawText.split(/\n+/)) {
-              let t = segment.trim();
-              if (!t) continue;
-              /* SSE 格式会有 "data:" 前缀 */
-              if (t.startsWith('data:')) t = t.slice(5).trim();
-              if (!t) continue;
-              try {
-                const j = JSON.parse(t);
-                if (j.code === 0 && j.data) audioBase64 += j.data;
-                else if (j.code !== 0) allErrs.push(`${rid}: code=${j.code} ${j.message || ''}`);
-              } catch (_) { /* 非 JSON 段跳过 */ }
-            }
-            if (audioBase64) return new Response(base64ToArrayBuffer(audioBase64), { headers: { 'Content-Type': 'audio/mpeg', ...corsHeaders(request) } });
-            allErrs.push(`${rid}: HTTP OK but no audio, raw=${rawText.slice(0, 300)}`);
-          }
-          return new Response(JSON.stringify({ error: '豆包语音合成不可用', details: allErrs }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(request) }, status: 502 });
-        } catch (e) {
-          return new Response(JSON.stringify({ error: '语音合成服务暂时不可用' }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(request) }, status: 502 });
         }
       }
 
