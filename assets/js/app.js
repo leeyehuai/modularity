@@ -1098,8 +1098,7 @@
     var ml = majorLabel(major);
     var cl = catLabel(category);
     var slug = MAJOR_SLUG[major] || major;
-    return
-      '<a class="art-major art-major-' + slug + '" href="#/major/' + slug + '">' +
+    return '<a class="art-major art-major-' + slug + '" href="#/major/' + slug + '">' +
       '<div class="am-bg" style="background:' + cfg.grad + '"></div>' +
       '<div class="am-grain"></div>' +
       '<div class="am-content">' +
