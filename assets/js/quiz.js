@@ -182,9 +182,13 @@
     if (session.bankId === 'wrong' || session.bankId === 'all') return;
     try {
       var doneQids = session.list.slice(0, session.idx).map(function (q) { return q.id; });
+      /* 当前正在作答但已提交判卷的题也算作 done（results 里有它 = 已提交） */
+      if (session.idx < session.list.length && session.results[session.list[session.idx].id] != null) {
+        doneQids.push(session.list[session.idx].id);
+      }
       var payload = {
         bankId: session.bankId,
-        idx: session.idx,
+        idx: session.idx,   /* 下一题的索引（idx++ 会在点击"下一题"时发生） */
         total: session.list.length,
         doneQids: doneQids,
         at: Date.now()
