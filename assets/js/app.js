@@ -1090,7 +1090,7 @@
   var ART_MAJOR_CFG = {
     '工科':          { icon: 'zap',       grad: 'linear-gradient(135deg, #2F5AF5 0%, #0D3BD8 60%, #001F8A 100%)', accent: '#2F5AF5' },
     '英语':          { icon: 'languages', grad: 'linear-gradient(135deg, #00A97E 0%, #007A5A 60%, #004D3B 100%)', accent: '#00A97E' },
-    '数学':          { icon: 'sigma',     grad: 'linear-gradient(135deg, #F5A524 0%, #D4871C 60%, #8A5408 100%)', accent: '#F5A524' },
+    '数学':          { icon: 'sigma',     grad: 'linear-gradient(135deg, #00A97E 0%, #007A5A 60%, #004D3B 100%)', accent: '#00A97E' },
     '编程语言':       { icon: 'code',      grad: 'linear-gradient(135deg, #8B5CF6 0%, #6D28D9 60%, #4C1D95 100%)', accent: '#8B5CF6' }
   };
   function artMajorBlock(major, category) {

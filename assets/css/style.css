@@ -28,7 +28,7 @@
   /* 分类专属浅色底 */
   --major-gongke: #EAF0FF;
   --major-yingyu: #E6F7F1;
-  --major-shuxue: #FFF4E6;
+  --major-shuxue: #E6F7F1;
   --major-bianchenggyuyan: #F0EBFF;
 
   /* ---- 字体 ---- */
@@ -90,7 +90,7 @@ html[data-theme="dark"] {
   --danger-soft: rgba(242, 107, 111, 0.16);
   --major-gongke: #1B2A4A;
   --major-yingyu: #0F2A22;
-  --major-shuxue: #2A2316;
+  --major-shuxue: #0F2A22;
   --major-bianchenggyuyan: #231A36;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.5);
@@ -1042,16 +1042,16 @@ html[data-theme="dark"] .cat-overlay {
 .art-major-yingyu .am-title { letter-spacing: .02em; text-shadow: 0 2px 14px rgba(0,0,0,.4); }
 .art-major-yingyu .am-sub { text-shadow: 0 1px 6px rgba(0,0,0,.3); }
 
-/* 数学（琥珀橙）：深色文字 — 橙色背景太亮，白字糊 */
-.art-major-shuxue { color: #1d1608; }
-.art-major-shuxue .am-bg { filter: saturate(.92); }
+/* 数学（墨绿）：白字 + 深阴影 */
+.art-major-shuxue { color: #fff; }
+.art-major-shuxue .am-bg { filter: none; }
 .art-major-shuxue .am-title {
   font-family: "Georgia", "STKaiti", serif; letter-spacing: -.04em;
-  color: #1d1608;
+  color: #fff; text-shadow: 0 2px 14px rgba(0,0,0,.4);
 }
-.art-major-shuxue .am-sub { opacity: .75; color: #3d3018; }
-.art-major-shuxue .am-ic { background: rgba(26,22,10,.15); border-color: rgba(26,22,10,.25); }
-.art-major-shuxue .am-ic i, .art-major-shuxue .am-ic svg { color: #1d1608; }
+.art-major-shuxue .am-sub { opacity: .9; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.3); }
+.art-major-shuxue .am-ic { background: rgba(255,255,255,.18); border-color: rgba(255,255,255,.3); }
+.art-major-shuxue .am-ic i, .art-major-shuxue .am-ic svg { color: #fff; }
 
 /* 编程语言（紫罗兰）：白字 */
 .art-major-bianchenggyuyan { color: #fff; }
