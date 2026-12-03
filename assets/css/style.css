@@ -1162,6 +1162,36 @@ html[data-theme="dark"] .cat-overlay {
   font-size: 14.5px;
 }
 .prose blockquote p:last-child { margin-bottom: 0; }
+/* 关于页：四大门类展示 */
+.majors-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 16px 0 24px;
+}
+.major-chip {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px; border-radius: 12px;
+  font-weight: 600; font-size: 14px;
+  border: 1px solid var(--line);
+  background: var(--bg-soft);
+  transition: transform .2s cubic-bezier(.4,0,.2,1), box-shadow .2s;
+}
+.major-chip:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,.08); }
+.major-chip i, .major-chip svg { width: 20px; height: 20px; }
+.major-chip-gongke { border-color: rgba(47,90,245,.25); background: linear-gradient(135deg, #EDF1FE, var(--bg-soft)); }
+.major-chip-gongke i { color: #2F5AF5; }
+.major-chip-yingyu { border-color: rgba(0,169,126,.25); background: linear-gradient(135deg, #E6F5EF, var(--bg-soft)); }
+.major-chip-yingyu i { color: #00A97E; }
+.major-chip-shuxue { border-color: rgba(0,169,126,.25); background: linear-gradient(135deg, #E6F5EF, var(--bg-soft)); }
+.major-chip-shuxue i { color: #00A97E; }
+.major-chip-bianchengyuyan { border-color: rgba(139,92,246,.25); background: linear-gradient(135deg, #F0EAFC, var(--bg-soft)); }
+.major-chip-bianchengyuyan i { color: #8B5CF6; }
+
+[data-theme="dark"] .major-chip-gongke { background: linear-gradient(135deg, rgba(47,90,245,.15), var(--bg-soft)); }
+[data-theme="dark"] .major-chip-yingyu { background: linear-gradient(135deg, rgba(0,169,126,.15), var(--bg-soft)); }
+[data-theme="dark"] .major-chip-shuxue { background: linear-gradient(135deg, rgba(0,169,126,.15), var(--bg-soft)); }
+[data-theme="dark"] .major-chip-bianchengyuyan { background: linear-gradient(135deg, rgba(139,92,246,.15), var(--bg-soft)); }
 .prose :not(pre) > code {
   font-family: var(--mono);
   font-size: 0.86em;

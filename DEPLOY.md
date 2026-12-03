@@ -1,8 +1,9 @@
 # 模块笔记 MODULARITY · 部署总结
 
-> 最后更新：2026-11-29（含日常登录链路 + CORS 修复实测通过）
+> 最后更新：2026-12-03（AI 限流 + 翻译接口 + 独立笔记浏览页）
 > 架构：GitHub Pages（前端静态站）+ Cloudflare Worker（后端 API）+ GitHub Issues（数据库）
 > 界面语言：中英双语（zh-CN / en，按浏览器语言自动判断，顶栏可手动切换）
+> AI 能力：豆包大模型（在线问答 / 摘要 / 考点 / 润色扩写精简排版 / 翻译 / AI 出题 / 错题讲解）
 
 ---
 
@@ -17,9 +18,6 @@
 | ⚙️ 后端 Worker（API 服务） | https://notes-api.3229573185.workers.dev | ✅ 已运行 |
 | 🗄️ 文章数据库 | GitHub 私有仓库 `notes-db` 的 Issues | ✅ 已连通 |
 | 📁 前端源码仓库 | https://github.com/leeyehuai/modularity | ✅ Public |
-| 🎙️ 豆包语音合成控制台 | https://console.volcengine.com/speech/service/1000000 | ✅ 已开通 2.0 |
-| 💰 豆包语音消费账单 | https://console.volcengine.com/expense/bill/detail | 每月免费 10 万字符 |
-| 📊 豆包用量监控 | https://console.volcengine.com/speech/service/1000000 → 概览页右上角「费用」下拉 | 实时字符数 |
 
 ---
 
@@ -170,11 +168,35 @@
 
 | 变量 | 说明 |
 |---|---|
-| `GITHUB_TOKEN` | GitHub PAT（需要 Issues 读写权限） |
+| `GITHUB_TOKEN` | GitHub PAT（需要 Issues 读写权限 + Contents 读写权限） |
 | `REPO_OWNER` | `leeyehuai` |
 | `REPO_NAME` | `notes-db` |
 | `SESSION_SECRET` | 登录签名密钥 |
 | `ADMIN_USERNAMES` | 逗号分隔的管理员昵称（如 `leeyehuai,admin`）。登录/注册时命中则返回 `role=admin`，可访问 `/admin` 后台。 |
+| `ARK_API_KEY` | 豆包大模型 API Key（火山引擎 ARK 控制台生成）。用于 AI 问答 / 摘要 / 润色 / 翻译 / 出题 / 错题讲解。 |
+
+### KV Namespace（限流持久化，重要！）
+
+Worker 需要绑定一个 KV namespace 用于**按用户/IP 每日限流**，防止豆包额度被恶意脚本刷爆。
+
+| 绑定名 | 类型 | 用途 |
+|---|---|---|
+| `RATE_LIMIT` | KV Namespace | 存每日计数：`ai:user:xxx:YYYY-MM-DD` / `ai:ip:xxx:YYYY-MM-DD` |
+
+**配置位置**：Cloudflare Dashboard → Workers & Pages → `notes-api` → Settings → Bindings → KV Namespace Bindings → Add binding
+
+> ⚠️ **不配这个 KV 也能跑**（会 fallback 内存 Map），但只有单机防刷，跨 Worker 实例限流会失效。**强烈建议配置。**
+
+### AI 限流策略
+
+| 场景 | 游客（按 IP） | 登录用户（按 username） |
+|---|---|---|
+| 分钟级快挡 | 5 次/min | 10 次/min |
+| 每日配额 | **3 次/天** | **100 次/天** |
+| 覆盖功能 | 问答 / 摘要 / 考点 / 润色 / 扩写 / 精简 / 排版 / 翻译 / 出题 / 错题讲解 | 同左 |
+| 前端体验层 | 按钮请求期间禁用 + 3s 节流 | 同左 |
+
+> 💡 前端也会做节流 + 计数，但**真正的限流在 Worker 端 KV**。改浏览器 localStorage / 清缓存都绕过不了。
 
 ---
 
@@ -308,14 +330,12 @@
 | 打开网站 404 | 文件名拼错 / Pages 没配置 | 确认仓库有 `index.html`，Settings→Pages 选 main/root |
 | 发文提示「离线模式」 | Worker 连不上 | 检查 `community.js` 的 API_BASE 是否正确 |
 | 改了文件但网页没变 | CDN 缓存 / 没升级版本号 | 硬刷新 Ctrl+Shift+R；JS/CSS 改完必须升级 `?v=XX` |
-| 登录成功后还播封面 | 没上传最新 splash.js | 确认线上 `splash.js?v=14`，硬刷新清缓存 |
-| 封面视频还有水印 | 上传了旧版 splash.mp4 | 确认线上 splash.mp4 大小为 852 KB 左右 |
+| AI 提示「今日额度已用完」 | KV 限流计数已达上限 | 等次日自然重置，或手动删 KV 对应 key |
+| AI 提示「Worker 暂不可用」 | Worker 未部署 / ARK_API_KEY 未配 | Deploy Worker 并填环境变量 |
+| 豆包额度被恶意脚本刷爆 | 没配 RATE_LIMIT KV（fallback 内存限流） | 在 Worker Bindings 里加 KV namespace |
 | 切到英文后文章标题仍是中文 | 文章没填 `title_en` 字段 | 在 `posts/xxx.js` 或编辑器里补英文标题；这是预期回退行为，不算 bug |
-| 切语言后弹窗（我的编辑/个人中心）文案没变 | 旧版 app.js 缓存 | 确认线上 `app.js?v=32`，硬刷新清缓存 |
-| 代码块没有行号 / 高亮颜色不对 | 旧版 style.css / app.js 缓存 | 确认线上 `style.css?v=28` + `app.js?v=32`，硬刷新 |
-| 文章页右下角没有进度圆钮 | 滚动距离 < 240px | 这是预期行为，往下滚一点就出现 |
-| 字号调大后刷新又变小 | 旧版 app.js 没写入 localStorage | 确认 `localStorage.fn-fs` 有 `s`/`m`/`l` 值 |
-| 英文模式下搜不到某篇文章 | 搜索词用了中文、文章只有英文标题 | 搜索已同时匹配中英文标题；可换关键词试 |
+| 英文模式下 AI 输出中文标点 | Worker 最新版已修复 | 确认线上 Worker commit 在 `0224f109` 之后 |
+| 中文模式 AI 输出 `**加粗**` 等 Markdown | Worker 最新版已修复 | 确认线上 Worker commit 在 `0224f109` 之后 |
 
 ---
 

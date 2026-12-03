@@ -2003,9 +2003,16 @@
       '<li>' + t('about.liRender') + '</li>' +
       '<li>' + t('about.liHighlight') + '</li>' +
       '<li>' + t('about.liTheme') + '</li>' +
+      '<li>' + t('about.liAI') + '</li>' +
+      '<li>' + t('about.liBackend') + '</li>' +
       '</ul>' +
       '<h2>' + t('about.h2Tree') + '</h2>' +
-      '<pre><code class="language-bash">site/\n├── index.html\n├── 404.html\n└── assets/\n    ├── css/style.css\n    └── js/\n        ├── posts.js          # 注册入口\n        ├── posts/            # 每篇文章一个模块\n        │   ├── power-system-analysis-review.js\n        │   ├── power-electronics-review.js\n        │   └── ...\n        ├── highlight.js      # 语法高亮\n        └── app.js            # 路由与渲染</code></pre>' +
+      '<div class="majors-grid">' +
+        '<div class="major-chip major-chip-gongke"><i data-lucide="zap"></i><span>' + t('major.gongke') + '</span></div>' +
+        '<div class="major-chip major-chip-yingyu"><i data-lucide="languages"></i><span>' + t('major.yingyu') + '</span></div>' +
+        '<div class="major-chip major-chip-shuxue"><i data-lucide="sigma"></i><span>' + t('major.shuxue') + '</span></div>' +
+        '<div class="major-chip major-chip-bianchengyuyan"><i data-lucide="code"></i><span>' + t('major.bianchengyuyan') + '</span></div>' +
+      '</div>' +
       '<h2>' + t('about.h2HowTo') + '</h2>' +
       '<p>' + t('about.howToP') + '</p>' +
       '<h2>' + t('about.h2Content') + '</h2>' +
@@ -2014,6 +2021,7 @@
       '</div></article><aside class="toc"></aside></div>';
     el.view.innerHTML = html;
     enhanceCode(el.view.querySelector('.prose'));
+    window.lucide && window.lucide.createIcons({ container: el.view });
     document.title = t('about.docTitle');
     resetScroll();
   }
