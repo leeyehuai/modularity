@@ -1095,16 +1095,16 @@
   };
   function artMajorBlock(major, category) {
     var cfg = ART_MAJOR_CFG[major] || ART_MAJOR_CFG['工科'];
-    var majorLabel = majorLabel(major);
-    var catLabelText = catLabel(category);
+    var ml = majorLabel(major);
+    var cl = catLabel(category);
     var slug = MAJOR_SLUG[major] || major;
     return
       '<a class="art-major art-major-' + slug + '" href="#/major/' + slug + '">' +
       '<div class="am-bg" style="background:' + cfg.grad + '"></div>' +
       '<div class="am-grain"></div>' +
       '<div class="am-content">' +
-      '<div class="am-sub">' + esc(catLabelText) + '</div>' +
-      '<div class="am-title">' + esc(majorLabel) + '</div>' +
+      '<div class="am-sub">' + esc(cl) + '</div>' +
+      '<div class="am-title">' + esc(ml) + '</div>' +
       '</div>' +
       '<div class="am-ic"><i data-lucide="' + cfg.icon + '"></i></div>' +
       '</a>';
