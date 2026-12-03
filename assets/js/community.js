@@ -292,15 +292,38 @@
     setProfile(nickname);
   }
 
-  /* 个人信息：性别 / 星座 / 偏好 */
-  function getProfileData() {
+  /* 个人信息：远端优先、本地降级
+   * 字段：gender（性别）/ targetSchool（目标院校）/ targetMajor（报考专业）/ targetYear（考研年份）/ preference（学习偏好）
+   * 头像：合并进 profile.avatarUrl 字段，和个人资料一起上云
+   *
+   * 同步/异步策略：
+   *   - getProfileData() 是同步调用（UI 直接读），先返回本地缓存，再异步拉远端覆盖
+   *   - saveProfileData() 本地先存再异步 PUT 远端，保证 UI 即时反馈
+   */
+  var LS_AVATAR = 'fn-avatar-data';
+  function _profileDefault() {
+    return { gender: '', targetSchool: '', targetMajor: '', targetYear: '', preference: '', avatarUrl: '' };
+  }
+  function _readLocalProfile() {
     var email = (state.email || '').toLowerCase();
+    if (!email) return _profileDefault();
     try {
       var all = JSON.parse(localStorage.getItem(LS_PROFILE) || '{}');
-      return all[email] || { gender: '', zodiac: '', preference: '' };
-    } catch (e) { return { gender: '', zodiac: '', preference: '' }; }
+      var p = all[email] || {};
+      // 向后兼容：老用户可能只有 zodiac（星座），自动迁移到空的考研字段
+      var merged = _profileDefault();
+      for (var k in p) { if (p[k] !== undefined && p[k] !== null) merged[k] = p[k]; }
+      // 如果老头像在 LS_AVATAR 里，迁移到 avatarUrl
+      if (!merged.avatarUrl) {
+        try {
+          var avatars = JSON.parse(localStorage.getItem(LS_AVATAR) || '{}');
+          if (avatars[email]) merged.avatarUrl = avatars[email];
+        } catch (e) {}
+      }
+      return merged;
+    } catch (e) { return _profileDefault(); }
   }
-  function saveProfileData(data) {
+  function _writeLocalProfile(data) {
     var email = (state.email || '').toLowerCase();
     if (!email) return;
     var all = {};
@@ -309,35 +332,45 @@
     try { localStorage.setItem(LS_PROFILE, JSON.stringify(all)); } catch (e) {}
   }
 
-  /* ---------------- 用户头像（按账号隔离存 localStorage dataURL） ----------------
-   * 设计取舍：
-   *   - 静态站点无后端上传通道（Worker 暂不支持 R2/Bucket），采用 dataURL 直存本机；
-   *   - 按账号邮箱作为 key，避免切换账号串号；
-   *   - 大小由前端压缩到 ≤200KB 的 dataURL，防止 localStorage(5MB) 爆掉 */
-  var LS_AVATAR = 'fn-avatar-data';
+  /* 同步返回本地缓存，同时异步拉远端覆盖 —— UI 不会感知远端网络延迟 */
+  function getProfileData() {
+    var local = _readLocalProfile();
+    // 远端已登录时，后台拉一次覆盖本地（换设备登录自动同步）
+    if (state.token && API_BASE) {
+      api('/api/me/profile').then(function (res) {
+        if (res && res.profile) {
+          _writeLocalProfile(res.profile);
+          // 触发一次全局事件，让 UI 可以响应（比如头像刷新）
+          try { window.dispatchEvent(new CustomEvent('fn-profile-updated', { detail: res.profile })); } catch (e) {}
+        }
+      }).catch(function () { /* 远端失败不影响本地展示 */ });
+    }
+    return local;
+  }
+
+  /* 同步写本地 + 异步 PUT 远端 */
+  function saveProfileData(data) {
+    var merged = Object.assign(_readLocalProfile(), data || {});
+    _writeLocalProfile(merged);
+    if (state.token && API_BASE) {
+      api('/api/me/profile', { method: 'PUT', body: merged }).catch(function () {
+        /* 远端暂不可达时静默，下次 save 会重试；极端情况数据只落本地但不丢 */
+      });
+    }
+  }
+
+  /* 头像：getAvatar / saveAvatar 现在是 profile.avatarUrl 的薄封装 */
   function getAvatar() {
-    var email = (state.email || '').toLowerCase();
-    if (!email) return '';
-    try {
-      var all = JSON.parse(localStorage.getItem(LS_AVATAR) || '{}');
-      return all[email] || '';
-    } catch (e) { return ''; }
+    var p = getProfileData();
+    return p.avatarUrl || '';
   }
   function saveAvatar(dataUrl) {
     var email = (state.email || '').toLowerCase();
     if (!email) throw new Error(t('c.errNotLoggedIn'));
-    var all = {};
-    try { all = JSON.parse(localStorage.getItem(LS_AVATAR) || '{}'); } catch (e) {}
-    if (dataUrl) {
-      all[email] = dataUrl;
-    } else {
-      delete all[email];
+    if (dataUrl && dataUrl.length > 260000) {
+      throw new Error(t('c.errAvatarTooLarge') || '头像过大');
     }
-    try {
-      localStorage.setItem(LS_AVATAR, JSON.stringify(all));
-    } catch (e) {
-      throw new Error(t('c.errAvatarTooLarge'));
-    }
+    saveProfileData({ avatarUrl: dataUrl || '' });
   }
 
   /* ---------------- 远端 API ---------------- */
@@ -383,6 +416,16 @@
     } else {
       localStorage.removeItem(LS_REMEMBER);
       localStorage.removeItem(LS_AUTO);
+    }
+    /* 登录/注册成功后，立即从 Worker 拉一次 profile 覆盖本地缓存 ——
+       换设备登录时，Worker 上已有 profile 数据，立刻同步下来 */
+    if (API_BASE) {
+      api('/api/me/profile').then(function (res) {
+        if (res && res.profile) {
+          _writeLocalProfile(res.profile);
+          try { window.dispatchEvent(new CustomEvent('fn-profile-updated', { detail: res.profile })); } catch (e) {}
+        }
+      }).catch(function () { /* 远端暂不可达时静默 */ });
     }
   }
 

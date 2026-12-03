@@ -1493,6 +1493,77 @@ export default {
       const auth = request.headers.get('Authorization') || '';
       const currentUser = await verifySession(auth.replace(/^Bearer\s+/i, ''));
 
+      /* ---- GET /api/me/profile —— 读取当前用户资料（跨设备同步） ---- */
+      if (path === '/api/me/profile' && request.method === 'GET') {
+        if (!currentUser) return error('需要登录', 401);
+        const users = await ghFetch(env, `/repos/${repo}/issues?state=all&labels=users&per_page=100`);
+        const me = users.find(i => i.title === `user:${currentUser}`);
+        if (!me) return error('账号不存在', 404);
+        // 从 body 里找 profile: 行，格式 profile:{...}
+        let profile = {};
+        const body = me.body || '';
+        const pm = /(?:^|\n)profile:(\{[\s\S]*?\})(?=\n|$)/.exec(body);
+        if (pm) {
+          try { profile = JSON.parse(pm[1]); } catch (e) { profile = {}; }
+        }
+        return json({
+          username: currentUser,
+          email: currentUser,  // 注册时用 username 作为登录账号
+          profile: {
+            gender: profile.gender || '',
+            targetSchool: profile.targetSchool || '',
+            targetMajor: profile.targetMajor || '',
+            targetYear: profile.targetYear || '',
+            avatarUrl: profile.avatarUrl || '',
+            preference: profile.preference || ''
+          }
+        });
+      }
+
+      /* ---- PUT /api/me/profile —— 更新当前用户资料（复用 user issue body） ---- */
+      if (path === '/api/me/profile' && request.method === 'PUT') {
+        if (!currentUser) return error('需要登录', 401);
+        const limit = rateLimit(`profile:${currentUser}`, 60 * 1000, 30);  // 每分钟最多 30 次改资料
+        if (!limit.ok) return error(`操作太频繁，请 ${limit.retryAfter} 秒后再试`, 429);
+
+        const raw = await request.json();
+        // 只允许白名单字段，且做长度校验，防止乱塞
+        const allowed = { gender: 32, targetSchool: 64, targetMajor: 64, targetYear: 8, preference: 256, avatarUrl: 400000 };
+        const cleaned = {};
+        for (const k in allowed) {
+          const v = raw[k];
+          if (v === undefined || v === null) continue;
+          const s = String(v).slice(0, allowed[k]);
+          if (s) cleaned[k] = s;
+        }
+        // avatarUrl 额外校验：如果是 dataURL，限制到 200KB（base64 约 26 万字符）
+        if (cleaned.avatarUrl) {
+          if (cleaned.avatarUrl.length > 260000) return error('头像过大，请压缩后再上传', 413);
+          if (!cleaned.avatarUrl.startsWith('data:image/') && !cleaned.avatarUrl.startsWith('https://')) {
+            return error('头像格式不合法', 400);
+          }
+        }
+
+        const users = await ghFetch(env, `/repos/${repo}/issues?state=all&labels=users&per_page=100`);
+        const me = users.find(i => i.title === `user:${currentUser}`);
+        if (!me) return error('账号不存在', 404);
+
+        // 在 user issue body 里替换 / 追加 profile 行，保留 salt: / hash: 行不动
+        let newBody = me.body || '';
+        const profileLine = 'profile:' + JSON.stringify(cleaned);
+        if (/(?:^|\n)profile:\{/.test(newBody)) {
+          newBody = newBody.replace(/(?:^|\n)profile:\{[\s\S]*?\}(?=\n|$)/, '\n' + profileLine);
+        } else {
+          newBody = newBody.replace(/\n?$/, '\n' + profileLine);
+        }
+
+        const updated = await ghFetch(env, `/repos/${repo}/issues/${me.number}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ body: newBody.trim() })
+        });
+        return json({ ok: true, profile: cleaned });
+      }
+
       /* ---- 文章列表 ---- */
       if (path === '/api/posts' && request.method === 'GET') {
         /* 关键修复：扫所有 open issue，靠 user: label 判定文章。

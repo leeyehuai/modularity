@@ -1989,14 +1989,46 @@
   /* ---------------- about ---------------- */
   function renderAbout() {
     renderSidebar('__about');
+    var notesCount = POSTS.length;
     var html = '<div class="article-layout"><article>' +
       '<div class="breadcrumb"><a href="#/">' + t('art.breadcrumbHome') + '</a><span class="sep">/</span><span>' + t('about.breadcrumb') + '</span></div>' +
       '<header class="article-head"><span class="cat-badge">About</span>' +
       '<h1>' + t('about.title') + '</h1>' +
       '<div class="article-meta"><span>' + t('about.subtitle') + '</span><span class="dot"></span>' +
-      '<span>' + POSTS.length + t('about.notesCount') + '</span></div></header>' +
+      '<span id="aboutNotesCount">' + notesCount + t('about.notesCount') + '</span></div></header>' +
       '<div class="prose">' +
-      '<p>' + t('about.p1') + '</p>' +
+
+      /* 建站初衷 */
+      '<h2>' + t('about.h2Origin') + '</h2>' +
+      '<p>' + t('about.originP') + '</p>' +
+
+      /* 能力地图：你能用它做什么 */
+      '<h2>' + t('about.h2Cap') + '</h2>' +
+      '<ul>' +
+      '<li>' + t('about.capNotes') + '</li>' +
+      '<li>' + t('about.capQuiz') + '</li>' +
+      '<li>' + t('about.capAI') + '</li>' +
+      '<li>' + t('about.capWrong') + '</li>' +
+      '<li>' + t('about.capFeed') + '</li>' +
+      '<li>' + t('about.capSync') + '</li>' +
+      '</ul>' +
+
+      /* 覆盖门类 */
+      '<h2>' + t('about.h2Tree') + '</h2>' +
+      '<div class="majors-grid">' +
+        '<div class="major-chip major-chip-gongke"><i data-lucide="zap"></i><span>' + t('major.gongke') + '</span></div>' +
+        '<div class="major-chip major-chip-yingyu"><i data-lucide="languages"></i><span>' + t('major.yingyu') + '</span></div>' +
+        '<div class="major-chip major-chip-shuxue"><i data-lucide="sigma"></i><span>' + t('major.shuxue') + '</span></div>' +
+        '<div class="major-chip major-chip-bianchengyuyan"><i data-lucide="code"></i><span>' + t('major.bianchengyuyan') + '</span></div>' +
+      '</div>' +
+
+      /* 路线图 */
+      '<h2>' + t('about.h2Roadmap') + '</h2>' +
+      '<p>' + t('about.roadmapNow') + '</p>' +
+      '<p>' + t('about.roadmapNext') + '</p>' +
+      '<p>' + t('about.roadmapFuture') + '</p>' +
+
+      /* 技术实现（改名为"背后怎么跑"，放在靠后的位置） */
       '<h2>' + t('about.h2Tech') + '</h2>' +
       '<ul>' +
       '<li>' + t('about.liRoute') + '</li>' +
@@ -2006,17 +2038,14 @@
       '<li>' + t('about.liAI') + '</li>' +
       '<li>' + t('about.liBackend') + '</li>' +
       '</ul>' +
-      '<h2>' + t('about.h2Tree') + '</h2>' +
-      '<div class="majors-grid">' +
-        '<div class="major-chip major-chip-gongke"><i data-lucide="zap"></i><span>' + t('major.gongke') + '</span></div>' +
-        '<div class="major-chip major-chip-yingyu"><i data-lucide="languages"></i><span>' + t('major.yingyu') + '</span></div>' +
-        '<div class="major-chip major-chip-shuxue"><i data-lucide="sigma"></i><span>' + t('major.shuxue') + '</span></div>' +
-        '<div class="major-chip major-chip-bianchengyuyan"><i data-lucide="code"></i><span>' + t('major.bianchengyuyan') + '</span></div>' +
-      '</div>' +
+
+      /* 联系与反馈 */
+      '<h2>' + t('about.h2Contact') + '</h2>' +
+      '<p>' + t('about.contactP') + '</p>' +
+
+      /* 怎么写新文章 */
       '<h2>' + t('about.h2HowTo') + '</h2>' +
       '<p>' + t('about.howToP') + '</p>' +
-      '<h2>' + t('about.h2Content') + '</h2>' +
-      '<p>' + t('about.contentP') + '</p>' +
       '<blockquote><p>' + t('about.quote') + '</p></blockquote>' +
       '</div></article><aside class="toc"></aside></div>';
     el.view.innerHTML = html;
@@ -2024,6 +2053,16 @@
     window.lucide && window.lucide.createIcons({ container: el.view });
     document.title = t('about.docTitle');
     resetScroll();
+
+    /* 异步从 Worker 拉统一计数（内置 + 云端用户文章）覆盖本地 */
+    if (FN && FN.refreshPosts) {
+      FN.refreshPosts().then(function (posts) {
+        if (posts && posts.length && posts.length !== notesCount) {
+          var span = el.view.querySelector('#aboutNotesCount');
+          if (span) span.textContent = posts.length + t('about.notesCount');
+        }
+      }).catch(function () { /* Worker 不可达时保持初始值 */ });
+    }
   }
 
   /* ---------------- 我的主页 ---------------- */
@@ -2035,17 +2074,49 @@
     var stats = FNQuiz && typeof FNQuiz.loadStats === 'function' ? FNQuiz.loadStats() : { done: 0, correct: 0 };
     var acc = stats.done > 0 ? Math.round(stats.correct * 100 / stats.done) : 0;
     var prog = computeProgress();
+    // 读取完整 profile（含新的考研字段）
+    var prof = (FN && FN.getProfileData && FN.getProfileData()) || {};
+    var ts = prof.targetSchool || '', tm = prof.targetMajor || '', ty = prof.targetYear || '';
 
     var avatarHtml = avatar
       ? '<span class="prof-avatar"><img src="' + avatar + '" alt=""></span>'
       : '<span class="prof-avatar prof-avatar-fallback"><i data-lucide="user"></i></span>';
+
+    // 考研倒计时：targetYear 填了 → 算当年 12 月倒数第 2 个周六（考研常规日期）
+    var countdownHtml = '';
+    if (ty && /^\d{4}$/.test(ty)) {
+      try {
+        var examYear = parseInt(ty, 10);
+        // 考研一般在 12 月倒数第二个周末，取 12 月 21 日作近似
+        var examDate = new Date(examYear, 11, 21);
+        var now = new Date(); now.setHours(0, 0, 0, 0);
+        var diff = Math.round((examDate - now) / 86400000);
+        if (diff > 0) {
+          countdownHtml = '<span class="prof-countdown"><i data-lucide="hourglass"></i>' +
+            t('prof.countdown') + ' <b>' + diff + '</b> ' + t('prof.countdownDays') + '</span>';
+        } else if (diff > -60) {
+          countdownHtml = '<span class="prof-countdown prof-countdown-done"><i data-lucide="party-popper"></i>' + t('prof.examPassed') + '</span>';
+        }
+      } catch (e) {}
+    }
+
+    // Hero 区副标题（有考研目标时露出，否则回退默认）
+    var heroSub = '';
+    if (ts || tm || ty) {
+      var chips = [];
+      if (ts) chips.push(esc(ts));
+      if (tm) chips.push(esc(tm));
+      if (ty) chips.push(ty + '届');
+      heroSub = '<p class="prof-hero-goal">' + chips.join(' · ') + '</p>';
+    }
 
     var html = '<div class="profile-page">' +
       '<div class="prof-hero">' +
       avatarHtml +
       '<div class="prof-meta">' +
       '<h1>' + esc(me || t('prof.anonymous')) + '</h1>' +
-      '<p>' + t('prof.sub') + '</p>' +
+      (heroSub || '<p>' + t('prof.sub') + '</p>') +
+      countdownHtml +
       '</div>' +
       '<div class="prof-cta">' +
       '<a class="btn primary" href="#/stats"><i data-lucide="bar-chart-3"></i>' + t('prof.statsBtn') + '</a>' +
@@ -2058,9 +2129,23 @@
       '<div class="kpi-card"><i data-lucide="target"></i><div><b>' + acc + '%</b><span>' + t('prof.kpiAcc') + '</span></div></div>' +
       '<div class="kpi-card"><i data-lucide="flame"></i><div><b>' + prog.streak + '</b><span>' + t('prof.kpiStreak') + '</span></div></div>' +
       '<div class="kpi-card"><i data-lucide="calendar"></i><div><b>' + prog.weekDays + '</b><span>' + t('prof.kpiWeek') + '</span></div></div>' +
-      '</div>' +
+      '</div>';
 
-      '<section class="prof-section">' +
+    // 画像区：有内容才显示（性别 / 偏好 / 考研目标字段）
+    var profFields = [];
+    if (prof.gender) profFields.push('<li><span class="pf-label">' + t('prof.gender') + '</span><span>' + esc(prof.gender) + '</span></li>');
+    if (ts) profFields.push('<li><span class="pf-label">' + t('prof.targetSchool') + '</span><span>' + esc(ts) + '</span></li>');
+    if (tm) profFields.push('<li><span class="pf-label">' + t('prof.targetMajor') + '</span><span>' + esc(tm) + '</span></li>');
+    if (ty) profFields.push('<li><span class="pf-label">' + t('prof.targetYear') + '</span><span>' + esc(ty) + '</span></li>');
+    if (prof.preference) profFields.push('<li><span class="pf-label">' + t('prof.preference') + '</span><span>' + esc(prof.preference) + '</span></li>');
+    if (profFields.length > 0) {
+      html += '<section class="prof-section">' +
+        '<h2><i data-lucide="id-card"></i>' + t('prof.profileSection') + '</h2>' +
+        '<ul class="prof-fields">' + profFields.join('') + '</ul>' +
+        '</section>';
+    }
+
+    html += '<section class="prof-section">' +
       '<h2><i data-lucide="clock"></i>' + t('prof.recentPosts') + '</h2>';
     if (myPostList.length === 0) {
       html += '<div class="prof-empty"><i data-lucide="file-x"></i><p>' + t('prof.noPosts') + '</p>' +
@@ -3022,13 +3107,12 @@
       '      <option value="">' + t('user.genderUnset') + '</option>' +
            genderOpts +
       '    </select>' +
-      '    <label class="ed-label">' + t('user.pfZodiac') + '</label>' +
-      '    <select class="ed-input" id="pfZodiac">' +
-      '      <option value="">' + t('user.genderUnset') + '</option>' +
-      [['白羊座','user.zodiac.aries'],['金牛座','user.zodiac.taurus'],['双子座','user.zodiac.gemini'],['巨蟹座','user.zodiac.cancer'],['狮子座','user.zodiac.leo'],['处女座','user.zodiac.virgo'],['天秤座','user.zodiac.libra'],['天蝎座','user.zodiac.scorpio'],['射手座','user.zodiac.sagittarius'],['摩羯座','user.zodiac.capricorn'],['水瓶座','user.zodiac.aquarius'],['双鱼座','user.zodiac.pisces']].map(function (z) {
-        return '<option value="' + z[0] + '"' + (data.zodiac === z[0] ? ' selected' : '') + '>' + t(z[1]) + '</option>';
-      }).join('') +
-      '    </select>' +
+      '    <label class="ed-label">' + t('user.pfTargetYear') + ' <span class="ed-hint">' + t('user.pfTargetYearHint') + '</span></label>' +
+      '    <input class="ed-input" id="pfTargetYear" maxlength="4" placeholder="' + t('user.pfTargetYearPlaceholder') + '" value="' + esc(data.targetYear || '') + '">' +
+      '    <label class="ed-label">' + t('user.pfTargetSchool') + '</label>' +
+      '    <input class="ed-input" id="pfTargetSchool" maxlength="30" placeholder="' + t('user.pfTargetSchoolPlaceholder') + '" value="' + esc(data.targetSchool || '') + '">' +
+      '    <label class="ed-label">' + t('user.pfTargetMajor') + '</label>' +
+      '    <input class="ed-input" id="pfTargetMajor" maxlength="30" placeholder="' + t('user.pfTargetMajorPlaceholder') + '" value="' + esc(data.targetMajor || '') + '">' +
       '    <label class="ed-label">' + t('user.pfPref') + ' <span class="ed-hint">' + t('user.pfPrefHint') + '</span></label>' +
       '    <input class="ed-input" id="pfPref" maxlength="30" placeholder="' + t('user.pfPrefPlaceholder') + '" value="' + esc(data.preference || '') + '">' +
       '    <hr class="pf-divider">' +
@@ -3191,10 +3275,12 @@
     })();
     $('#pfSave').addEventListener('click', async function () {
       try {
-        /* 1. 保存个人信息 */
+        /* 1. 保存个人信息（远端优先，换设备自动同步） */
         FN.saveProfileData({
           gender: $('#pfGender').value,
-          zodiac: $('#pfZodiac').value,
+          targetYear: $('#pfTargetYear').value.trim(),
+          targetSchool: $('#pfTargetSchool').value.trim(),
+          targetMajor: $('#pfTargetMajor').value.trim(),
           preference: $('#pfPref').value.trim()
         });
         /* 2. 修改昵称（如填了新昵称） */
