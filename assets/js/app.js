@@ -784,7 +784,11 @@
 
     /* 题库与自动测评入口（默认视图 + 浏览全部笔记视图都显示） */
     if (!state.major && state.tag === '全部' && !state.q && window.QUIZ_BANKS) {
-      var qTotal = window.QUIZ_BANKS.reduce(function (n, b) { return n + (b.questions || []).length; }, 0);
+      /* 懒加载前 questions 是空数组，先从 meta.qCount 取；懒加载后自动变成真实数量 */
+      var qTotal = window.QUIZ_BANKS.reduce(function (n, b) {
+        var len = (b.questions || []).length;
+        return n + (len > 0 ? len : (b.qCount || 0));
+      }, 0);
       html += '<a class="quiz-entry-banner" href="#/quiz">' +
         '<span class="qeb-icon">✎</span>' +
         '<span class="qeb-text"><b>' + t('quiz.title') + '</b><em>' + t('quiz.entry', { b: window.QUIZ_BANKS.length, q: qTotal }) + '</em></span>' +

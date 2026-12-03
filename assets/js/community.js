@@ -417,8 +417,8 @@
       localStorage.removeItem(LS_REMEMBER);
       localStorage.removeItem(LS_AUTO);
     }
-    /* 登录/注册成功后，立即从 Worker 拉一次 profile 覆盖本地缓存 ——
-       换设备登录时，Worker 上已有 profile 数据，立刻同步下来 */
+    /* 登录/注册成功后，立即从 Worker 拉一次 profile + quiz-state + read-counts 覆盖本地缓存 ——
+       换设备登录时，Worker 上已有 profile/错题本/统计/阅读数 数据，立刻同步下来 */
     if (API_BASE) {
       api('/api/me/profile').then(function (res) {
         if (res && res.profile) {
@@ -426,6 +426,13 @@
           try { window.dispatchEvent(new CustomEvent('fn-profile-updated', { detail: res.profile })); } catch (e) {}
         }
       }).catch(function () { /* 远端暂不可达时静默 */ });
+      if (window.FNQuiz && typeof window.FNQuiz.syncFromRemote === 'function') {
+        window.FNQuiz.syncFromRemote();
+      }
+      if (window.FNViews && typeof window.FNViews.syncFromRemote === 'function') {
+        window.FNViews.syncFromRemote();
+      }
+      try { window.dispatchEvent(new CustomEvent('fn-session-changed')); } catch (e) {}
     }
   }
 

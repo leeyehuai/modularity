@@ -1564,6 +1564,90 @@ export default {
         return json({ ok: true, profile: cleaned });
       }
 
+      /* ------------- 用户通用状态存储 —— quizState / readCounts 等 -------------
+         复用 user issue body，格式：
+           profile:{...}
+           quizState:{wrong:{...}, stats:{...}}
+           readCounts:{slug1:3, slug2:1}
+         一行一个 JSON 对象。正则统一替换/追加。 */
+
+      function extractLine(body, key) {
+        const re = new RegExp(`(?:^|\\n)${key}:(\\{[\\s\\S]*?\\})(?=\\n|$)`);
+        const m = re.exec(body || '');
+        if (!m) return null;
+        try { return JSON.parse(m[1]); } catch (e) { return null; }
+      }
+      function upsertLine(body, key, jsonObj) {
+        const line = key + ':' + JSON.stringify(jsonObj);
+        const re = new RegExp(`(?:^|\\n)${key}:\\{[\\s\\S]*?\\}(?=\\n|$)`);
+        if (re.test(body || '')) {
+          return body.replace(re, '\n' + line);
+        } else {
+          return (body || '').replace(/\n?$/, '\n' + line);
+        }
+      }
+      async function loadUserState(user, limitKey) {
+        const limit = rateLimit(`${limitKey}:${user}`, 60 * 1000, 60);
+        if (!limit.ok) return { err: `操作太频繁，请 ${limit.retryAfter} 秒后再试`, status: 429 };
+        const users = await ghFetch(env, `/repos/${repo}/issues?state=all&labels=users&per_page=100`);
+        const me = users.find(i => i.title === `user:${user}`);
+        if (!me) return { err: '账号不存在', status: 404 };
+        return { me };
+      }
+
+      /* ---- GET /api/me/quiz-state —— 错题本 + 学习统计 ---- */
+      if (path === '/api/me/quiz-state' && request.method === 'GET') {
+        if (!currentUser) return error('需要登录', 401);
+        const r = await loadUserState(currentUser, 'quiz-state-r');
+        if (r.err) return error(r.err, r.status);
+        const state = extractLine(r.me.body, 'quizState') || { wrong: {}, stats: { done: 0, correct: 0, banks: {} } };
+        return json(state);
+      }
+      /* ---- PUT /api/me/quiz-state —— 覆盖式更新（前端本地是权威副本，定期 sync） ---- */
+      if (path === '/api/me/quiz-state' && request.method === 'PUT') {
+        if (!currentUser) return error('需要登录', 401);
+        const r = await loadUserState(currentUser, 'quiz-state-w');
+        if (r.err) return error(r.err, r.status);
+        const raw = await request.json();
+        if (!raw || typeof raw !== 'object') return error('请求体必须是对象', 400);
+        // 做体积保护：错题本上限 500KB（防止把整个题库塞上来）
+        const serialized = JSON.stringify(raw);
+        if (serialized.length > 500000) return error('状态过大，请稍后重试', 413);
+        const newBody = upsertLine(r.me.body, 'quizState', raw);
+        await ghFetch(env, `/repos/${repo}/issues/${r.me.number}`, {
+          method: 'PATCH', body: JSON.stringify({ body: newBody.trim() })
+        });
+        return json({ ok: true });
+      }
+
+      /* ---- GET /api/me/read-counts —— 文章阅读计数 ---- */
+      if (path === '/api/me/read-counts' && request.method === 'GET') {
+        if (!currentUser) return error('需要登录', 401);
+        const r = await loadUserState(currentUser, 'read-counts-r');
+        if (r.err) return error(r.err, r.status);
+        const rc = extractLine(r.me.body, 'readCounts') || {};
+        return json(rc);
+      }
+      /* ---- PUT /api/me/read-counts —— 增量合并（前端每次 +1，发当前全量上来，后端 merge 取 max） ---- */
+      if (path === '/api/me/read-counts' && request.method === 'PUT') {
+        if (!currentUser) return error('需要登录', 401);
+        const r = await loadUserState(currentUser, 'read-counts-w');
+        if (r.err) return error(r.err, r.status);
+        const raw = await request.json();
+        if (!raw || typeof raw !== 'object') return error('请求体必须是对象', 400);
+        if (JSON.stringify(raw).length > 100000) return error('计数过大', 413);
+        const existing = extractLine(r.me.body, 'readCounts') || {};
+        const merged = {};
+        for (const k of new Set([...Object.keys(existing), ...Object.keys(raw)])) {
+          merged[k] = Math.max(Number(existing[k]) || 0, Number(raw[k]) || 0);
+        }
+        const newBody = upsertLine(r.me.body, 'readCounts', merged);
+        await ghFetch(env, `/repos/${repo}/issues/${r.me.number}`, {
+          method: 'PATCH', body: JSON.stringify({ body: newBody.trim() })
+        });
+        return json({ ok: true, merged });
+      }
+
       /* ---- 文章列表 ---- */
       if (path === '/api/posts' && request.method === 'GET') {
         /* 关键修复：扫所有 open issue，靠 user: label 判定文章。

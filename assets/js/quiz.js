@@ -30,21 +30,103 @@
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
 
-  function loadWrong() {
-    try { var o = JSON.parse(localStorage.getItem(LS_WRONG) || '{}'); return (o && typeof o === 'object') ? o : {}; }
-    catch (e) { return {}; }
-  }
-  function saveWrong(o) { try { localStorage.setItem(LS_WRONG, JSON.stringify(o)); } catch (e) {} }
-  function clearWrong() { try { localStorage.removeItem(LS_WRONG); } catch (e) {} }
-
-  function loadStats() {
+  /* 错题本 + 统计 —— 远端优先 / 本地降级
+   * 和 profile 同一套策略：
+   *   - load: 同步返回 localStorage 缓存，后台异步拉 Worker 覆盖
+   *   - save: 先写 localStorage，再异步 PUT 远端
+   *   - 登录时自动触发一次 Worker → 本地同步（换设备无缝）
+   */
+  var _stateCache = null;  // 当前内存中的完整 quizState
+  function _readLocalState() {
     try {
-      var o = JSON.parse(localStorage.getItem(LS_STATS) || '{}');
-      if (o && typeof o === 'object' && typeof o.done === 'number' && typeof o.correct === 'number') return o;
-    } catch (e) {}
-    return { done: 0, correct: 0 };
+      var w = JSON.parse(localStorage.getItem(LS_WRONG) || '{}');
+      var s = JSON.parse(localStorage.getItem(LS_STATS) || '{}');
+      if (typeof w !== 'object' || w === null) w = {};
+      if (!s || typeof s.done !== 'number') s = { done: 0, correct: 0, banks: {} };
+      if (!s.banks) s.banks = {};
+      return { wrong: w, stats: s };
+    } catch (e) { return { wrong: {}, stats: { done: 0, correct: 0, banks: {} } }; }
   }
-  function saveStats(o) { try { localStorage.setItem(LS_STATS, JSON.stringify(o)); } catch (e) {} }
+  function _writeLocalState(st) {
+    try { localStorage.setItem(LS_WRONG, JSON.stringify(st.wrong || {})); } catch (e) {}
+    try { localStorage.setItem(LS_STATS, JSON.stringify(st.stats || {})); } catch (e) {}
+  }
+  function _getApiToken() {
+    try {
+      var state = window.FN_STATE || null;
+      if (state && state.token) return state.token;
+      return localStorage.getItem('fn-token') || '';
+    } catch (e) { return ''; }
+  }
+  function _syncFromRemote() {
+    // 登录态才拉，静默失败不影响本地
+    var token = _getApiToken();
+    if (!token || !API_BASE) return;
+    fetch(API_BASE.replace(/\/$/, '') + '/api/me/quiz-state', {
+      headers: { 'Authorization': 'Bearer ' + token }
+    }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (d && (d.wrong || d.stats)) {
+          _stateCache = { wrong: d.wrong || {}, stats: d.stats || { done: 0, correct: 0, banks: {} } };
+          _writeLocalState(_stateCache);
+        }
+      }).catch(function () {});
+  }
+  function _syncToRemote(st) {
+    var token = _getApiToken();
+    if (!token || !API_BASE) return;
+    // 节流：每次保存不触发即时 PUT，攒 2 秒再统一发一次（session 结束/页面卸载再 flush 一次）
+    if (_syncTimer) clearTimeout(_syncTimer);
+    _syncTimer = setTimeout(function () {
+      fetch(API_BASE.replace(/\/$/, '') + '/api/me/quiz-state', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+        body: JSON.stringify(st)
+      }).catch(function () {});
+      _syncTimer = null;
+    }, 2000);
+  }
+  var _syncTimer = null;
+
+  /* 对外四个接口（签名不变，内部走 cache + 远端） */
+  function loadWrong() {
+    if (!_stateCache) { _stateCache = _readLocalState(); _syncFromRemote(); }
+    return _stateCache.wrong || {};
+  }
+  function saveWrong(o) {
+    if (!_stateCache) _stateCache = _readLocalState();
+    _stateCache.wrong = o || {};
+    _writeLocalState(_stateCache);
+    _syncToRemote(_stateCache);
+  }
+  function clearWrong() {
+    if (!_stateCache) _stateCache = _readLocalState();
+    _stateCache.wrong = {};
+    _writeLocalState(_stateCache);
+    _syncToRemote(_stateCache);
+  }
+  function loadStats() {
+    if (!_stateCache) { _stateCache = _readLocalState(); _syncFromRemote(); }
+    var s = _stateCache.stats || { done: 0, correct: 0, banks: {} };
+    if (typeof s.done !== 'number') s = { done: 0, correct: 0, banks: {} };
+    if (!s.banks) s.banks = {};
+    return s;
+  }
+  function saveStats(o) {
+    if (!_stateCache) _stateCache = _readLocalState();
+    _stateCache.stats = o || {};
+    _writeLocalState(_stateCache);
+    _syncToRemote(_stateCache);
+  }
+
+  /* 页面卸载时 flush 一次同步队列，避免攒了 2 秒还没发 */
+  if (!window.__quizBeforeUnloadHookInstalled) {
+    window.addEventListener('beforeunload', function () {
+      if (_syncTimer) { clearTimeout(_syncTimer); _syncTimer = null; }
+      if (_stateCache) _syncToRemote(_stateCache);
+    });
+    window.__quizBeforeUnloadHookInstalled = true;
+  }
 
   function allQuestions() {
     var out = [];
@@ -487,9 +569,27 @@
     $('#quizHome', view).addEventListener('click', function () { session = null; renderHome(view); });
   }
 
-  /* 暴露给 app.js 路由 */
+  /* 暴露给 app.js 路由 + community.js 登录后调用 */
   window.FNQuiz = {
-    mount: function (view) { renderHome(view); },
-    wrongCount: function () { return Object.keys(loadWrong()).length; }
+    mount: function (view) {
+      /* 懒加载：进 quiz 页时按科目加载完整题库（4 份并行 ~120KB gzip） */
+      if (window.loadAllQuizBanks) {
+        window.loadAllQuizBanks().then(function () { renderHome(view); })
+          .catch(function (err) {
+            console.error('[quiz] 题库加载失败', err);
+            renderHome(view);
+          });
+      } else {
+        renderHome(view);
+      }
+    },
+    wrongCount: function () { return Object.keys(loadWrong()).length; },
+    /* 登录/换设备后主动拉远端覆盖本地（换设备无缝） */
+    syncFromRemote: function () {
+      _stateCache = null;  // 清空缓存，下次 load 会先拉 Worker
+      _syncFromRemote();
+    },
+    /* 远端同步节流计时器（测试用 / 手动 flush） */
+    flushRemoteSync: function () { if (_stateCache) _syncToRemote(_stateCache); }
   };
 })();
