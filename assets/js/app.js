@@ -1907,7 +1907,8 @@
       }
       bar.hidden = false;
     } else {
-      if (bar) bar.hidden = true;
+      /* 直接移除，避免任何 CSS 覆盖导致提示条残留 */
+      if (bar) bar.remove();
     }
   }
 
@@ -3121,12 +3122,10 @@
       var n = document.getElementById(id);
       if (n) n.remove();
     });
-    /* 离开文章页时退出专注阅读，避免顶部「专注阅读中」条残留 */
-    if (document.documentElement.getAttribute('data-reader-mode') === 'focus') {
-      document.documentElement.setAttribute('data-reader-mode', '');
-      var fxBar = document.getElementById('focusExitBar');
-      if (fxBar) fxBar.remove();
-    }
+    /* 离开文章页时退出专注阅读，无条件清理提示条，避免状态残留 */
+    document.documentElement.setAttribute('data-reader-mode', '');
+    var fxBar = document.getElementById('focusExitBar');
+    if (fxBar) fxBar.remove();
     var hash = location.hash.replace(/^#/, '') || '/';
     closeMenu();
     updateMobileTab(hash);
