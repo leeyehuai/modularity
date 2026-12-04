@@ -29,6 +29,10 @@
   var splash = document.getElementById('splash');
   if (!splash) return;
 
+  /* 动画定时器集合：点击“跳过”时全部取消，避免动画残留 */
+  var timers = [];
+  var dismissed = false;
+
   function readSession() {
     try {
       var token = localStorage.getItem('fn-token') || '';
@@ -37,20 +41,30 @@
     } catch (e) { return false; }
   }
 
-  function dismiss() {
+  function dismiss(skipped) {
+    if (dismissed) return;
+    dismissed = true;
+    timers.forEach(function (id) { clearTimeout(id); });
+    timers.length = 0;
     markShown();
-    splash.classList.add('splash-out');
+    splash.classList.add(skipped ? 'splash-skip-out' : 'splash-out');
     setTimeout(function () {
       if (splash.parentNode) splash.parentNode.removeChild(splash);
-    }, 500);
+    }, skipped ? 240 : 500);
+  }
+
+  /* 跳过按钮：不想看动画、或动画卡住时点击即可立刻进入 */
+  var skipBtn = document.getElementById('splashSkip');
+  if (skipBtn) {
+    skipBtn.addEventListener('click', function () { dismiss(true); });
   }
 
   /* 拼合 0.95s + 停 0.9s → 路由切换 */
-  setTimeout(function () {
+  timers.push(setTimeout(function () {
     splash.classList.add('splash-settled');
-  }, 950);
+  }, 950));
 
-  setTimeout(function () {
-    dismiss();
-  }, 1850);
+  timers.push(setTimeout(function () {
+    dismiss(false);
+  }, 1850));
 })();

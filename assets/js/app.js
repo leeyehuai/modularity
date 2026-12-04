@@ -4270,6 +4270,10 @@
   setFs(loadFs());
   route();
   initNetStatus();
+  /* 跨设备数据同步完成后刷新通知角标（打卡/回收站等下次渲染自然生效） */
+  window.addEventListener('fn-userdata-updated', function () {
+    try { syncNotifyBadge(); } catch (e) {}
+  });
   setTimeout(maybeShowOnboarding, 800);
 
   /* ---------------- 跨设备同步提示条 ---------------- */

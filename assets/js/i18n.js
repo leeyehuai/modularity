@@ -710,6 +710,7 @@
 
       /* 封面 */
       'splash.waking': '正在唤醒模块',
+      'splash.skip': '跳过',
 
       /* 登录 / 注册页 */
       'auth.title': '登录 / 注册 · 模块学习',
@@ -1819,6 +1820,7 @@
 
       /* Splash */
       'splash.waking': 'Waking up modules…',
+      'splash.skip': 'Skip',
 
       /* Auth page */
       'auth.title': 'Sign in / Sign up · MODULARITY',
