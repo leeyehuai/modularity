@@ -1739,18 +1739,21 @@ export default {
         for (const d of VOCAB_DECKS) {
           const p = obj[d];
           if (!p || typeof p !== 'object') continue;
-          const cleared = Math.max(0, Math.min(2000, Math.floor(Number(p.cleared) || 0)));
+          /* 新字段 mastered（已掌握词数）；兼容旧字段 cleared（通关关数 × 10 词） */
+          let mastered = Number(p.mastered);
+          if (!Number.isFinite(mastered)) mastered = (Number(p.cleared) || 0) * 10;
+          mastered = Math.max(0, Math.min(20000, Math.floor(mastered)));
           const stars = {};
           if (p.stars && typeof p.stars === 'object') {
             for (const k of Object.keys(p.stars)) {
-              const lv = Number(k);
+              const key = k.indexOf(':') !== -1 ? k : ('10:' + k);
               const s = Math.floor(Number(p.stars[k]) || 0);
-              if (!Number.isInteger(lv) || lv < 1 || lv > 2000) continue;
+              if (!/^\d{1,3}:\d{1,4}$/.test(key)) continue;
               if (s <= 0) continue;
-              stars[lv] = Math.min(3, s);
+              stars[key] = Math.min(3, s);
             }
           }
-          out[d] = { cleared, stars };
+          out[d] = { mastered, stars };
         }
         return out;
       }
@@ -1760,7 +1763,7 @@ export default {
           const A = (a && a[d]) || null;
           const B = (b && b[d]) || null;
           if (!A && !B) continue;
-          const cleared = Math.max((A && A.cleared) || 0, (B && B.cleared) || 0);
+          const mastered = Math.max((A && A.mastered) || 0, (B && B.mastered) || 0);
           const stars = {};
           const sa = (A && A.stars) || {};
           const sb = (B && B.stars) || {};
@@ -1768,7 +1771,7 @@ export default {
             const s = Math.max(Number(sa[k]) || 0, Number(sb[k]) || 0);
             if (s > 0) stars[k] = Math.min(3, s);
           }
-          out[d] = { cleared, stars };
+          out[d] = { mastered: Math.min(20000, mastered), stars };
         }
         return out;
       }
