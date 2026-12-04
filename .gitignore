@@ -1,6 +1,11 @@
 # ---- Cloudflare Worker 后端（走 wrangler 部署，不上传 Pages） ----
 worker/
 
+# ---- 备份（全栈独立快照，不进部署仓库） ----
+BACKUP*/
+_backup*/
+*.zip
+
 # ---- 题库原始资料（PDF/TXT，只本地保留，不进部署仓库） ----
 quiz-source/
 

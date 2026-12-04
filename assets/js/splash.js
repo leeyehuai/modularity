@@ -51,12 +51,6 @@
   }, 950);
 
   setTimeout(function () {
-    if (/[?&]guest=1/.test(location.search)) { dismiss(); return; }
-    if (!readSession()) {
-      markShown();
-      window.location.replace('auth.html');
-      return;
-    }
     dismiss();
   }, 1850);
 })();

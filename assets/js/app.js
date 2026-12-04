@@ -245,7 +245,7 @@
   function renderRelated(post, list) {
     var box = document.getElementById('relatedBlock');
     if (!box) return;
-    var canEdit = !!(FN && FN.isLoggedIn && FN.isLoggedIn()) && !/[?&]guest=1/.test(location.search);
+    var canEdit = !!(FN && FN.isLoggedIn && FN.isLoggedIn());
     var chips = list && list.length
       ? list.map(relatedChip).join('')
       : '<span class="note-rel-empty">' + t('note.relatedEmpty') + '</span>';
@@ -2710,13 +2710,9 @@
     });
   }
 
-  /* 游客模式：URL 带 ?guest=1，只允许浏览，不能编辑 */
-  function isGuest() { return /[?&]guest=1/.test(location.search); }
-  function guestBlockToast() {
-    showSyncToast(t('toast.guestBlock'), t('toast.guestLogin'), function () {
-      window.location.href = 'auth.html';
-    });
-  }
+  /* 演示模式：游客模式已禁用，所有人都是"已登录"状态 */
+  function isGuest() { return false; }
+  function guestBlockToast() {}
 
   var writeBtn = document.getElementById('writeBtn');
   if (writeBtn && FN) {
