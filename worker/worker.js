@@ -1731,6 +1731,74 @@ export default {
         return json({ ok: true, merged });
       }
 
+      /* ---- 背单词闯关进度 ---- */
+      const VOCAB_DECKS = ['cet4', 'cet6', 'kaoyan'];
+      function sanitizeVocabState(obj) {
+        const out = {};
+        if (!obj || typeof obj !== 'object') return out;
+        for (const d of VOCAB_DECKS) {
+          const p = obj[d];
+          if (!p || typeof p !== 'object') continue;
+          const cleared = Math.max(0, Math.min(2000, Math.floor(Number(p.cleared) || 0)));
+          const stars = {};
+          if (p.stars && typeof p.stars === 'object') {
+            for (const k of Object.keys(p.stars)) {
+              const lv = Number(k);
+              const s = Math.floor(Number(p.stars[k]) || 0);
+              if (!Number.isInteger(lv) || lv < 1 || lv > 2000) continue;
+              if (s <= 0) continue;
+              stars[lv] = Math.min(3, s);
+            }
+          }
+          out[d] = { cleared, stars };
+        }
+        return out;
+      }
+      function mergeVocabState(a, b) {
+        const out = {};
+        for (const d of VOCAB_DECKS) {
+          const A = (a && a[d]) || null;
+          const B = (b && b[d]) || null;
+          if (!A && !B) continue;
+          const cleared = Math.max((A && A.cleared) || 0, (B && B.cleared) || 0);
+          const stars = {};
+          const sa = (A && A.stars) || {};
+          const sb = (B && B.stars) || {};
+          for (const k of new Set([...Object.keys(sa), ...Object.keys(sb)])) {
+            const s = Math.max(Number(sa[k]) || 0, Number(sb[k]) || 0);
+            if (s > 0) stars[k] = Math.min(3, s);
+          }
+          out[d] = { cleared, stars };
+        }
+        return out;
+      }
+
+      /* GET /api/me/vocab-state —— 只返回当前登录用户自己的闯关进度 */
+      if (path === '/api/me/vocab-state' && request.method === 'GET') {
+        if (!currentUser) return error('需要登录', 401);
+        const r = await loadUserState(currentUser, 'vocab-state-r');
+        if (r.err) return error(r.err, r.status);
+        const state = sanitizeVocabState(extractLine(r.me.body, 'vocabState') || {});
+        return json(state);
+      }
+      /* PUT /api/me/vocab-state —— 与云端取 max 合并，避免多设备互相覆盖 */
+      if (path === '/api/me/vocab-state' && request.method === 'PUT') {
+        if (!currentUser) return error('需要登录', 401);
+        const r = await loadUserState(currentUser, 'vocab-state-w');
+        if (r.err) return error(r.err, r.status);
+        const raw = await request.json();
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return error('请求体必须是对象', 400);
+        if (JSON.stringify(raw).length > 200000) return error('进度数据过大', 413);
+        const incoming = sanitizeVocabState(raw);
+        const existing = sanitizeVocabState(extractLine(r.me.body, 'vocabState') || {});
+        const merged = mergeVocabState(existing, incoming);
+        const newBody = upsertLine(r.me.body, 'vocabState', merged);
+        await ghFetch(env, `/repos/${repo}/issues/${r.me.number}`, {
+          method: 'PATCH', body: JSON.stringify({ body: newBody.trim() })
+        });
+        return json({ ok: true, merged });
+      }
+
       /* ---- 文章列表 ---- */
       if (path === '/api/posts' && request.method === 'GET') {
         /* 关键修复：扫所有 open issue，靠 user: label 判定文章。

@@ -433,6 +433,9 @@
       if (window.FNQuiz && typeof window.FNQuiz.syncFromRemote === 'function') {
         window.FNQuiz.syncFromRemote();
       }
+      if (window.FNVocab && typeof window.FNVocab.syncFromRemote === 'function') {
+        window.FNVocab.syncFromRemote();
+      }
       if (window.FNViews && typeof window.FNViews.syncFromRemote === 'function') {
         window.FNViews.syncFromRemote();
       }
@@ -1793,6 +1796,9 @@
     fetchReactions: fetchReactions,
     toggleReaction: toggleReaction,
     fetchMyReactions: fetchMyReactions,
+    /* 背单词闯关进度（只读写当前登录用户自己的存储） */
+    getVocabState: function () { return api('/api/me/vocab-state'); },
+    saveVocabState: function (state) { return api('/api/me/vocab-state', { method: 'PUT', body: state }); },
     /* 管理员后台 */
     fetchAdminMe: fetchAdminMe,
     fetchAdminComments: fetchAdminComments,

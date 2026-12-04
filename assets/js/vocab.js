@@ -73,12 +73,43 @@
     });
   }
 
-  /* ---------------- 进度存储 ---------------- */
-  function loadProgress() {
+  /* ---------------- 进度存储（登录用户按账号隔离） ---------------- */
+  var LS_USER_PREFIX = LS_PROGRESS + ':u:';
+
+  function loggedName() {
+    var FN = window.FNCommunity;
+    if (!FN || typeof FN.isLoggedIn !== 'function' || !FN.isLoggedIn()) return '';
+    var n = FN.currentName ? String(FN.currentName() || '') : '';
+    return (n && n !== '游客') ? n : '';
+  }
+
+  function progressKey() {
+    var name = loggedName();
+    return name ? (LS_USER_PREFIX + name.toLowerCase()) : LS_PROGRESS;
+  }
+
+  /* 登录后首次使用：把旧的匿名进度迁移到当前账号（只迁移一次，避免账号间串数据） */
+  function migrateLegacyProgress() {
+    var key = progressKey();
+    if (key === LS_PROGRESS) return;
     try {
-      var o = JSON.parse(localStorage.getItem(LS_PROGRESS) || '{}');
+      if (localStorage.getItem(key)) return;
+      var legacy = localStorage.getItem(LS_PROGRESS);
+      if (!legacy) return;
+      localStorage.setItem(key, legacy);
+      localStorage.removeItem(LS_PROGRESS);
+    } catch (e) {}
+  }
+
+  function loadProgress() {
+    migrateLegacyProgress();
+    try {
+      var o = JSON.parse(localStorage.getItem(progressKey()) || '{}');
       return (o && typeof o === 'object') ? o : {};
     } catch (e) { return {}; }
+  }
+  function saveAllProgress(all) {
+    try { localStorage.setItem(progressKey(), JSON.stringify(all)); } catch (e) {}
   }
   function deckProgress(id) {
     var p = loadProgress()[id];
@@ -90,7 +121,120 @@
   function saveDeckProgress(id, p) {
     var all = loadProgress();
     all[id] = p;
-    try { localStorage.setItem(LS_PROGRESS, JSON.stringify(all)); } catch (e) {}
+    saveAllProgress(all);
+    pushProgressSoon(false);
+  }
+
+  /* ---------------- 云端同步（仅当前登录账号自己的进度） ---------------- */
+  var lastPullAt = 0;
+  var pulling = null;
+  var pushing = false;
+  var pushPending = false;
+  var pushTimer = null;
+
+  function canSync() {
+    var FN = window.FNCommunity;
+    return !!(FN && typeof FN.isLoggedIn === 'function' && FN.isLoggedIn() &&
+      typeof FN.getVocabState === 'function' && typeof FN.saveVocabState === 'function');
+  }
+
+  function sanitizeForSync(raw) {
+    var out = {};
+    DECKS.forEach(function (d) {
+      var p = raw && raw[d.id];
+      if (!p || typeof p !== 'object') return;
+      var total = levelTotal(d);
+      var cleared = Math.max(0, Math.min(total, Math.floor(Number(p.cleared) || 0)));
+      var stars = {};
+      if (p.stars && typeof p.stars === 'object') {
+        Object.keys(p.stars).forEach(function (k) {
+          var lv = Number(k);
+          var s = Math.floor(Number(p.stars[k]) || 0);
+          if (!Number.isInteger(lv) || lv < 1 || lv > total || s <= 0) return;
+          stars[lv] = Math.min(3, s);
+        });
+      }
+      out[d.id] = { cleared: cleared, stars: stars };
+    });
+    return out;
+  }
+
+  function mergeProgress(a, b) {
+    var out = {};
+    DECKS.forEach(function (d) {
+      var A = a && a[d.id];
+      var B = b && b[d.id];
+      if (!A && !B) return;
+      var cleared = Math.max((A && A.cleared) || 0, (B && B.cleared) || 0);
+      var stars = {};
+      var sa = (A && A.stars) || {};
+      var sb = (B && B.stars) || {};
+      Object.keys(sa).concat(Object.keys(sb)).forEach(function (k) {
+        var s = Math.max(Number(sa[k]) || 0, Number(sb[k]) || 0);
+        if (s > 0) stars[k] = Math.min(3, s);
+      });
+      out[d.id] = { cleared: Math.min(cleared, levelTotal(d)), stars: stars };
+    });
+    return out;
+  }
+
+  function pullProgress() {
+    if (!canSync()) return Promise.resolve();
+    if (pulling) return pulling;
+    pulling = window.FNCommunity.getVocabState().then(function (remote) {
+      var local = sanitizeForSync(loadProgress());
+      var remoteSafe = sanitizeForSync(remote);
+      var merged = mergeProgress(local, remoteSafe);
+      if (JSON.stringify(merged) !== JSON.stringify(local)) {
+        saveAllProgress(merged);
+        refreshCurrent();
+      }
+      /* 云端还没有或落后于本地时，把合并后的进度推上去 */
+      if (JSON.stringify(merged) !== JSON.stringify(remoteSafe)) {
+        pushProgressSoon(true);
+      }
+    }).catch(function () {
+      /* 网络不可用时继续使用本地进度 */
+    }).then(function () { pulling = null; });
+    return pulling;
+  }
+
+  function pushProgressSoon(immediate) {
+    if (!canSync()) return;
+    if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
+    function run() {
+      if (pushing) { pushPending = true; return; }
+      pushing = true;
+      var state = sanitizeForSync(loadProgress());
+      window.FNCommunity.saveVocabState(state).catch(function () {
+        /* 静默失败，等下次进度变化或登录时再同步 */
+      }).then(function () {
+        pushing = false;
+        if (pushPending) { pushPending = false; pushProgressSoon(true); }
+      });
+    }
+    if (immediate) run(); else pushTimer = setTimeout(run, 600);
+  }
+
+  function maybePull() {
+    if (!canSync()) return;
+    if (Date.now() - lastPullAt < 20000) return;
+    lastPullAt = Date.now();
+    pullProgress();
+  }
+
+  var lastView = null;
+
+  function refreshCurrent() {
+    if (!lastView || !document.body.contains(lastView)) return;
+    var h = location.hash.replace(/^#/, '');
+    if (!/^\/vocab(\/|$)/.test(h)) return;
+    var seg = h.replace(/^\/vocab\/?/, '').split('?')[0].split('/');
+    if (seg[1]) return; /* 答题过程中不打断 */
+    var y = window.scrollY || 0;
+    mount(lastView, h);
+    /* 合并云端进度后重绘，保持原来的滚动位置 */
+    if (window.scrollTo) window.scrollTo(0, y);
   }
 
   function starsOf(correct) {
@@ -398,6 +542,8 @@
 
   /* ---------------- 入口 ---------------- */
   function mount(view, hash) {
+    lastView = view;
+    maybePull();
     var rest = String(hash || '').replace(/^\/vocab\/?/, '');
     var query = '';
     var qi = rest.indexOf('?');
@@ -412,5 +558,12 @@
     renderHome(view);
   }
 
-  window.FNVocab = { mount: mount };
+  window.FNVocab = {
+    mount: mount,
+    /* 登录后由 community.js 调用：立刻拉取当前账号的云端进度 */
+    syncFromRemote: function () {
+      lastPullAt = 0;
+      pullProgress();
+    }
+  };
 })();
