@@ -1996,6 +1996,43 @@ export default {
         return json({ staticCommit, postsMaxAt, now: Date.now() });
       }
 
+      /* ---- 意见箱：提交反馈（游客/登录均可，限流防刷） ---- */
+      if (path === '/api/feedback' && request.method === 'POST') {
+        const fmin = rateLimit(`feedback:min:${ip}`, 60 * 1000, 3);
+        if (!fmin.ok) return error(`提交太频繁，请 ${fmin.retryAfter} 秒后再试`, 429);
+        const fDayKey = currentUser ? `feedback-user:${currentUser}` : `feedback-ip:${ip}`;
+        const fDayLimit = currentUser ? 5 : 2;
+        const fday = await kvDailyLimit(env, fDayKey, fDayLimit);
+        if (!fday.ok) return error(`今日反馈次数已用完（${fDayLimit}次/天），明天再来吧`, 429);
+
+        let fb;
+        try { fb = await request.json(); } catch (e) { return error('请求体不是合法 JSON'); }
+        const FB_TYPES = { suggestion: '功能建议', bug: '问题反馈', content: '内容纠错', other: '其他' };
+        const fbType = FB_TYPES[fb.type] ? fb.type : '';
+        const fbText = String(fb.text || '').trim().slice(0, 2000);
+        const fbContact = String(fb.contact || '').trim().slice(0, 120);
+        if (!fbType) return error('请选择反馈类型');
+        if (fbText.length < 5) return error('反馈内容太短，请至少写 5 个字');
+
+        const meta = {
+          kind: 'feedback', type: fbType,
+          user: currentUser || '匿名',
+          contact: fbContact,
+          at: Date.now()
+        };
+        /* 只用 feedback 标签：避免 user: 标签让反馈被当成文章扫进 /api/posts */
+        await ensureLabels(env, repo, ['feedback']);
+        const issue = await ghFetch(env, `/repos/${repo}/issues`, {
+          method: 'POST',
+          body: JSON.stringify({
+            title: `feedback: ${FB_TYPES[fbType]} · ${currentUser || '匿名'}`,
+            body: JSON.stringify(meta) + '\n\n' + fbText,
+            labels: ['feedback']
+          })
+        });
+        return json({ ok: true, number: issue.number });
+      }
+
       /* ---- 发文（已登录，加写限流防灌水） ---- */
       if (path === '/api/posts' && request.method === 'POST') {
         if (!currentUser) return error('请先登录', 401);
@@ -2895,6 +2932,38 @@ export default {
           budget: budget,
           remaining: Math.max(0, budget - total)
         });
+      }
+
+      /* 管理员专用：意见箱列表（未处理） */
+      if (path === '/api/admin/feedback' && request.method === 'GET') {
+        if (!isAdmin) return error('需要管理员权限', 403);
+        const issues = await ghFetch(env, `/repos/${repo}/issues?state=open&labels=feedback&per_page=100&sort=created&direction=desc`);
+        const items = (issues || []).map(i => {
+          const body = String(i.body || '');
+          const lines = body.split('\n');
+          let meta = {};
+          try { meta = JSON.parse(lines[0] || '{}'); } catch (e) { meta = {}; }
+          return {
+            number: i.number,
+            type: meta.type || 'other',
+            user: meta.user || '匿名',
+            contact: meta.contact || '',
+            at: meta.at || new Date(i.created_at).getTime(),
+            text: lines.slice(2).join('\n').trim()
+          };
+        });
+        return json({ items });
+      }
+
+      /* 管理员专用：标记反馈已处理（关闭 issue） */
+      let fbm;
+      if ((fbm = path.match(/^\/api\/admin\/feedback\/(\d+)\/close$/)) && request.method === 'POST') {
+        if (!isAdmin) return error('需要管理员权限', 403);
+        await ghFetch(env, `/repos/${repo}/issues/${fbm[1]}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ state: 'closed' })
+        });
+        return json({ ok: true });
       }
 
       /* 管理员专用：学习圈动态列表（与公开 /api/feed 同逻辑，但可做管理动作） */

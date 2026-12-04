@@ -1487,6 +1487,24 @@
     return await api('/api/admin/ai-usage');
   }
 
+  /* 提交意见箱反馈（游客也可提交，无需登录） */
+  async function sendFeedback(payload) {
+    return await api('/api/feedback', { method: 'POST', body: payload });
+  }
+
+  /* 管理员：拉未处理的反馈列表 */
+  async function fetchAdminFeedback() {
+    if (!API_BASE || !state.token) throw new Error('need-login');
+    var data = await api('/api/admin/feedback');
+    return (data && data.items) || [];
+  }
+
+  /* 管理员：把某条反馈标记为已处理（关闭 issue） */
+  async function adminCloseFeedback(number) {
+    if (!API_BASE || !state.token) throw new Error('need-login');
+    await api('/api/admin/feedback/' + number + '/close', { method: 'POST' });
+  }
+
   /* 管理员软删除文章（加 trashed label + state=closed，可恢复） */
   async function adminTrashPost(post) {
     if (!API_BASE || !state.token) throw new Error('need-login');
@@ -1780,6 +1798,9 @@
     fetchAdminComments: fetchAdminComments,
     fetchAdminStats: fetchAdminStats,
     fetchAdminAiUsage: fetchAdminAiUsage,
+    sendFeedback: sendFeedback,
+    fetchAdminFeedback: fetchAdminFeedback,
+    adminCloseFeedback: adminCloseFeedback,
     adminDeletePost: adminDeletePost,
     adminDeleteComment: adminDeleteComment,
     fetchAdminFeed: fetchAdminFeed,

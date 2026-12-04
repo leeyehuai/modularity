@@ -453,7 +453,7 @@
   var MAJOR_ICON = {
     '工科': 'zap', '英语': 'languages', '数学': 'sigma', '编程语言': 'code'
   };
-  var NAV_ICONS = { home: 'home', quiz: 'clipboard-list', feed: 'sparkles', resources: 'folder-open', about: 'info', guide: 'compass' };
+  var NAV_ICONS = { home: 'home', quiz: 'clipboard-list', feed: 'sparkles', resources: 'folder-open', feedback: 'mail', about: 'info', guide: 'compass' };
 
   /* 默认全展开（fresh start），让用户一眼看到所有笔记 */
   function defaultMajorOpen() {
@@ -527,6 +527,7 @@
       navBtn(activeSlug === '__quiz' ? ' active' : '', '#/quiz', NAV_ICONS.quiz, t('side.quiz')) +
       navBtn(activeSlug === '__feed' ? ' active' : '', '#/feed', NAV_ICONS.feed, t('side.feed')) +
       navBtn(activeSlug === '__resources' ? ' active' : '', '#/resources', NAV_ICONS.resources, t('side.resources')) +
+      navBtn(activeSlug === '__feedback' ? ' active' : '', '#/feedback', NAV_ICONS.feedback, t('side.feedback')) +
       navBtn(activeSlug === '__about' ? ' active' : '', '#/about', NAV_ICONS.about, t('side.about')) + '</div>';
 
     /* 折叠/展开：默认全展开，保留用户手动折叠 */
@@ -2114,6 +2115,7 @@
       ['guide-res', '资料共享'],
       ['guide-me', '个人中心与统计'],
       ['guide-sync', '账号、同步与离线'],
+      ['guide-feedback', '意见箱'],
       ['guide-keys', '快捷键'],
       ['guide-faq', '常见问题']
     ];
@@ -2211,6 +2213,15 @@
       '<li>网络不可用时底部会出现提示条，点「重试」重新拉取；阅读中只同步数据，不会打断你。</li>' +
       '</ul>' +
 
+      '<h2 id="guide-feedback">意见箱</h2>' +
+      '<ul>' +
+      '<li><b>入口</b>：左侧目录「意见箱」，或直接访问 <a href="#/feedback">#/feedback</a>。</li>' +
+      '<li><b>能写什么</b>：功能建议、问题反馈、内容纠错、其他；选好类型，至少写 5 个字，联系方式可不填。</li>' +
+      '<li><b>不用登录</b>：游客也能匿名提交；登录后反馈会带上你的昵称。</li>' +
+      '<li><b>次数</b>：游客每天 2 条、登录用户每天 5 条，每分钟最多 3 条，避免误触和刷屏。</li>' +
+      '<li><b>去哪了</b>：提交后进入管理后台，开发者会定期查看并标记处理。</li>' +
+      '</ul>' +
+
       '<h2 id="guide-keys">快捷键</h2>' +
       '<div class="table-wrap"><table><thead><tr><th>按键</th><th>作用</th></tr></thead><tbody>' +
       '<tr><td><kbd class="guide-kbd">/</kbd></td><td>聚焦顶部搜索框（桌面端）</td></tr>' +
@@ -2245,6 +2256,101 @@
       });
     });
     document.title = t('guide.docTitle');
+    resetScroll();
+  }
+
+  /* ---------------- feedback ---------------- */
+  function renderFeedback() {
+    renderSidebar('__feedback');
+    var types = [
+      { key: 'suggestion', label: t('fb.typeSuggestion') },
+      { key: 'bug', label: t('fb.typeBug') },
+      { key: 'content', label: t('fb.typeContent') },
+      { key: 'other', label: t('fb.typeOther') }
+    ];
+    var logged = !!(window.FN && FN.isLoggedIn && FN.isLoggedIn());
+    var html = '<div class="article-layout"><article class="feedback-page">' +
+      '<div class="breadcrumb"><a href="#/">' + t('art.breadcrumbHome') + '</a><span class="sep">/</span><span>' + t('fb.breadcrumb') + '</span></div>' +
+      '<header class="article-head"><span class="cat-badge">Feedback</span>' +
+      '<h1>' + t('fb.title') + '</h1>' +
+      '<div class="article-meta"><span>' + t('fb.sub') + '</span></div></header>' +
+      '<div class="fb-card">' +
+      '<div class="fb-field"><div class="fb-label">' + t('fb.typeLabel') + '</div>' +
+      '<div class="fb-types">' + types.map(function (x, i) {
+        return '<button type="button" class="fb-chip' + (i === 0 ? ' on' : '') + '" data-fb-type="' + x.key + '">' + esc(x.label) + '</button>';
+      }).join('') + '</div></div>' +
+      '<div class="fb-field"><label class="fb-label" for="fbText">' + t('fb.textLabel') + '</label>' +
+      '<textarea id="fbText" class="fb-textarea" maxlength="2000" placeholder="' + esc(t('fb.placeholder')) + '"></textarea>' +
+      '<div class="fb-count"><span id="fbCount">0</span> / 2000</div></div>' +
+      '<div class="fb-field"><label class="fb-label" for="fbContact">' + t('fb.contact') + '</label>' +
+      '<input id="fbContact" class="fb-input" type="text" maxlength="120" placeholder="' + esc(t('fb.contactPh')) + '"></div>' +
+      '<div class="fb-actions"><button type="button" class="btn primary" id="fbSubmit">' + t('fb.submit') + '</button>' +
+      '<span class="fb-hint">' + (logged ? t('fb.note') : t('fb.guestHint') + ' ' + t('fb.note')) + '</span></div>' +
+      '<p class="fb-err" id="fbErr" hidden></p>' +
+      '</div></article></div>';
+
+    el.view.innerHTML = html;
+    if (window.lucide) { try { window.lucide.createIcons({ scope: el.view }); } catch (e) {} }
+
+    var textEl = el.view.querySelector('#fbText');
+    var countEl = el.view.querySelector('#fbCount');
+    var errEl = el.view.querySelector('#fbErr');
+    var submitEl = el.view.querySelector('#fbSubmit');
+
+    if (textEl) textEl.addEventListener('input', function () {
+      if (countEl) countEl.textContent = String(textEl.value.length);
+    });
+
+    el.view.querySelectorAll('.fb-chip').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        el.view.querySelectorAll('.fb-chip').forEach(function (c) { c.classList.remove('on'); });
+        chip.classList.add('on');
+        if (errEl) errEl.hidden = true;
+      });
+    });
+
+    function showErr(msg) {
+      if (!errEl) return;
+      errEl.textContent = msg;
+      errEl.hidden = false;
+    }
+
+    if (submitEl) submitEl.addEventListener('click', function () {
+      var onChip = el.view.querySelector('.fb-chip.on');
+      var type = onChip ? onChip.getAttribute('data-fb-type') : '';
+      var text = String(textEl ? textEl.value : '').trim();
+      var contactEl = el.view.querySelector('#fbContact');
+      var contact = String(contactEl ? contactEl.value : '').trim();
+      if (!type) return showErr(t('fb.pickType'));
+      if (text.length < 5) return showErr(t('fb.tooShort'));
+      if (!(window.FN && FN.sendFeedback)) return showErr(t('fb.fail'));
+
+      submitEl.disabled = true;
+      submitEl.textContent = t('fb.submitting');
+      FN.sendFeedback({ type: type, text: text, contact: contact }).then(function () {
+        var art = el.view.querySelector('.feedback-page');
+        if (!art) return;
+        art.innerHTML = '<div class="fb-success">' +
+          '<div class="fb-success-ic"><i data-lucide="check-circle"></i></div>' +
+          '<h2>' + t('fb.successTitle') + '</h2>' +
+          '<p>' + t('fb.successSub') + '</p>' +
+          '<div class="fb-success-actions">' +
+          '<button type="button" class="btn primary" id="fbAgain">' + t('fb.again') + '</button>' +
+          '<a class="btn" href="#/">' + t('side.home') + '</a>' +
+          '</div></div>';
+        if (window.lucide) { try { window.lucide.createIcons({ scope: art }); } catch (e) {} }
+        var againBtn = art.querySelector('#fbAgain');
+        if (againBtn) againBtn.addEventListener('click', renderFeedback);
+      }).catch(function (e) {
+        submitEl.disabled = false;
+        submitEl.textContent = t('fb.submit');
+        var msg = (e && e.message) ? String(e.message) : '';
+        if (!msg || msg.indexOf('network-error') !== -1 || msg.indexOf('HTTP ') === 0) showErr(t('fb.fail'));
+        else showErr(msg);
+      });
+    });
+
+    document.title = t('fb.docTitle');
     resetScroll();
   }
 
@@ -3025,6 +3131,7 @@
     if (hash === '/quiz') return renderQuiz();
     if (hash === '/feed') return renderFeed();
     if (hash === '/resources') return renderResources();
+    if (hash === '/feedback') return renderFeedback();
     if (hash === '/trash') return renderTrash();
     if (hash === '/profile') return renderProfile();
     if (hash === '/stats') return renderStats();

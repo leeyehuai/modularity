@@ -96,7 +96,8 @@
     builtinCount: 18,    /* 内置笔记数量（posts/*.js），写死 */
     feedList: [],        /* /api/admin/feed 返回 */
     reactionList: [],    /* /api/admin/reactions 返回 */
-    userList: []         /* /api/admin/users 返回 */
+    userList: [],        /* /api/admin/users 返回 */
+    feedbackList: []     /* /api/admin/feedback 返回 */
   };
 
   /* ---------------- 拦截页（未登录 / 非管理员） ---------------- */
@@ -141,6 +142,7 @@
       '  <button type="button" data-tab="feed">' + esc(t('admin.tabFeed')) + '</button>' +
       '  <button type="button" data-tab="reactions">' + esc(t('admin.tabReactions')) + '</button>' +
       '  <button type="button" data-tab="users">' + esc(t('admin.tabUsers')) + '</button>' +
+      '  <button type="button" data-tab="feedback">' + esc(t('admin.tabFeedback')) + '</button>' +
       '  <button type="button" data-tab="heatmap">' + esc(t('admin.tabHeatmap')) + '</button>' +
       '</div>' +
       '<div id="adminTabBody"></div>';
@@ -170,6 +172,7 @@
     else if (tab === 'feed') renderFeedTab(body);
     else if (tab === 'reactions') renderReactionsTab(body);
     else if (tab === 'users') renderUsersTab(body);
+    else if (tab === 'feedback') renderFeedbackTab(body);
     else if (tab === 'heatmap') renderHeatmapTab(body);
   }
 
@@ -534,6 +537,69 @@
       var p = state.reactionList[idx];
       if (!p) return;
       window.open('./#/post/' + encodeURIComponent(p.slug), '_blank');
+    });
+  }
+
+  /* ---------------- Tab: 反馈 ---------------- */
+  async function renderFeedbackTab(body) {
+    if (!state.feedbackList.length) {
+      try { state.feedbackList = await FN.fetchAdminFeedback(); }
+      catch (e) { body.innerHTML = '<div class="admin-empty">⚠ ' + esc(e.message) + '</div>'; return; }
+    }
+    var list = state.feedbackList;
+    var typeLabel = {
+      suggestion: t('fb.typeSuggestion'),
+      bug: t('fb.typeBug'),
+      content: t('fb.typeContent'),
+      other: t('fb.typeOther')
+    };
+    var html = list.length
+      ? list.map(function (f, i) {
+          return '<div class="admin-item" data-idx="' + i + '">' +
+            '  <div class="admin-item-main">' +
+            '    <div class="admin-item-title">✉ ' + esc(typeLabel[f.type] || t('fb.typeOther')) + '</div>' +
+            '    <div class="admin-item-meta">' + esc(t('admin.feedbackFrom', { user: f.user })) + ' · ' + esc(relTime(f.at)) + '</div>' +
+            '    <div class="admin-item-meta" style="margin-top:6px;color:var(--text-3,var(--text-2));font-size:13px;white-space:pre-wrap">' + esc(f.text || '') + '</div>' +
+            (f.contact ? '<div class="admin-item-meta" style="margin-top:4px;font-size:12px">' + esc(t('admin.feedbackContact', { c: f.contact })) + '</div>' : '') +
+            '  </div>' +
+            '  <div class="admin-item-actions">' +
+            '    <button type="button" class="btn ghost sm" data-act="close">' + esc(t('admin.feedbackResolve')) + '</button>' +
+            '  </div>' +
+            '</div>';
+        }).join('')
+      : '<div class="admin-empty">' + esc(t('admin.feedbackEmpty')) + '</div>';
+
+    body.innerHTML =
+      '<div class="admin-section-head">' +
+      '  <div class="admin-section-title">' + esc(t('admin.tabFeedback')) + '（' + list.length + '）</div>' +
+      '  <button class="btn ghost" id="adminRefreshFeedback">' + esc(t('admin.refresh')) + '</button>' +
+      '</div>' +
+      '<div class="admin-list">' + html + '</div>';
+
+    document.getElementById('adminRefreshFeedback').addEventListener('click', function () {
+      state.feedbackList = [];
+      renderFeedbackTab(body);
+    });
+
+    body.querySelector('.admin-list').addEventListener('click', async function (e) {
+      var btn = e.target.closest ? e.target.closest('button[data-act="close"]') : null;
+      if (!btn) return;
+      var itemEl = e.target.closest('.admin-item');
+      if (!itemEl || !itemEl.hasAttribute('data-idx')) return;
+      var idx = Number(itemEl.getAttribute('data-idx'));
+      var f = state.feedbackList[idx];
+      if (!f) return;
+      btn.disabled = true;
+      btn.textContent = '…';
+      try {
+        await FN.adminCloseFeedback(f.number);
+        state.feedbackList.splice(idx, 1);
+        renderFeedbackTab(body);
+      } catch (err) {
+        alert(err && err.message ? err.message : t('admin.feedbackResolved'));
+        btn.disabled = false;
+        btn.textContent = t('admin.feedbackResolve');
+      }
     });
   }
 

@@ -5076,6 +5076,53 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
   .img-lightbox { padding: 16px; }
 }
 
+/* ===== 意见箱 ===== */
+.feedback-page { max-width: 720px; }
+.fb-card {
+  border: 1px solid var(--line); border-radius: 14px;
+  padding: 22px; background: var(--bg-elev);
+}
+.fb-field { margin-bottom: 20px; }
+.fb-label {
+  display: block; margin-bottom: 8px;
+  font-size: 13.5px; font-weight: 600; color: var(--text-2);
+}
+.fb-types { display: flex; flex-wrap: wrap; gap: 8px; }
+.fb-chip {
+  padding: 7px 14px; border-radius: 999px;
+  border: 1px solid var(--line); background: transparent;
+  color: var(--text-2); font-size: 13px; cursor: pointer;
+  transition: all .15s ease;
+}
+.fb-chip:hover { border-color: var(--accent); color: var(--accent); }
+.fb-chip.on {
+  background: var(--accent-soft); border-color: var(--accent);
+  color: var(--accent); font-weight: 600;
+}
+.fb-textarea, .fb-input {
+  width: 100%; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg); color: var(--text);
+  font-size: 14px; font-family: inherit;
+  padding: 12px 14px; outline: none;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.fb-textarea { min-height: 150px; resize: vertical; line-height: 1.7; }
+.fb-textarea:focus, .fb-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.fb-count { margin-top: 6px; text-align: right; font-size: 12px; color: var(--muted); }
+.fb-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.fb-hint { font-size: 12.5px; color: var(--muted); line-height: 1.6; flex: 1; min-width: 200px; }
+.fb-err { margin: 14px 0 0; color: #e0524d; font-size: 13px; }
+.fb-success { text-align: center; padding: 40px 20px; }
+.fb-success-ic { color: var(--accent); margin-bottom: 12px; }
+.fb-success-ic svg { width: 48px; height: 48px; }
+.fb-success h2 { margin: 0 0 8px; font-size: 22px; }
+.fb-success p { margin: 0 0 24px; color: var(--text-2); }
+.fb-success-actions { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+
 /* ===== 管理后台：AI 用量 ===== */
 .admin-ai-usage {
   border: 1px solid var(--line); border-radius: 12px;
