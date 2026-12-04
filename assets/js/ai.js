@@ -367,6 +367,7 @@
     fab.innerHTML = '🤖<span class="ai-fab-label">' + t('ai.qa') + '</span>';
     fab.title = t('ai.fabTitle');
     document.body.appendChild(fab);
+    if (window.FNMakeDraggable) window.FNMakeDraggable(fab, 'ai');
 
     var box = document.createElement('div');
     box.id = 'aiChatBox';

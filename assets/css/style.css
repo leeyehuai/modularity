@@ -1512,6 +1512,18 @@ html[data-fs="s"] .prose h2 { font-size: 20px; }
 .progress-fab circle.pf-bar { stroke: var(--accent); fill: none; stroke-width: 3; stroke-linecap: round; transition: stroke-dashoffset 0.1s linear; }
 
 /* ---------- 移动端浮动 TOC 按钮 ---------- */
+/* 长按可拖动：拖动时禁用触摸滚动与文字选择 */
+.fab-draggable {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.fab-dragging {
+  transform: none !important;
+  transition: none !important;
+  cursor: grabbing;
+}
 .toc-fab {
   display: none;
   position: fixed;
@@ -5137,6 +5149,29 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
   .mobile-tabbar a.active { color: var(--accent); background: var(--accent-soft); }
   .read-resume { bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
   .img-lightbox { padding: 16px; }
+
+  /* 底部任务栏上方：批注栏、AI 问答、目录三个浮动入口不被遮挡 */
+  .anno-toolbar {
+    bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+    border-bottom: 1px solid var(--line);
+    border-radius: 16px;
+  }
+  .ai-chat-fab {
+    right: 16px;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+  .ai-chat-fab .ai-fab-label {
+    bottom: auto;
+    top: -20px;
+  }
+  .toc-fab {
+    right: 16px;
+    bottom: calc(142px + env(safe-area-inset-bottom, 0px));
+  }
+  .progress-fab {
+    right: 16px;
+    bottom: calc(198px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 /* ===== 意见箱 ===== */

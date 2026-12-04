@@ -1749,6 +1749,109 @@
     } catch (e) {}
   }
 
+  /* 浮动按钮长按拖动：长按约 0.3 秒后可拖动，位置记在 localStorage，刷新后保留 */
+  function makeDraggableFab(fab, key) {
+    if (!fab) return;
+    var LS = 'fn-fab-pos:' + key;
+    var LONG_PRESS = 320;
+
+    function clampPos(left, top) {
+      var w = fab.offsetWidth || 44;
+      var h = fab.offsetHeight || 44;
+      return {
+        left: Math.min(Math.max(left, 6), Math.max(6, window.innerWidth - w - 6)),
+        top: Math.min(Math.max(top, 6), Math.max(6, window.innerHeight - h - 6))
+      };
+    }
+    function place(left, top) {
+      var p = clampPos(left, top);
+      fab.style.left = p.left + 'px';
+      fab.style.top = p.top + 'px';
+      fab.style.right = 'auto';
+      fab.style.bottom = 'auto';
+    }
+
+    try {
+      var saved = JSON.parse(localStorage.getItem(LS) || 'null');
+      if (saved && typeof saved.left === 'number' && typeof saved.top === 'number') {
+        place(saved.left, saved.top);
+      }
+    } catch (e) {}
+
+    var pressTimer = null;
+    var dragging = false;
+    var moved = false;
+    var pid = null;
+    var startX = 0, startY = 0, baseLeft = 0, baseTop = 0;
+
+    function beginDrag(e) {
+      dragging = true;
+      moved = true;
+      var rect = fab.getBoundingClientRect();
+      baseLeft = rect.left;
+      baseTop = rect.top;
+      fab.style.left = baseLeft + 'px';
+      fab.style.top = baseTop + 'px';
+      fab.style.right = 'auto';
+      fab.style.bottom = 'auto';
+      fab.classList.add('fab-dragging');
+      try { fab.setPointerCapture(pid); } catch (err) {}
+      if (e.cancelable) e.preventDefault();
+    }
+
+    fab.classList.add('fab-draggable');
+    fab.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    fab.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return;
+      pid = e.pointerId;
+      startX = e.clientX;
+      startY = e.clientY;
+      clearTimeout(pressTimer);
+      pressTimer = setTimeout(function () { pressTimer = null; beginDrag(e); }, LONG_PRESS);
+    });
+
+    fab.addEventListener('pointermove', function (e) {
+      if (dragging) {
+        place(baseLeft + (e.clientX - startX), baseTop + (e.clientY - startY));
+        return;
+      }
+      if (pressTimer && (Math.abs(e.clientX - startX) > 8 || Math.abs(e.clientY - startY) > 8)) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+    });
+
+    function endDrag() {
+      if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+      if (!dragging) return;
+      dragging = false;
+      fab.classList.remove('fab-dragging');
+      try { fab.releasePointerCapture(pid); } catch (err) {}
+      var rect = fab.getBoundingClientRect();
+      try {
+        localStorage.setItem(LS, JSON.stringify({ left: Math.round(rect.left), top: Math.round(rect.top) }));
+      } catch (err) {}
+    }
+    fab.addEventListener('pointerup', endDrag);
+    fab.addEventListener('pointercancel', endDrag);
+
+    /* 拖动结束后拦掉这次点击，避免误触打开面板 */
+    fab.addEventListener('click', function (e) {
+      if (moved) {
+        moved = false;
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    }, true);
+
+    window.addEventListener('resize', function () {
+      if (dragging || !fab.style.left) return;
+      var rect = fab.getBoundingClientRect();
+      place(rect.left, rect.top);
+    });
+  }
+  window.FNMakeDraggable = makeDraggableFab;
+
   /* 移动端（≤1180px，侧栏 TOC 隐藏）：右下角浮动按钮，点开侧抽屉式目录 */
   function buildMobileTocFab() {
     var old = document.getElementById('tocFab');
@@ -1777,6 +1880,7 @@
 
     document.body.appendChild(fab);
     document.body.appendChild(drawer);
+    makeDraggableFab(fab, 'toc');
 
     function open() { drawer.classList.add('show'); }
     function close() { drawer.classList.remove('show'); }
@@ -1821,6 +1925,7 @@
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
     });
     document.body.appendChild(fab);
+    makeDraggableFab(fab, 'progress');
     updateProgressFab();
   }
   function updateProgressFab() {
