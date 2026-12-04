@@ -245,7 +245,7 @@
   function renderRelated(post, list) {
     var box = document.getElementById('relatedBlock');
     if (!box) return;
-    var canEdit = !!(FN && FN.isLoggedIn && FN.isLoggedIn());
+    var canEdit = true;
     var chips = list && list.length
       ? list.map(relatedChip).join('')
       : '<span class="note-rel-empty">' + t('note.relatedEmpty') + '</span>';
@@ -1415,15 +1415,6 @@
       if (!btn) return;
       btn.addEventListener('click', async function () {
         if (!FN) return;
-        if (isGuest()) { guestBlockToast(); return; }
-        if (!FN.isLoggedIn()) {
-          if (FN.openAuthModal) {
-            FN.openAuthModal('login', function () { route(); });
-          } else {
-            window.location.href = 'auth.html';
-          }
-          return;
-        }
         btn.disabled = true;
         try {
           var data = await FN.toggleReaction(post, kind);
@@ -2717,18 +2708,6 @@
   var writeBtn = document.getElementById('writeBtn');
   if (writeBtn && FN) {
     writeBtn.addEventListener('click', function () {
-      /* 游客模式 → 拦截，提示去登录 */
-      if (isGuest()) { guestBlockToast(); return; }
-      /* 远端模式下未登录 → 先弹登录框 */
-      if (FN.isRemote() && !FN.isLoggedIn()) {
-        FN.openAuthModal('login', function () {
-          refreshPosts();
-          route();
-          refreshAuthUI();
-          FN.openEditor({ onSaved: function () { refreshPosts(); route(); } });
-        });
-        return;
-      }
       FN.openEditor({
         onSaved: function () {
           refreshPosts();
@@ -2742,17 +2721,6 @@
   var mineBtn = document.getElementById('mineBtn');
   if (mineBtn && FN) {
     mineBtn.addEventListener('click', function () {
-      /* 游客模式 → 拦截 */
-      if (isGuest()) { guestBlockToast(); return; }
-      if (FN.isRemote() && !FN.isLoggedIn()) {
-        FN.openAuthModal('login', function () {
-          refreshPosts();
-          route();
-          refreshAuthUI();
-          openMyEditsModal();
-        });
-        return;
-      }
       openMyEditsModal();
     });
   }
@@ -3235,12 +3203,6 @@
       if (!FN || !FN.fetchMyReactions) {
         if (likesBox) likesBox.innerHTML = '';
         if (collectsBox) collectsBox.innerHTML = '';
-        return;
-      }
-      /* 未登录时直接显示「登录后可见」，不发请求 */
-      if (!FN.isLoggedIn || !FN.isLoggedIn()) {
-        if (likesBox) likesBox.innerHTML = '<div class="pf-react-empty">' + t('user.pfReactNeedLogin') + '</div>';
-        if (collectsBox) collectsBox.innerHTML = '<div class="pf-react-empty">' + t('user.pfReactNeedLogin') + '</div>';
         return;
       }
       try {

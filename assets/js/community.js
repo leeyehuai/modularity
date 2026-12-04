@@ -153,20 +153,6 @@
     usingRemote: false
   };
 
-  /* 演示模式：自动注入默认登录态，让所有功能免登录可用 */
-  (function autoLoginForDemo() {
-    if (!state.token || !state.name) {
-      state.token = 'demo-token-' + Date.now();
-      state.name = '模块访客';
-      state.role = 'admin';
-      try {
-        localStorage.setItem(LS_TOKEN, state.token);
-        localStorage.setItem(LS_NAME, state.name);
-        localStorage.setItem(LS_ROLE, state.role);
-      } catch (e) {}
-    }
-  })();
-
   /* ---------------- 验证码（服务端签发，答案不下发） ----------------
    * 从 Worker GET /api/captcha 拉 SVG 图 + X-Captcha-Id 响应头。
    * 返回 { url, id }：url 直接塞进 <img src>，id 随注册/登录一起提交。 */
