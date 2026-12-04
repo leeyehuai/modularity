@@ -1,19 +1,19 @@
 {
-  "version": "v0.0.219-1df1a14",
-  "shortHash": "1df1a14",
-  "buildAt": "2026-12-04T13:32:48.225Z",
+  "version": "v0.0.221-ca99903",
+  "shortHash": "ca99903",
+  "buildAt": "2026-12-04T13:40:52.439Z",
   "files": {
     "index.html": 13760,
     "auth.html": 14232,
     "admin.html": 1877,
-    "assets/css/style.css": 188980,
+    "assets/css/style.css": 189860,
     "assets/js/app.js": 207299,
     "assets/js/ai.js": 27826,
     "assets/js/i18n.js": 115820,
     "assets/js/community.js": 82004,
     "assets/js/feed.js": 25068,
     "assets/js/quiz.js": 50324,
-    "assets/js/vocab.js": 35112,
+    "assets/js/vocab.js": 35564,
     "assets/js/posts.js": 228
   }
 }
