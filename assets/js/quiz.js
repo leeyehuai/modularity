@@ -264,6 +264,7 @@
    * 总览页
    * ===================================================================== */
   function renderHome(view) {
+    var isLoggedIn = !!_getApiToken();
     var wrong = loadWrong();
     var stats = loadStats();
     var totalQ = allQuestions().length;
@@ -273,24 +274,34 @@
     var wrongTone = totalWrong > 0 ? ' tone-danger' : '';
     var pulse = totalWrong > 0 ? '<span class="qb-pulse"></span>' : '';
 
+    /* Hero 基础部分永远显示；进度/统计只给登录用户 */
+    var progressHtml = '';
+    var statsHtml = '';
+    if (isLoggedIn) {
+      progressHtml =
+        '  <div class="quiz-progress">' +
+        '    <div class="quiz-progress-label"><span>' + t('quiz.progressDone') + '</span><b>' + (stats.done || 0) + ' / ' + totalQ + '</b></div>' +
+        '    <div class="quiz-progress-bar"><div style="width:' + pctDone + '%"></div></div>' +
+        '  </div>';
+      statsHtml =
+        '  <div class="quiz-hero-stats">' +
+        '    <div class="qs-card"><i data-lucide="file-text"></i><div><b>' + totalQ + '</b><span>' + t('quiz.unitQ') + '</span></div></div>' +
+        '    <div class="qs-card"><i data-lucide="layers"></i><div><b>' + (window.QUIZ_BANKS || []).length + '</b><span>' + t('quiz.unitBank') + '</span></div></div>' +
+        '    <div class="qs-card' + wrongTone + '"><i data-lucide="alert-triangle"></i><div><b>' + totalWrong + '</b><span>' + t('quiz.unitWrong') + '</span></div>' + pulse + '</div>' +
+        '    <div class="qs-card qs-acc"><i data-lucide="trending-up"></i><div><b>' + acc + '%</b><span>' + t('quiz.acc') + '</span></div></div>' +
+        '  </div>';
+    }
+
     var html = '<div class="quiz-page">' +
       '<div class="quiz-hero">' +
       '  <span class="quiz-eyebrow"><i data-lucide="clipboard-list"></i>' + t('quiz.eyebrow') + '</span>' +
       '  <h1>' + t('quiz.title') + '</h1>' +
       '  <p class="quiz-sub">' + t('quiz.sub') + '</p>' +
-      '  <div class="quiz-progress">' +
-      '    <div class="quiz-progress-label"><span>' + t('quiz.progressDone') + '</span><b>' + (stats.done || 0) + ' / ' + totalQ + '</b></div>' +
-      '    <div class="quiz-progress-bar"><div style="width:' + pctDone + '%"></div></div>' +
-      '  </div>' +
-      '  <div class="quiz-hero-stats">' +
-      '    <div class="qs-card"><i data-lucide="file-text"></i><div><b>' + totalQ + '</b><span>' + t('quiz.unitQ') + '</span></div></div>' +
-      '    <div class="qs-card"><i data-lucide="layers"></i><div><b>' + (window.QUIZ_BANKS || []).length + '</b><span>' + t('quiz.unitBank') + '</span></div></div>' +
-      '    <div class="qs-card' + wrongTone + '"><i data-lucide="alert-triangle"></i><div><b>' + totalWrong + '</b><span>' + t('quiz.unitWrong') + '</span></div>' + pulse + '</div>' +
-      '    <div class="qs-card qs-acc"><i data-lucide="trending-up"></i><div><b>' + acc + '%</b><span>' + t('quiz.acc') + '</span></div></div>' +
-      '  </div>' +
+      progressHtml +
+      statsHtml +
       '</div>';
 
-    /* 科目卡片：Lucide 图标 + 专属浅色底 + 底部进度条 + 状态角标 */
+    /* 科目卡片：永远显示，刷题入口保留；但进度条/正确率/错题数只给登录用户 */
     var resumeInfo = loadPersistedSession();   /* 只加载一次，首页共享 */
     html += '<div class="quiz-bank-grid">';
     (window.QUIZ_BANKS || []).forEach(function (b) {
@@ -302,17 +313,27 @@
       var bankIcon = BANK_ICONS[b.id] || 'book-open';
       var bankTone = BANK_COLOR[b.id] || 'var(--bg-soft)';
 
-      /* 恢复点 badge —— 有未完成 session 时显示「继续第 X/N 题」 */
+      /* 恢复点 / 状态角标 —— 只给登录用户 */
       var resumeBadge = '';
-      if (resumeInfo && resumeInfo.bankId === b.id && resumeInfo.idx > 0 && resumeInfo.idx < bankTotal) {
-        resumeBadge = '<span class="qb-resume" data-bank="' + esc(b.id) + '">' +
-          '<i data-lucide="play-circle"></i> ' + t('quiz.resumeProgress', { n: resumeInfo.idx + 1, total: bankTotal }) +
-          '</span>';
+      var statusBadge = '';
+      var progressBar = '';
+      var extraMeta = '';
+
+      if (isLoggedIn) {
+        if (resumeInfo && resumeInfo.bankId === b.id && resumeInfo.idx > 0 && resumeInfo.idx < bankTotal) {
+          resumeBadge = '<span class="qb-resume" data-bank="' + esc(b.id) + '">' +
+            '<i data-lucide="play-circle"></i> ' + t('quiz.resumeProgress', { n: resumeInfo.idx + 1, total: bankTotal }) +
+            '</span>';
+        }
+        statusBadge = bankPct >= 100 ? '<span class="qb-badge qb-done"><i data-lucide="check"></i></span>'
+          : bankPct > 0 ? '<span class="qb-badge qb-doing"></span>'
+          : '<span class="qb-badge qb-idle"></span>';
+        progressBar = '<div class="qb-progress"><div style="width:' + bankPct + '%"></div></div>';
+        extraMeta =
+          '<span class="qb-acc"><i data-lucide="target"></i> ' + bankAcc + '%</span>' +
+          (wrongN ? '<span class="qb-wrong"><i data-lucide="x-circle"></i> ' + wrongN + '</span>' : '');
       }
 
-      var statusBadge = bankPct >= 100 ? '<span class="qb-badge qb-done"><i data-lucide="check"></i></span>'
-        : bankPct > 0 ? '<span class="qb-badge qb-doing"></span>'
-        : '<span class="qb-badge qb-idle"></span>';
       html += '<button class="quiz-bank-card' + (resumeBadge ? ' qb-has-resume' : '') + '" type="button" data-bank="' + esc(b.id) + '">' +
         statusBadge +
         resumeBadge +
@@ -320,26 +341,27 @@
         '<b>' + esc(bankName(b)) + '</b>' +
         '<p>' + esc(bankDesc(b)) + '</p>' +
         '<div class="qb-meta"><span><b>' + (b.questions || []).length + '</b> ' + t('quiz.unitQ') + '</span>' +
-        '<span class="qb-acc"><i data-lucide="target"></i> ' + bankAcc + '%</span>' +
-        (wrongN ? '<span class="qb-wrong"><i data-lucide="x-circle"></i> ' + wrongN + '</span>' : '') +
+        extraMeta +
         '</div>' +
-        '<div class="qb-progress"><div style="width:' + bankPct + '%"></div></div>' +
+        progressBar +
         '</button>';
     });
     html += '</div>';
 
-    /* 错题本入口 */
-    html += '<div class="quiz-wrong-band">';
-    if (totalWrong > 0) {
-      html += '<div class="qw-info"><b>' + t('quiz.wrongBook') + '</b><span>' + t('quiz.wrongPending', { n: totalWrong }) + '</span></div>' +
-        '<div class="qw-actions">' +
-        '<button class="btn ghost" type="button" id="quizWrongClear">' + t('quiz.clearWrong') + '</button>' +
-        '<button class="btn primary" type="button" id="quizWrongStart">' + t('quiz.onlyWrong') + '</button>' +
-        '</div>';
-    } else {
-      html += '<div class="qw-empty"><img class="empty-art small" src="assets/images/empty/empty-wrong.jpg" alt=""><div><b>' + t('quiz.wrongBook') + '</b><span>' + t('quiz.noWrong') + '</span></div></div>';
+    /* 错题本入口 —— 只给登录用户 */
+    if (isLoggedIn) {
+      html += '<div class="quiz-wrong-band">';
+      if (totalWrong > 0) {
+        html += '<div class="qw-info"><b>' + t('quiz.wrongBook') + '</b><span>' + t('quiz.wrongPending', { n: totalWrong }) + '</span></div>' +
+          '<div class="qw-actions">' +
+          '<button class="btn ghost" type="button" id="quizWrongClear">' + t('quiz.clearWrong') + '</button>' +
+          '<button class="btn primary" type="button" id="quizWrongStart">' + t('quiz.onlyWrong') + '</button>' +
+          '</div>';
+      } else {
+        html += '<div class="qw-empty"><img class="empty-art small" src="assets/images/empty/empty-wrong.jpg" alt=""><div><b>' + t('quiz.wrongBook') + '</b><span>' + t('quiz.noWrong') + '</span></div></div>';
+      }
+      html += '</div>';  /* 关闭 quiz-wrong-band */
     }
-    html += '</div>';
 
     view.innerHTML = html;
 
