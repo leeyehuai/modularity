@@ -1678,7 +1678,7 @@
     setProfile: setProfile,
     logout: logout,
     isLoggedIn: function () { return !!(state.token && state.name); },
-    currentName: function () { return state.name; },
+    currentName: function () { return state.name || '游客'; },
     currentEmail: function () { return state.email; },
     currentRole: function () { return state.role || 'user'; },
     isAdmin: function () { return state.role === 'admin'; },

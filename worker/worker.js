@@ -1734,9 +1734,15 @@ export default {
 
       /* ---- 上传 / 贴链接 / 代码片段（需登录） ---- */
       if (path === '/api/resources' && request.method === 'POST') {
-        if (!currentUser) return error('请先登录', 401);
-        const rlimit = rateLimit(`resource:${ip}`, 60 * 1000, LIMITS.writePerMin);
-        if (!rlimit.ok) return error(`操作太频繁，请 ${rlimit.retryAfter} 秒后再试`, 429);
+        /* 游客也能上传 — 但 author 会标注为 "游客"；登录用户 author = 昵称 */
+        const author = currentUser || '游客';
+        if (!currentUser) {
+          const rlimit = rateLimit(`resource-guest:${ip}`, 60 * 1000, 3);
+          if (!rlimit.ok) return error(`游客上传较频繁，请 ${rlimit.retryAfter} 秒后再试`, 429);
+        } else {
+          const rlimit = rateLimit(`resource:${ip}`, 60 * 1000, LIMITS.writePerMin);
+          if (!rlimit.ok) return error(`操作太频繁，请 ${rlimit.retryAfter} 秒后再试`, 429);
+        }
 
         const body = await request.json().catch(() => ({}));
         const cat = String(body.cat || '');
@@ -1747,7 +1753,7 @@ export default {
         if (!title) return error('标题不能为空');
         const desc = String(body.desc || '').trim().slice(0, 300);
 
-        const meta = { v: 1, cat, type, title, desc, user: currentUser, at: Date.now() };
+        const meta = { v: 1, cat, type, title, desc, user: author, at: Date.now() };
 
         if (type === 'link') {
           const u = String(body.url || '').trim();
@@ -1784,7 +1790,7 @@ export default {
           meta.mime = String(body.mime || '').slice(0, 100);
         }
 
-        const labels = ['resource', `res-cat:${cat}`, `user:${currentUser}`];
+        const labels = ['resource', `res-cat:${cat}`, `user:${author}`];
         await ensureLabels(env, repo, labels);
         const issue = await ghFetch(env, `/repos/${repo}/issues`, {
           method: 'POST',
@@ -2080,8 +2086,7 @@ export default {
         }
 
         if (request.method === 'POST') {
-          if (!currentUser) return error('请先登录后再发表评论', 401);
-
+          const commenter = currentUser || '游客';
           /* 双重限流：每分钟每 IP 3 条 + 每天每 IP 30 条，防灌水 */
           const minLimit = rateLimit(`comment-min:${ip}`, 60 * 1000, LIMITS.commentPerMin);
           if (!minLimit.ok) return error(`评论太频繁，请 ${minLimit.retryAfter} 秒后再发`, 429);
@@ -2123,7 +2128,7 @@ export default {
 
           /* 写评论：首行 JSON 元数据头 + 真实文字（图片列表写进元数据） */
           const header = JSON.stringify({
-            kind: 'comment', user: currentUser, at: Date.now(),
+            kind: 'comment', user: commenter, at: Date.now(),
             images: safeImages,
             parentId: parentId || undefined,
             note: safeNote(body.note) || undefined
@@ -2288,7 +2293,7 @@ export default {
         }
 
         if (request.method === 'POST') {
-          if (!currentUser) return error('请先登录后再发布学习记录', 401);
+          const poster = currentUser || '游客';
 
           const minLimit = rateLimit(`feed-min:${ip}`, 60 * 1000, LIMITS.commentPerMin);
           if (!minLimit.ok) return error(`发布太频繁，请 ${minLimit.retryAfter} 秒后再试`, 429);
@@ -2313,7 +2318,7 @@ export default {
 
           const issueNumber = await ensureFeedIssue(env, repo);
           const header = JSON.stringify({
-            kind: 'feed', user: currentUser, at: Date.now(), images: safeImages,
+            kind: 'feed', user: poster, at: Date.now(), images: safeImages,
             note: safeNote(body.note) || undefined
           });
           await ghFetch(env, `/repos/${repo}/issues/${issueNumber}/comments`, {
