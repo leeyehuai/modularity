@@ -86,6 +86,7 @@
         <kbd>/</kbd>
       </label>
       <button class="icon-btn" id="themeBtn" aria-label="切换主题" data-i18n-aria="topbar.theme" title="日间模式">
+        <i data-lucide="monitor" class="i-auto"></i>
         <i data-lucide="sun" class="i-sun"></i>
         <i data-lucide="moon" class="i-moon"></i>
         <i data-lucide="eye" class="i-eye"></i>
@@ -137,6 +138,15 @@
     <span class="footer-meta" id="footerBuild"></span>
   </div>
 </footer>
+
+<!-- 移动端底部标签栏（≤720px 显示） -->
+<nav class="mobile-tabbar" aria-label="移动端导航" data-i18n-aria="mobile.nav">
+  <a href="#/" data-tab="home"><i data-lucide="home"></i><span data-i18n="side.home">首页</span></a>
+  <a href="#/notes" data-tab="notes"><i data-lucide="book-open"></i><span data-i18n="mobile.notes">笔记</span></a>
+  <a href="#/quiz" data-tab="quiz"><i data-lucide="clipboard-list"></i><span data-i18n="side.quiz">题库</span></a>
+  <a href="#/feed" data-tab="feed"><i data-lucide="sparkles"></i><span data-i18n="side.feed">学习圈</span></a>
+  <a href="#/profile" data-tab="profile"><i data-lucide="user"></i><span data-i18n="mobile.profile">我的</span></a>
+</nav>
 
 <script src="assets/js/posts.js"></script>
 <script src="assets/js/posts/power-system-analysis-review.js?v=v0_0_177-6e1409e"></script>

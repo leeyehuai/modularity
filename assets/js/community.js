@@ -306,7 +306,7 @@
    */
   var LS_AVATAR = 'fn-avatar-data';
   function _profileDefault() {
-    return { gender: '', targetSchool: '', targetMajor: '', targetYear: '', preference: '', avatarUrl: '' };
+    return { gender: '', targetSchool: '', targetMajor: '', targetYear: '', preference: '', avatarUrl: '', readProgress: '' };
   }
   function _readLocalProfile() {
     var email = (state.email || '').toLowerCase();
@@ -582,34 +582,76 @@
    * 首次调用只记录基准值，不触发回调（避免刚打开页面就弹出"已更新"）。
    */
   var versionTimer = null;
+  var versionVisibleHandler = null;
+  var versionStopped = true;
   async function fetchVersion() {
     if (!API_BASE) return null;
     try { return await api('/api/version'); } catch (e) { return null; }
   }
+  function ignoredCommit() {
+    try { return sessionStorage.getItem('fn-sync-ignore-commit') || ''; } catch (e) { return ''; }
+  }
   function pollVersion(opts) {
     opts = opts || {};
-    var interval = (opts.interval || 30) * 1000;
+    /* 基础间隔 120–300 秒（默认 180），每次 ±60 秒抖动；失败指数退避到 10 分钟 */
+    var baseInterval = Math.max(120, Math.min(300, Number(opts.interval) || 180));
+    var maxInterval = 600;
+    var curInterval = baseInterval;
     var base = null;
+    versionStopped = false;
+
+    function jitterMs(sec) {
+      return Math.max(30, sec + (Math.random() * 120 - 60)) * 1000;
+    }
+    function schedule(sec) {
+      if (versionStopped) return;
+      if (versionTimer) clearTimeout(versionTimer);
+      versionTimer = setTimeout(tick, jitterMs(sec));
+    }
     async function tick() {
+      if (versionStopped) return;
+      /* 后台标签页不请求，回到前台由 visibilitychange 立即补一次 */
+      if (typeof document !== 'undefined' && document.hidden) return;
       var v = await fetchVersion();
-      if (!v) return;
-      if (!base) { base = v; return; }
+      if (versionStopped) return;
+      if (!v) {
+        curInterval = Math.min(maxInterval, curInterval * 2);
+        schedule(curInterval);
+        return;
+      }
+      curInterval = baseInterval;
+      if (!base) { base = v; schedule(curInterval); return; }
       if (v.staticCommit && base.staticCommit && v.staticCommit !== base.staticCommit) {
         base = v;
-        if (opts.onStaticChange) opts.onStaticChange(v.staticCommit);
-        return; /* 静态变了，整页刷新优先，不再处理文章 */
+        if (v.staticCommit !== ignoredCommit() && opts.onStaticChange) opts.onStaticChange(v.staticCommit);
+        schedule(curInterval);
+        return;
       }
       if (v.postsMaxAt && base.postsMaxAt && v.postsMaxAt !== base.postsMaxAt) {
         base = v;
         if (opts.onPostsChange) opts.onPostsChange(v.postsMaxAt);
       }
+      schedule(curInterval);
     }
-    if (versionTimer) clearInterval(versionTimer);
+    function onVisible() {
+      if (document.visibilityState !== 'visible' || versionStopped) return;
+      curInterval = baseInterval;
+      tick();
+    }
+
+    if (versionTimer) clearTimeout(versionTimer);
+    if (versionVisibleHandler) document.removeEventListener('visibilitychange', versionVisibleHandler);
+    versionVisibleHandler = onVisible;
+    document.addEventListener('visibilitychange', versionVisibleHandler);
     tick();
-    versionTimer = setInterval(tick, interval);
   }
   function stopPollVersion() {
-    if (versionTimer) { clearInterval(versionTimer); versionTimer = null; }
+    versionStopped = true;
+    if (versionTimer) { clearTimeout(versionTimer); versionTimer = null; }
+    if (versionVisibleHandler) {
+      document.removeEventListener('visibilitychange', versionVisibleHandler);
+      versionVisibleHandler = null;
+    }
   }
 
   /* ---------------- 本机降级存储 ---------------- */
