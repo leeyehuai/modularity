@@ -1760,15 +1760,34 @@ pre code.hljs { display: block; overflow-x: auto; }
   .brand-text em { display: none; }
   .search { display: none; }
   .gh-link { display: none; }
-  /* 移动端顶栏：主题 + 内置浏览器 + 搜索 icon + 登录/头像 + 语言，其余隐藏。
-     全部功能在侧边栏（menuBtn 打开）和用户菜单里都有替代入口。 */
+  /* 移动端顶栏：内置浏览器 + 在线翻译 + 写文章 + 我的编辑 + 搜索 + 登录，
+     主题 / 语言移到侧边栏底部，给快捷图标腾位置 */
   .topbar-right { gap: 6px; }
-  .topbar-right #transBtn,
   .topbar-right #resourcesBtn,
-  .topbar-right #writeBtn,
-  .topbar-right #mineBtn,
   .topbar-right #trashBtn,
-  .topbar-right #notifyBtn { display: none; }
+  .topbar-right #notifyBtn,
+  .topbar-right #themeBtn,
+  .topbar-right #langBtn { display: none; }
+
+  /* 写文章：手机上收成方形图标按钮 */
+  .topbar-right .topbar-write {
+    width: 36px; height: 36px; padding: 0; margin-right: 0;
+    justify-content: center; border-radius: 10px;
+  }
+  .topbar-right .topbar-mine { margin-right: 0; }
+  .topbar-write .topbar-write-text { display: none; }
+  .topbar-write svg { width: 18px; height: 18px; }
+
+  /* 侧边栏底部工具（替代顶栏的主题 / 语言） */
+  .sidebar-tools { display: flex; gap: 8px; margin-top: 12px; }
+  .sidebar-tool {
+    flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 8px 0; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--bg-soft); color: var(--text-2);
+    font-size: 12.5px; cursor: pointer;
+  }
+  .sidebar-tool svg { width: 15px; height: 15px; }
+  .sidebar-tool:hover { color: var(--accent); border-color: var(--accent); }
   .layout { padding: 0 16px; }
   .main { padding: 26px 0 56px; }
   .hero { padding: 30px 22px; border-radius: 16px; }
@@ -1806,11 +1825,17 @@ pre code.hljs { display: block; overflow-x: auto; }
   .fab-new { bottom: 28px; right: 16px; }
 }
 
-/* 超小屏（320px 级）：压缩顶栏图标，保证内置浏览器等入口不被挤出屏幕 */
-@media (max-width: 380px) {
+/* 超小屏（400px 级）：压缩顶栏图标，保证写文章 / 翻译等入口不被挤出屏幕 */
+@media (max-width: 400px) {
   .topbar-right { gap: 4px; }
   .topbar-right .icon-btn { width: 32px; height: 32px; }
+  .topbar-right .topbar-write { width: 32px; height: 32px; }
+  .topbar-right .topbar-write svg { width: 16px; height: 16px; }
   #authBtn.topbar-auth { padding: 0 8px; font-size: 12px; }
+}
+@media (max-width: 340px) {
+  /* 极窄屏：隐藏 logo，只保留菜单和功能按钮 */
+  .topbar-inner .brand { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3825,6 +3850,7 @@ summary.major-toggle::-webkit-details-marker { display: none; }
 .progress-item span {
   font-size: 11px; color: var(--muted);
 }
+.sidebar-tools { display: none; }
 .sidebar-foot-line {
   display: flex; align-items: center; gap: 8px;
   margin-top: 12px;

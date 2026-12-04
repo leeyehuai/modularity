@@ -576,10 +576,16 @@
       '<div class="progress-item"><b>' + prog.weekDays + '</b><span>' + t('side.weekDays') + '</span></div>' +
       '</div>' +
       '</div>' +
+      '</div>' +
       '<div class="sidebar-foot-line">' +
       '<span class="status-dot"></span>' +
       '<b id="postCount">' + POSTS.length + '</b> <span data-i18n="side.count">' + t('side.count') + '</span>' +
-      '</div></div>';
+      '</div>' +
+      '</div>' +
+      '<div class="sidebar-tools">' +
+      '<button type="button" class="sidebar-tool" id="sideThemeBtn"><i data-lucide="sun"></i><span>' + t('side.theme') + '</span></button>' +
+      '<button type="button" class="sidebar-tool" id="sideLangBtn"><i data-lucide="languages"></i><span>' + t('side.lang') + '</span></button>' +
+      '</div>';
 
     el.nav.innerHTML = html;
     var pc = document.getElementById('postCount');
@@ -589,6 +595,18 @@
     if (window.lucide) {
       try { window.lucide.createIcons({ scope: el.nav }); } catch (e) {}
     }
+
+    /* 侧栏底部工具（手机上替代顶栏的主题 / 语言按钮） */
+    var sideTheme = el.nav.querySelector('#sideThemeBtn');
+    if (sideTheme) sideTheme.addEventListener('click', function () {
+      var b = document.getElementById('themeBtn');
+      if (b) b.click();
+    });
+    var sideLang = el.nav.querySelector('#sideLangBtn');
+    if (sideLang) sideLang.addEventListener('click', function () {
+      var b = document.getElementById('langBtn');
+      if (b) b.click();
+    });
 
     /* 点击门类标题：折叠/展开；手风琴模式只保留用户主动打开的 */
     el.nav.querySelectorAll('.major-details').forEach(function (details) {
