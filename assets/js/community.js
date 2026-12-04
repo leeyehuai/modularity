@@ -197,6 +197,10 @@
     localStorage.removeItem('fn-profile');
     localStorage.removeItem(LS_REMEMBER);
     localStorage.removeItem(LS_AUTO);
+    /* 通知各模块清空用户内存缓存，防止退出后换账号数据串线 */
+    if (window.FNQuiz && typeof window.FNQuiz.clearCache === 'function') {
+      window.FNQuiz.clearCache();
+    }
   }
 
   function authHeaders() {

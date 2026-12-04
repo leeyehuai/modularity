@@ -713,6 +713,11 @@
       _stateCache = null;  // 清空缓存，下次 load 会先拉 Worker
       _syncFromRemote();
     },
+    /* 退出登录时调用 —— 立刻清空内存缓存，防止换账号数据串线 */
+    clearCache: function () {
+      _stateCache = null;
+      if (_syncTimer) { clearTimeout(_syncTimer); _syncTimer = null; }
+    },
     /* 远端同步节流计时器（测试用 / 手动 flush） */
     flushRemoteSync: function () { if (_stateCache) _syncToRemote(_stateCache); }
   };
