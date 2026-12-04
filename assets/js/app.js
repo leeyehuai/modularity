@@ -453,7 +453,7 @@
   var MAJOR_ICON = {
     '工科': 'zap', '英语': 'languages', '数学': 'sigma', '编程语言': 'code'
   };
-  var NAV_ICONS = { home: 'home', quiz: 'clipboard-list', feed: 'sparkles', resources: 'folder-open', feedback: 'mail', about: 'info', guide: 'compass' };
+  var NAV_ICONS = { home: 'home', quiz: 'clipboard-list', vocab: 'graduation-cap', feed: 'sparkles', resources: 'folder-open', feedback: 'mail', about: 'info', guide: 'compass' };
 
   /* 默认全展开（fresh start），让用户一眼看到所有笔记 */
   function defaultMajorOpen() {
@@ -525,6 +525,7 @@
       navBtn(!activeSlug ? ' active' : '', '#/', NAV_ICONS.home, t('side.home')) +
       navBtn(activeSlug === '__guide' ? ' active' : '', '#/guide', NAV_ICONS.guide, t('side.guide')) +
       navBtn(activeSlug === '__quiz' ? ' active' : '', '#/quiz', NAV_ICONS.quiz, t('side.quiz')) +
+      navBtn(activeSlug === '__vocab' ? ' active' : '', '#/vocab', NAV_ICONS.vocab, t('side.vocab')) +
       navBtn(activeSlug === '__feed' ? ' active' : '', '#/feed', NAV_ICONS.feed, t('side.feed')) +
       navBtn(activeSlug === '__resources' ? ' active' : '', '#/resources', NAV_ICONS.resources, t('side.resources')) +
       navBtn(activeSlug === '__feedback' ? ' active' : '', '#/feedback', NAV_ICONS.feedback, t('side.feedback')) +
@@ -829,6 +830,10 @@
       html += '<a class="quiz-entry-banner" href="#/quiz">' +
         '<span class="qeb-icon">✎</span>' +
         '<span class="qeb-text"><b>' + t('quiz.title') + '</b><em>' + t('quiz.entry', { b: window.QUIZ_BANKS.length, q: qTotal }) + '</em></span>' +
+        '<span class="qeb-arrow">→</span></a>';
+      html += '<a class="quiz-entry-banner vocab-entry-banner" href="#/vocab">' +
+        '<span class="qeb-icon">Aa</span>' +
+        '<span class="qeb-text"><b>' + t('vocab.homeEntry') + '</b><em>' + t('vocab.homeEntryDesc') + '</em></span>' +
         '<span class="qeb-arrow">→</span></a>';
     }
 
@@ -2045,6 +2050,16 @@
     }
   }
 
+  /* ---------------- 背单词（闯关） ---------------- */
+  function renderVocab(hash) {
+    renderSidebar('__vocab');
+    if (window.FNVocab) {
+      window.FNVocab.mount(el.view, hash);
+    } else {
+      el.view.innerHTML = '<div class="empty" style="margin-top:24px">' + t('app.quizLoading') + '<br><b><a href="#/">' + t('nf.backHome') + '</a></b></div>';
+    }
+  }
+
   /* ---------------- 门类独立列表页：#/major/:slug ---------------- */
   /* 点击首页分类卡片跳转到这里，显示该门类所有笔记 + 排序选项 */
   function renderMajor(slug) {
@@ -3239,7 +3254,7 @@
   function updateMobileTab(hash) {
     if (!hash) hash = location.hash.replace(/^#/, '') || '/';
     var key = 'home';
-    if (hash.indexOf('/quiz') === 0) key = 'quiz';
+    if (hash.indexOf('/quiz') === 0 || hash.indexOf('/vocab') === 0) key = 'quiz';
     else if (hash.indexOf('/feed') === 0) key = 'feed';
     else if (hash.indexOf('/profile') === 0 || hash.indexOf('/stats') === 0) key = 'profile';
     else if (hash.indexOf('/notes') === 0 || hash.indexOf('/cat-grid') === 0 ||
@@ -3273,6 +3288,7 @@
     if (hash === '/about') return renderAbout();
     if (hash === '/guide') return renderGuide();
     if (hash === '/quiz') return renderQuiz();
+    if (hash === '/vocab' || hash.indexOf('/vocab/') === 0) return renderVocab(hash);
     if (hash === '/feed') return renderFeed();
     if (hash === '/resources') return renderResources();
     if (hash === '/feedback') return renderFeedback();

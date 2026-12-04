@@ -48,7 +48,7 @@ const manifest = {
 ['index.html', 'auth.html', 'admin.html',
  'assets/css/style.css', 'assets/js/app.js', 'assets/js/ai.js',
  'assets/js/i18n.js', 'assets/js/community.js', 'assets/js/feed.js',
- 'assets/js/quiz.js', 'assets/js/posts.js'].forEach(f => {
+ 'assets/js/quiz.js', 'assets/js/vocab.js', 'assets/js/posts.js'].forEach(f => {
   try {
     const stat = fs.statSync(path.join(root, f));
     manifest.files[f] = stat.size;
