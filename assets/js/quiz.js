@@ -18,8 +18,28 @@
     return window.FNI18N ? window.FNI18N.t(key, params) : key;
   }
 
-  var LS_WRONG = 'fn-quiz-wrong';        // 错题本：{ [qid]: { bankId, stem, ...首次错时快照 } }
-  var LS_STATS = 'fn-quiz-stats';         // 累计练习统计：{ done, correct, lastScore }
+  var LS_WRONG_BASE  = 'fn-quiz-wrong';        // 错题本（按用户隔离）
+  var LS_STATS_BASE  = 'fn-quiz-stats';         // 累计练习统计（按用户隔离）
+  var LS_RESUME_BASE = 'fn-quiz-resume';        // 中断点（按用户隔离）
+
+  /* 按当前用户隔离 localStorage key — 不同账号互不串数据 */
+  function _userKey(base) {
+    var name = '';
+    try {
+      var c = window.FNCommunity;
+      if (c && c.currentName) name = c.currentName();
+    } catch (e) {}
+    if (!name) {
+      try { name = localStorage.getItem('fn-name') || ''; } catch (e) {}
+    }
+    name = String(name || '').trim();
+    /* 只给真实登录用户加后缀；游客用同一个 key（游客本来就是本机本地数据） */
+    if (!name || name === '游客') return base;
+    return base + '_' + name;
+  }
+  function LS_WRONG()  { return _userKey(LS_WRONG_BASE); }
+  function LS_STATS()  { return _userKey(LS_STATS_BASE); }
+  function LS_RESUME() { return _userKey(LS_RESUME_BASE); }
 
   /* ---------------- 工具 ---------------- */
   function esc(s) {
@@ -39,8 +59,8 @@
   var _stateCache = null;  // 当前内存中的完整 quizState
   function _readLocalState() {
     try {
-      var w = JSON.parse(localStorage.getItem(LS_WRONG) || '{}');
-      var s = JSON.parse(localStorage.getItem(LS_STATS) || '{}');
+      var w = JSON.parse(localStorage.getItem(LS_WRONG()) || '{}');
+      var s = JSON.parse(localStorage.getItem(LS_STATS()) || '{}');
       if (typeof w !== 'object' || w === null) w = {};
       if (!s || typeof s.done !== 'number') s = { done: 0, correct: 0, banks: {} };
       if (!s.banks) s.banks = {};
@@ -48,8 +68,8 @@
     } catch (e) { return { wrong: {}, stats: { done: 0, correct: 0, banks: {} } }; }
   }
   function _writeLocalState(st) {
-    try { localStorage.setItem(LS_WRONG, JSON.stringify(st.wrong || {})); } catch (e) {}
-    try { localStorage.setItem(LS_STATS, JSON.stringify(st.stats || {})); } catch (e) {}
+    try { localStorage.setItem(LS_WRONG(), JSON.stringify(st.wrong || {})); } catch (e) {}
+    try { localStorage.setItem(LS_STATS(), JSON.stringify(st.stats || {})); } catch (e) {}
   }
   function _getApiToken() {
     try {
@@ -162,7 +182,7 @@
   }
 
   /* ---------------- 状态 ---------------- */
-  var LS_RESUME = 'fn-quiz-resume';   /* 持久化中断点 */
+  var LS_RESUME_BASE = 'fn-quiz-resume';   /* 持久化中断点（按用户隔离） */
   var session = null;
   /* session = {
    *   bankId: 'circuit' | 'wrong' | 'all',
@@ -193,15 +213,15 @@
         doneQids: doneQids,
         at: Date.now()
       };
-      localStorage.setItem(LS_RESUME, JSON.stringify(payload));
+      localStorage.setItem(LS_RESUME(), JSON.stringify(payload));
     } catch (e) {}
   }
   function clearPersistedSession() {
-    try { localStorage.removeItem(LS_RESUME); } catch (e) {}
+    try { localStorage.removeItem(LS_RESUME()); } catch (e) {}
   }
   function loadPersistedSession() {
     try {
-      var raw = localStorage.getItem(LS_RESUME);
+      var raw = localStorage.getItem(LS_RESUME());
       if (!raw) return null;
       var p = JSON.parse(raw);
       if (!p || !p.bankId || typeof p.idx !== 'number') return null;
