@@ -499,7 +499,7 @@
 
     /* 进度 grid —— 每道题一格，可点击跳转
        状态：done+correct→绿 / done+wrong→红 / current→蓝 / 未答→灰 */
-    var gridHtml = '<div class="qp-grid" id="qpGrid">';
+    var cellsHtml = '';
     for (var gi = 0; gi < s.list.length; gi++) {
       var gid = s.list[gi].id;
       var gDone = s.results[gid] != null;
@@ -508,9 +508,16 @@
       if (gi === s.idx) gCls += ' qp-current';
       else if (gDone && gCorrect) gCls += ' qp-ok';
       else if (gDone && !gCorrect) gCls += ' qp-err';
-      gridHtml += '<span class="' + gCls + '" data-goto="' + gi + '" title="' + t('quiz.jumpTo', { n: gi + 1 }) + '"></span>';
+      cellsHtml += '<span class="' + gCls + '" data-goto="' + gi + '" title="' + t('quiz.jumpTo', { n: gi + 1 }) + '"></span>';
     }
-    gridHtml += '</div>';
+    /* 定位栏：输入题号直接跳到对应题目 */
+    var gridHtml = '<div class="qp-wrap">' +
+      '<div class="qp-grid" id="qpGrid">' + cellsHtml + '</div>' +
+      '<div class="qp-jump">' +
+      '  <input class="qp-jump-input" id="qpJumpInput" type="number" inputmode="numeric" min="1" max="' + s.list.length + '" step="1" value="' + (s.idx + 1) + '" placeholder="' + esc(t('quiz.jumpPlaceholder')) + '" aria-label="' + esc(t('quiz.jumpPlaceholder')) + '">' +
+      '  <button class="qp-jump-btn" type="button" id="qpJumpBtn">' + t('quiz.jumpBtn') + '</button>' +
+      '</div>' +
+      '</div>';
 
     var html = '<div class="quiz-page quiz-practice">' +
       '<div class="quiz-bar">' +
@@ -611,6 +618,29 @@
       s.idx = target;
       renderQuestion();
     });
+
+    /* 定位栏：输入题号 → 回车 / 点「跳转」定位 */
+    var jumpInput = $('#qpJumpInput', view);
+    function doJump() {
+      if (!jumpInput) return;
+      var n = parseInt(jumpInput.value, 10);
+      if (isNaN(n) || n < 1 || n > s.list.length) {
+        jumpInput.classList.add('qp-jump-invalid');
+        jumpInput.focus();
+        setTimeout(function () { jumpInput.classList.remove('qp-jump-invalid'); }, 1200);
+        return;
+      }
+      if (n - 1 === s.idx) { jumpInput.blur(); return; }
+      s.idx = n - 1;
+      renderQuestion();
+    }
+    var jumpBtn = $('#qpJumpBtn', view);
+    if (jumpBtn) jumpBtn.addEventListener('click', doJump);
+    if (jumpInput) {
+      jumpInput.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') { ev.preventDefault(); doJump(); }
+      });
+    }
 
     /* 每道题下方的讨论 / 问答区（评论模块共用） */
     var discuss = $('#quizDiscuss', view);

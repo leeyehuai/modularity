@@ -3924,6 +3924,36 @@ summary.major-toggle::-webkit-details-marker { display: none; }
 .qp-grid::-webkit-scrollbar { height: 4px; }
 .qp-grid::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
 
+/* 题号定位栏 —— 与进度条同排，输入题号直接跳转 */
+.qp-wrap { display: flex; align-items: center; gap: 10px; margin: 10px 0 16px; }
+.qp-wrap .qp-grid { flex: 1; min-width: 0; margin: 0; }
+.qp-jump { display: flex; align-items: center; gap: 6px; flex: none; }
+.qp-jump-input {
+  width: 62px; height: 30px; padding: 0 8px;
+  border-radius: 8px; border: 1px solid var(--line);
+  background: var(--bg-elev); color: var(--text);
+  font: 600 13px/1 var(--mono); text-align: center;
+  outline: none; transition: border-color .15s var(--ease), box-shadow .15s var(--ease);
+  -moz-appearance: textfield;
+}
+.qp-jump-input::-webkit-outer-spin-button,
+.qp-jump-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.qp-jump-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.qp-jump-input.qp-jump-invalid { border-color: var(--danger); animation: qpJumpShake .3s var(--ease); }
+.qp-jump-btn {
+  height: 30px; padding: 0 12px; border-radius: 8px;
+  border: 1px solid transparent; background: var(--accent); color: #fff;
+  font: 600 12.5px/1 inherit; cursor: pointer;
+  transition: var(--trans);
+}
+.qp-jump-btn:hover { filter: brightness(1.06); }
+.qp-jump-btn:active { transform: scale(.97); }
+@keyframes qpJumpShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
+
 /* 题库 Hero 4 张统计卡 */
 .quiz-hero-stats {
   display: grid;

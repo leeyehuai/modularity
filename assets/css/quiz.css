@@ -323,6 +323,12 @@
   .quiz-result h1 { font-size: 20px; }
   /* 题号点阵导航缩 */
   .qp-nav-dot { width: 18px; height: 18px; font-size: 10px; }
+  /* 定位栏：小屏换行，输入框缩窄 */
+  .qp-wrap { flex-wrap: wrap; gap: 8px; margin: 8px 0 14px; }
+  .qp-wrap .qp-grid { flex-basis: 100%; }
+  .qp-jump { margin-left: auto; }
+  .qp-jump-input { width: 56px; height: 28px; font-size: 12px; }
+  .qp-jump-btn { height: 28px; padding: 0 10px; font-size: 12px; }
   /* 进度条 */
   .quiz-progress { height: 5px; margin-bottom: 14px; }
 }
