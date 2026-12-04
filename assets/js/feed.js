@@ -380,13 +380,20 @@
           try { window.lucide.createIcons({ scope: grid }); } catch (e) {}
         }
       } catch (e) {
-        grid.innerHTML = '<div class="cmt-empty">' + t('feed.loadFail') + '</div>';
+        grid.innerHTML = '<div class="cmt-empty">' + t('feed.loadFail') +
+          '<br><button type="button" class="btn sm feed-retry">' + t('feed.retry') + '</button></div>';
       }
     }
     load();
 
     /* 空状态 CTA：点击聚焦到发布框 textarea */
     view.addEventListener('click', function (ev) {
+      var retryBtn = ev.target.closest('.feed-retry');
+      if (retryBtn) {
+        grid.innerHTML = '<div class="cmt-loading">' + t('feed.loading') + '</div>';
+        load();
+        return;
+      }
       var btn = ev.target.closest('.feed-empty-btn');
       if (btn && input) {
         input.focus();

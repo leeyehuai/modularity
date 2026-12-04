@@ -306,7 +306,7 @@
    */
   var LS_AVATAR = 'fn-avatar-data';
   function _profileDefault() {
-    return { gender: '', targetSchool: '', targetMajor: '', targetYear: '', preference: '', avatarUrl: '', readProgress: '' };
+    return { gender: '', targetSchool: '', targetMajor: '', targetYear: '', preference: '', avatarUrl: '', readProgress: '', interests: '' };
   }
   function _readLocalProfile() {
     var email = (state.email || '').toLowerCase();

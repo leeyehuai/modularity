@@ -598,15 +598,21 @@
     ensureChatBox();
     var box = document.getElementById('aiChatBox');
     box.classList.remove('ai-chat-hidden');
-    if (opts && opts.via === 'explain' && opts.question) {
+    if (!opts || !opts.question) return;
+    if (opts.via === 'explain') {
       chatState.pendingExplain = { question: String(opts.question).slice(0, 2000) };
       appendMsg('user', t('ai.explainPrompt') + '<br>' + esc(opts.question.slice(0, 600)));
       sendChat(t('ai.explainSend') + opts.question);
+    } else if (opts.send) {
+      /* 引导流程：直接带问题发问，复用站内笔记检索 */
+      sendChat(String(opts.question).slice(0, 2000));
     }
   }
 
   /* ---------------- 对外暴露 ---------------- */
   window.FNAI = {
+    /* 打开 AI 问答框；{ question, send:true } 会直接发问（首次登录引导使用） */
+    openChat: function (opts) { openChat(opts); },
     /* 由 app.js 的 renderArticle 在文章页调用 */
     mountArticle: function (post) {
       ensureChatBox();

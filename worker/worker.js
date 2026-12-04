@@ -1516,7 +1516,8 @@ export default {
             targetYear: profile.targetYear || '',
             avatarUrl: profile.avatarUrl || '',
             preference: profile.preference || '',
-            readProgress: profile.readProgress || ''
+            readProgress: profile.readProgress || '',
+            interests: profile.interests || ''
           }
         });
       }
@@ -1529,7 +1530,7 @@ export default {
 
         const raw = await request.json();
         // 只允许白名单字段，且做长度校验，防止乱塞
-        const allowed = { gender: 32, targetSchool: 64, targetMajor: 64, targetYear: 8, preference: 256, avatarUrl: 400000, readProgress: 12000 };
+        const allowed = { gender: 32, targetSchool: 64, targetMajor: 64, targetYear: 8, preference: 256, avatarUrl: 400000, readProgress: 12000, interests: 200 };
         const cleaned = {};
         for (const k in allowed) {
           const v = raw[k];
