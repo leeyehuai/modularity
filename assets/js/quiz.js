@@ -447,7 +447,11 @@
       '  <p class="quiz-sub">' + t('quiz.sub') + '</p>' +
       progressHtml +
       statsHtml +
-      '</div>';
+      '</div>' +
+      '<a class="quiz-entry-banner vocab-entry-banner" href="#/vocab">' +
+      '<span class="qeb-icon">Aa</span>' +
+      '<span class="qeb-text"><b>' + t('vocab.homeEntry') + '</b><em>' + t('vocab.homeEntryDesc') + '</em></span>' +
+      '<span class="qeb-arrow">→</span></a>';
 
     /* 科目卡片：永远显示，刷题入口保留；但进度条/正确率/错题数只给登录用户 */
     var resumeInfo = loadPersistedSession();   /* 只加载一次，首页共享 */
