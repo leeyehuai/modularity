@@ -1,7 +1,8 @@
 /* 背单词闯关模块
- * - 词库：四级 / 六级 / 考研大纲词汇（按需懒加载，不占首页体积）
- * - 玩法：每关 10 词，英译中四选一；答对 6 题通关，按正确数给 1–3 星
- * - 进度：localStorage 本地保存（按设备）
+ * - 词库：四级 / 六级 / 考研大纲词汇（分块懒加载，每块 200 词）
+ * - 每关词数：用户可选 10–100（步长 10）
+ * - 玩法：英译中四选一；错词本关结束后重背，全部答对才通关并解锁下一关
+ * - 进度：按“已掌握词数”记录，换算成关卡；登录后仅同步本人进度
  */
 (function () {
   'use strict';
@@ -15,19 +16,22 @@
     });
   }
 
-  var PER_LEVEL = 10;
-  var PASS = 6;
-  var PAGE_SIZE = 40;
+  var CHUNK_SIZE = 200;
+  var SIZES = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
   var LS_PROGRESS = 'fn-vocab-progress';
+  var LS_PREFS = 'fn-vocab-prefs';
+  var META = window.__VOCAB_META || {};
 
-  /* 词库元数据：wordCount 与 vocab-data/*.js 保持一致 */
   var DECKS = [
-    { id: 'cet4', nameKey: 'vocab.deckCet4', descKey: 'vocab.deckCet4Desc', icon: 'book-open', wordCount: 4540 },
-    { id: 'cet6', nameKey: 'vocab.deckCet6', descKey: 'vocab.deckCet6Desc', icon: 'book-marked', wordCount: 5716 },
-    { id: 'kaoyan', nameKey: 'vocab.deckKaoyan', descKey: 'vocab.deckKaoyanDesc', icon: 'graduation-cap', wordCount: 5392 }
-  ];
+    { id: 'cet4', nameKey: 'vocab.deckCet4', descKey: 'vocab.deckCet4Desc', icon: 'book-open' },
+    { id: 'cet6', nameKey: 'vocab.deckCet6', descKey: 'vocab.deckCet6Desc', icon: 'book-marked' },
+    { id: 'kaoyan', nameKey: 'vocab.deckKaoyan', descKey: 'vocab.deckKaoyanDesc', icon: 'graduation-cap' }
+  ].map(function (d) {
+    var m = META[d.id] || {};
+    d.wordCount = Number(m.wordCount) || 0;
+    return d;
+  });
 
-  /* 从自身 script 的 ?v= 取版本号，给懒加载词库文件加同样的缓存参数 */
   var VER = (function () {
     try {
       var s = document.currentScript || document.querySelector('script[src*="vocab.js"]');
@@ -36,44 +40,74 @@
     } catch (e) { return ''; }
   })();
 
-  var deckCache = {};
-
   function findDeck(id) {
     for (var i = 0; i < DECKS.length; i++) if (DECKS[i].id === id) return DECKS[i];
     return null;
   }
-  function levelTotal(deck) { return Math.ceil(deck.wordCount / PER_LEVEL); }
+  function deckSize(deck) {
+    try {
+      var o = JSON.parse(localStorage.getItem(LS_PREFS) || '{}');
+      var n = Number(o[deck.id]);
+      if (SIZES.indexOf(n) !== -1) return n;
+    } catch (e) {}
+    return 10;
+  }
+  function setDeckSize(deck, n) {
+    if (SIZES.indexOf(n) === -1) return;
+    var o = {};
+    try { o = JSON.parse(localStorage.getItem(LS_PREFS) || '{}') || {}; } catch (e) {}
+    o[deck.id] = n;
+    try { localStorage.setItem(LS_PREFS, JSON.stringify(o)); } catch (e) {}
+  }
+  function levelTotal(deck) { return Math.max(1, Math.ceil(deck.wordCount / deckSize(deck))); }
 
-  /* 数据文件里是 [单词, 音标, 释义] 的紧凑数组，使用时转成对象 */
-  function normalizeWords(data) {
-    return (data || []).map(function (x) {
-      return { w: x[0], p: x[1], m: x[2] };
-    });
+  /* ---------------- 分块加载词库 ---------------- */
+  var chunkCache = {};
+
+  function normalizeWord(x) {
+    return { w: x[0], p: x[1] || '', m: x[2], hints: x[3] || [], examples: x[4] || [] };
   }
 
-  function loadDeck(deck) {
-    if (deckCache[deck.id]) return Promise.resolve(deckCache[deck.id]);
+  function loadChunk(deck, idx) {
+    var key = deck.id + '-' + idx;
+    if (chunkCache[key]) return Promise.resolve(chunkCache[key]);
     return new Promise(function (resolve, reject) {
-      var part = window.__VOCAB_PARTS && window.__VOCAB_PARTS[deck.id];
+      var part = window.__VOCAB_CHUNKS && window.__VOCAB_CHUNKS[key];
       if (part) {
-        deckCache[deck.id] = normalizeWords(part);
-        resolve(deckCache[deck.id]);
+        chunkCache[key] = part.map(normalizeWord);
+        resolve(chunkCache[key]);
         return;
       }
       var s = document.createElement('script');
-      s.src = 'assets/js/vocab-data/' + deck.id + '.js' + (VER ? ('?v=' + VER) : '');
+      s.src = 'assets/js/vocab-data/' + key + '.js' + (VER ? ('?v=' + VER) : '');
       s.onload = function () {
-        var data = window.__VOCAB_PARTS && window.__VOCAB_PARTS[deck.id];
-        if (!data) { reject(new Error('vocab data missing')); return; }
-        deckCache[deck.id] = normalizeWords(data);
-        resolve(deckCache[deck.id]);
+        var data = window.__VOCAB_CHUNKS && window.__VOCAB_CHUNKS[key];
+        if (!data) { reject(new Error('vocab chunk missing')); return; }
+        chunkCache[key] = data.map(normalizeWord);
+        resolve(chunkCache[key]);
       };
-      s.onerror = function () { reject(new Error('vocab data load failed')); };
+      s.onerror = function () { reject(new Error('vocab chunk load failed')); };
       document.head.appendChild(s);
     });
   }
 
-  /* ---------------- 进度存储（登录用户按账号隔离） ---------------- */
+  function loadLevelData(deck, level, size) {
+    var start = (level - 1) * size;
+    var end = Math.min(deck.wordCount, start + size);
+    if (start >= deck.wordCount) return Promise.resolve({ words: [], pool: [] });
+    var first = Math.floor(start / CHUNK_SIZE) + 1;
+    var last = Math.floor((end - 1) / CHUNK_SIZE) + 1;
+    var jobs = [];
+    for (var i = first; i <= last; i++) jobs.push(loadChunk(deck, i));
+    return Promise.all(jobs).then(function (chunks) {
+      var all = [];
+      chunks.forEach(function (c) { all = all.concat(c); });
+      var base = (first - 1) * CHUNK_SIZE;
+      return { words: all.slice(start - base, end - base), pool: all };
+    });
+  }
+
+  /* ---------------- 进度（按账号隔离） ---------------- */
   var LS_USER_PREFIX = LS_PROGRESS + ':u:';
 
   function loggedName() {
@@ -82,13 +116,10 @@
     var n = FN.currentName ? String(FN.currentName() || '') : '';
     return (n && n !== '游客') ? n : '';
   }
-
   function progressKey() {
     var name = loggedName();
     return name ? (LS_USER_PREFIX + name.toLowerCase()) : LS_PROGRESS;
   }
-
-  /* 登录后首次使用：把旧的匿名进度迁移到当前账号（只迁移一次，避免账号间串数据） */
   function migrateLegacyProgress() {
     var key = progressKey();
     if (key === LS_PROGRESS) return;
@@ -100,7 +131,6 @@
       localStorage.removeItem(LS_PROGRESS);
     } catch (e) {}
   }
-
   function loadProgress() {
     migrateLegacyProgress();
     try {
@@ -111,21 +141,40 @@
   function saveAllProgress(all) {
     try { localStorage.setItem(progressKey(), JSON.stringify(all)); } catch (e) {}
   }
-  function deckProgress(id) {
-    var p = loadProgress()[id];
+
+  function normalizeDeckProgress(p, deck) {
     if (!p || typeof p !== 'object') p = {};
-    if (typeof p.cleared !== 'number') p.cleared = 0;
-    if (!p.stars || typeof p.stars !== 'object') p.stars = {};
+    if (typeof p.mastered !== 'number') {
+      p.mastered = (typeof p.cleared === 'number') ? p.cleared * 10 : 0;
+    }
+    delete p.cleared;
+    p.mastered = Math.max(0, Math.min(deck.wordCount, Math.floor(p.mastered)));
+    var stars = {};
+    var src = p.stars && typeof p.stars === 'object' ? p.stars : {};
+    Object.keys(src).forEach(function (k) {
+      var key = k.indexOf(':') !== -1 ? k : ('10:' + k);
+      var v = Math.floor(Number(src[k]) || 0);
+      if (/^\d{1,3}:\d{1,4}$/.test(key) && v > 0) stars[key] = Math.min(3, v);
+    });
+    p.stars = stars;
     return p;
   }
-  function saveDeckProgress(id, p) {
+
+  function deckProgress(deck) {
     var all = loadProgress();
-    all[id] = p;
+    var p = normalizeDeckProgress(all[deck.id], deck);
+    all[deck.id] = p;
+    saveAllProgress(all);
+    return p;
+  }
+  function saveDeckProgress(deck, p) {
+    var all = loadProgress();
+    all[deck.id] = normalizeDeckProgress(p, deck);
     saveAllProgress(all);
     pushProgressSoon(false);
   }
 
-  /* ---------------- 云端同步（仅当前登录账号自己的进度） ---------------- */
+  /* ---------------- 云端同步（仅本人） ---------------- */
   var lastPullAt = 0;
   var pulling = null;
   var pushing = false;
@@ -143,18 +192,15 @@
     DECKS.forEach(function (d) {
       var p = raw && raw[d.id];
       if (!p || typeof p !== 'object') return;
-      var total = levelTotal(d);
-      var cleared = Math.max(0, Math.min(total, Math.floor(Number(p.cleared) || 0)));
+      var mastered = Math.max(0, Math.min(d.wordCount, Math.floor(Number(p.mastered) || 0)));
       var stars = {};
-      if (p.stars && typeof p.stars === 'object') {
-        Object.keys(p.stars).forEach(function (k) {
-          var lv = Number(k);
-          var s = Math.floor(Number(p.stars[k]) || 0);
-          if (!Number.isInteger(lv) || lv < 1 || lv > total || s <= 0) return;
-          stars[lv] = Math.min(3, s);
-        });
-      }
-      out[d.id] = { cleared: cleared, stars: stars };
+      var src = p.stars && typeof p.stars === 'object' ? p.stars : {};
+      Object.keys(src).forEach(function (k) {
+        var v = Math.floor(Number(src[k]) || 0);
+        if (!/^\d{1,3}:\d{1,4}$/.test(k) || v <= 0) return;
+        stars[k] = Math.min(3, v);
+      });
+      out[d.id] = { mastered: mastered, stars: stars };
     });
     return out;
   }
@@ -165,15 +211,17 @@
       var A = a && a[d.id];
       var B = b && b[d.id];
       if (!A && !B) return;
-      var cleared = Math.max((A && A.cleared) || 0, (B && B.cleared) || 0);
       var stars = {};
       var sa = (A && A.stars) || {};
       var sb = (B && B.stars) || {};
       Object.keys(sa).concat(Object.keys(sb)).forEach(function (k) {
-        var s = Math.max(Number(sa[k]) || 0, Number(sb[k]) || 0);
-        if (s > 0) stars[k] = Math.min(3, s);
+        var v = Math.max(Number(sa[k]) || 0, Number(sb[k]) || 0);
+        if (v > 0) stars[k] = Math.min(3, v);
       });
-      out[d.id] = { cleared: Math.min(cleared, levelTotal(d)), stars: stars };
+      out[d.id] = {
+        mastered: Math.min(d.wordCount, Math.max((A && A.mastered) || 0, (B && B.mastered) || 0)),
+        stars: stars
+      };
     });
     return out;
   }
@@ -189,12 +237,9 @@
         saveAllProgress(merged);
         refreshCurrent();
       }
-      /* 云端还没有或落后于本地时，把合并后的进度推上去 */
-      if (JSON.stringify(merged) !== JSON.stringify(remoteSafe)) {
-        pushProgressSoon(true);
-      }
+      if (JSON.stringify(merged) !== JSON.stringify(remoteSafe)) pushProgressSoon(true);
     }).catch(function () {
-      /* 网络不可用时继续使用本地进度 */
+      /* 离线时继续用本地 */
     }).then(function () { pulling = null; });
     return pulling;
   }
@@ -207,7 +252,7 @@
       pushing = true;
       var state = sanitizeForSync(loadProgress());
       window.FNCommunity.saveVocabState(state).catch(function () {
-        /* 静默失败，等下次进度变化或登录时再同步 */
+        /* 静默失败，下次再同步 */
       }).then(function () {
         pushing = false;
         if (pushPending) { pushPending = false; pushProgressSoon(true); }
@@ -224,29 +269,15 @@
   }
 
   var lastView = null;
-
   function refreshCurrent() {
     if (!lastView || !document.body.contains(lastView)) return;
     var h = location.hash.replace(/^#/, '');
     if (!/^\/vocab(\/|$)/.test(h)) return;
     var seg = h.replace(/^\/vocab\/?/, '').split('?')[0].split('/');
-    if (seg[1]) return; /* 答题过程中不打断 */
+    if (seg[1]) return;
     var y = window.scrollY || 0;
     mount(lastView, h);
-    /* 合并云端进度后重绘，保持原来的滚动位置 */
     if (window.scrollTo) window.scrollTo(0, y);
-  }
-
-  function starsOf(correct) {
-    if (correct >= 9) return 3;
-    if (correct >= 7) return 2;
-    if (correct >= PASS) return 1;
-    return 0;
-  }
-  function starText(n) {
-    var s = '';
-    for (var i = 0; i < 3; i++) s += i < n ? '★' : '☆';
-    return s;
   }
 
   function renderIcons(view) {
@@ -254,44 +285,73 @@
       try { window.lucide.createIcons({ scope: view }); } catch (e) {}
     }
   }
+  function hashOf(p) { return '#/vocab' + (p || ''); }
 
-  function hashOf(path) { return '#/vocab' + (path || ''); }
+  function starText(n) {
+    var s = '';
+    for (var i = 0; i < 3; i++) s += i < n ? '★' : '☆';
+    return s;
+  }
+  function shuffle(arr) {
+    for (var i = arr.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+    }
+    return arr;
+  }
+
+  function remainingDays(deck) {
+    var p = deckProgress(deck);
+    var left = Math.max(0, deck.wordCount - p.mastered);
+    return Math.ceil(left / deckSize(deck));
+  }
+
+  function calendarHtml(days, totalLevels, done) {
+    return '<div class="vocab-cal">' +
+      '<i data-lucide="calendar-days"></i>' +
+      '<span class="vc-body">' +
+      '<b>' + t(done ? 'vocab.calendarDone' : 'vocab.calendarDays', { n: days }) + '</b>' +
+      '<em>' + t('vocab.calendarSub', { n: totalLevels }) + '</em>' +
+      '</span></div>';
+  }
 
   /* ---------------- 词库首页 ---------------- */
   function renderHome(view) {
-    var all = loadProgress();
-    var totalWords = 0, totalLearned = 0, totalLevels = 0, totalCleared = 0;
+    var totalWords = 0, totalMastered = 0, totalLevels = 0, totalDays = 0;
 
     var cards = DECKS.map(function (d) {
-      var p = all[d.id] || {};
-      var cleared = Math.min(Number(p.cleared) || 0, levelTotal(d));
-      var learned = Math.min(cleared * PER_LEVEL, d.wordCount);
+      var p = deckProgress(d);
+      var size = deckSize(d);
+      var levels = Math.ceil(d.wordCount / size);
+      var days = Math.ceil(Math.max(0, d.wordCount - p.mastered) / size);
       totalWords += d.wordCount;
-      totalLearned += learned;
-      totalLevels += levelTotal(d);
-      totalCleared += cleared;
-      var pct = d.wordCount ? Math.round(learned * 100 / d.wordCount) : 0;
-      var started = cleared > 0;
+      totalMastered += p.mastered;
+      totalLevels += levels;
+      totalDays += days;
+      var pct = d.wordCount ? Math.round(p.mastered * 100 / d.wordCount) : 0;
       return '<a class="vdeck vdeck-' + d.id + '" href="' + hashOf('/' + d.id) + '">' +
         '<span class="vdeck-ic"><i data-lucide="' + d.icon + '"></i></span>' +
         '<span class="vdeck-main">' +
         '<b>' + esc(t(d.nameKey)) + '</b>' +
         '<em>' + esc(t(d.descKey)) + '</em>' +
         '<span class="vdeck-bar"><i style="width:' + pct + '%"></i></span>' +
-        '<span class="vdeck-meta">' + t('vocab.learned', { n: learned }) + ' · ' + t('vocab.levelCount', { n: levelTotal(d) }) + '</span>' +
+        '<span class="vdeck-meta">' + t('vocab.learned', { n: p.mastered }) + ' · ' + t('vocab.perLevelShort', { n: size }) + ' · ' + t('vocab.daysLeft', { n: days }) + '</span>' +
         '</span>' +
-        '<span class="vdeck-go">' + esc(started ? t('vocab.continue') : t('vocab.start')) + ' →</span>' +
+        '<span class="vdeck-go">' + esc(p.mastered > 0 ? t('vocab.continue') : t('vocab.start')) + ' →</span>' +
         '</a>';
     }).join('');
+
+    var allDone = totalMastered >= totalWords;
 
     view.innerHTML = '<div class="vocab-page">' +
       '<header class="vocab-head">' +
       '<h1><i data-lucide="book-audio"></i>' + t('vocab.title') + '</h1>' +
       '<p>' + t('vocab.sub') + '</p>' +
+      calendarHtml(totalDays, totalLevels, allDone) +
       '<div class="vocab-overall">' +
       '<span>' + t('vocab.overall') + '</span>' +
-      '<b>' + totalCleared + ' / ' + totalLevels + '</b>' +
-      '<span>' + t('vocab.learned', { n: totalLearned }) + ' / ' + totalWords + '</span>' +
+      '<b>' + totalMastered + ' / ' + totalWords + '</b>' +
+      '<span>' + t('vocab.learned', { n: totalMastered }) + '</span>' +
       '</div>' +
       '</header>' +
       '<div class="vocab-decks">' + cards + '</div>' +
@@ -300,50 +360,59 @@
 
     renderIcons(view);
     document.title = t('vocab.title') + ' · ' + t('topbar.brand');
-    window.scrollTo ? window.scrollTo(0, 0) : null;
+    if (window.scrollTo) window.scrollTo(0, 0);
   }
 
-  /* ---------------- 词库关卡页 ---------------- */
+  /* ---------------- 关卡列表 ---------------- */
   function renderDeck(view, deck, query) {
-    var total = levelTotal(deck);
-    var p = deckProgress(deck.id);
-    var cleared = Math.min(p.cleared, total);
-    var pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    var size = deckSize(deck);
+    var total = Math.ceil(deck.wordCount / size);
+    var p = deckProgress(deck);
+    var completed = Math.min(Math.floor(p.mastered / size), total);
+    var pages = Math.max(1, Math.ceil(total / 40));
     var page = 1;
     var qm = /(?:^|&)page=(\d+)/.exec(query || '');
     if (qm) page = Math.max(1, Math.min(pages, parseInt(qm[1], 10) || 1));
-    var startLv = (page - 1) * PAGE_SIZE + 1;
-    var endLv = Math.min(total, page * PAGE_SIZE);
+    var startLv = (page - 1) * 40 + 1;
+    var endLv = Math.min(total, page * 40);
+    var days = Math.ceil(Math.max(0, deck.wordCount - p.mastered) / size);
+    var allClear = p.mastered >= deck.wordCount;
 
     var cells = '';
     for (var lv = startLv; lv <= endLv; lv++) {
-      var locked = lv > cleared + 1;
-      var stars = Number(p.stars[lv]) || 0;
+      var locked = lv > completed + 1;
+      var stars = Number(p.stars[size + ':' + lv]) || 0;
       if (locked) {
         cells += '<span class="vlevel locked" title="' + esc(t('vocab.locked')) + '">' +
           '<i data-lucide="lock"></i><b>' + lv + '</b></span>';
       } else {
-        cells += '<a class="vlevel' + (lv <= cleared ? ' done' : '') + '" href="' + hashOf('/' + deck.id + '/' + lv) + '">' +
-          '<b>' + lv + '</b><span class="vlevel-stars">' + starText(lv <= cleared ? stars : 0) + '</span></a>';
+        cells += '<a class="vlevel' + (lv <= completed ? ' done' : '') + '" href="' + hashOf('/' + deck.id + '/' + lv) + '">' +
+          '<b>' + lv + '</b><span class="vlevel-stars">' + starText(lv <= completed ? stars : 0) + '</span></a>';
       }
     }
 
-    var nextLv = Math.min(cleared + 1, total);
-    var pct = Math.round(cleared * 100 / total);
-    var allClear = cleared >= total;
+    var nextLv = Math.min(completed + 1, total);
+    var pct = deck.wordCount ? Math.round(p.mastered * 100 / deck.wordCount) : 0;
+    var sizeOpts = SIZES.map(function (n) {
+      return '<option value="' + n + '"' + (n === size ? ' selected' : '') + '>' + n + '</option>';
+    }).join('');
 
     view.innerHTML = '<div class="vocab-page">' +
       '<a class="vocab-back" href="' + hashOf('') + '">← ' + t('vocab.backDecks') + '</a>' +
       '<header class="vocab-head vd-head">' +
       '<h1>' + esc(t(deck.nameKey)) + '</h1>' +
       '<p>' + esc(t(deck.descKey)) + ' · ' + t('vocab.wordCount', { n: deck.wordCount }) + '</p>' +
+      calendarHtml(days, total, allClear) +
       '<div class="vd-progress"><span class="vd-bar"><i style="width:' + pct + '%"></i></span>' +
-      '<em>' + t('vocab.progressLine', { a: cleared, b: total }) + '</em></div>' +
+      '<em>' + t('vocab.progressLine', { a: completed, b: total }) + '</em></div>' +
       '<div class="vd-actions">' +
       (allClear
         ? '<span class="btn ghost vd-done">' + t('vocab.allClear') + '</span>'
         : '<a class="btn primary" href="' + hashOf('/' + deck.id + '/' + nextLv) + '">' +
-          '<i data-lucide="play"></i>' + t(cleared ? 'vocab.continue' : 'vocab.start') + '</a>') +
+          '<i data-lucide="play"></i>' + t(completed ? 'vocab.continue' : 'vocab.start') + '</a>') +
+      '<span class="vd-size">' + t('vocab.perLevel') +
+      '<select id="vdSize" aria-label="' + esc(t('vocab.perLevel')) + '">' + sizeOpts + '</select>' +
+      t('vocab.wordsUnit') + '</span>' +
       '</div>' +
       '</header>' +
       '<div class="vd-unit">' + t('vocab.unitOf', { n: page, m: pages }) + '</div>' +
@@ -357,77 +426,57 @@
 
     renderIcons(view);
     document.title = t(deck.nameKey) + ' · ' + t('vocab.title');
-    window.scrollTo ? window.scrollTo(0, 0) : null;
+    if (window.scrollTo) window.scrollTo(0, 0);
+
+    var sel = view.querySelector('#vdSize');
+    if (sel) sel.addEventListener('change', function () {
+      var y = window.scrollY || 0;
+      setDeckSize(deck, Number(sel.value));
+      renderDeck(view, deck, query);
+      if (window.scrollTo) window.scrollTo(0, y);
+    });
   }
 
-  /* ---------------- 关卡答题 ---------------- */
+  /* ---------------- 答题 ---------------- */
   var quiz = null;
 
-  function shuffle(arr) {
-    for (var i = arr.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+  function buildQuestion(item, pool) {
+    var opts = [item.m];
+    var guard = 0;
+    while (opts.length < 4 && guard < 300) {
+      guard++;
+      var cand = pool[Math.floor(Math.random() * pool.length)];
+      if (!cand || cand.m === item.m) continue;
+      if (opts.indexOf(cand.m) !== -1) continue;
+      opts.push(cand.m);
     }
-    return arr;
+    shuffle(opts);
+    return { item: item, opts: opts, correct: opts.indexOf(item.m) };
   }
 
-  function buildQuestions(words, level) {
-    var start = (level - 1) * PER_LEVEL;
-    var slice = words.slice(start, start + PER_LEVEL);
-    var pool = words;
-    return slice.map(function (item) {
-      var opts = [item.m];
-      var guard = 0;
-      while (opts.length < 4 && guard < 120) {
-        guard++;
-        var cand = pool[Math.floor(Math.random() * pool.length)];
-        if (!cand || cand.m === item.m) continue;
-        if (opts.indexOf(cand.m) !== -1) continue;
-        opts.push(cand.m);
-      }
-      shuffle(opts);
-      return { w: item.w, p: item.p, m: item.m, opts: opts, correct: opts.indexOf(item.m) };
-    });
-  }
-
-  function renderQuiz(view, deck, level, hash) {
-    var total = levelTotal(deck);
-    if (!level || level < 1 || level > total) { location.hash = hashOf('/' + deck.id); return; }
-    var p = deckProgress(deck.id);
-    if (level > p.cleared + 1) {
-      view.innerHTML = '<div class="vocab-page"><a class="vocab-back" href="' + hashOf('/' + deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
-        '<div class="vocab-tip"><i data-lucide="lock"></i><span>' + t('vocab.lockedHint') + '</span></div></div>';
-      renderIcons(view);
-      return;
+  function memoryHtml(item) {
+    var hints = item.hints || [];
+    var ex = item.examples || [];
+    if (!hints.length && !ex.length) return '';
+    var html = '<div class="vq-memory">';
+    if (hints.length) {
+      html += '<div class="vqm-block"><div class="vqm-title"><i data-lucide="lightbulb"></i>' + t('vocab.memoryRoots') + '</div><ul>' +
+        hints.map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('') + '</ul></div>';
     }
-
-    view.innerHTML = '<div class="vocab-page"><div class="vocab-loading">' + t('vocab.loading') + '</div></div>';
-
-    loadDeck(deck).then(function (words) {
-      if (location.hash.replace(/^#/, '') !== hash) return;
-      startLevel(view, deck, level, words);
-    }).catch(function () {
-      if (location.hash.replace(/^#/, '') !== hash) return;
-      view.innerHTML = '<div class="vocab-page"><a class="vocab-back" href="' + hashOf('/' + deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
-        '<div class="vocab-tip error"><i data-lucide="wifi-off"></i><span>' + t('vocab.loadFail') + '</span></div>' +
-        '<div class="vd-actions"><button type="button" class="btn primary" id="vocabRetryLoad">' + t('vocab.retryLoad') + '</button></div></div>';
-      renderIcons(view);
-      var btn = view.querySelector('#vocabRetryLoad');
-      if (btn) btn.addEventListener('click', function () { location.hash = hash; location.reload(); });
-    });
-  }
-
-  function startLevel(view, deck, level, words) {
-    quiz = {
-      deck: deck, level: level, words: words,
-      qs: buildQuestions(words, level),
-      idx: 0, correct: 0, selected: -1, revealed: false
-    };
-    renderQuestion(view);
+    if (ex.length) {
+      html += '<div class="vqm-block"><div class="vqm-title"><i data-lucide="quote"></i>' + t('vocab.memoryExamples') + '</div>' +
+        ex.map(function (e) {
+          return '<p class="vqm-ex"><span class="vqm-en">' + esc(e[0]) + '</span>' +
+            (e[1] ? '<span class="vqm-cn">' + esc(e[1]) + '</span>' : '') + '</p>';
+        }).join('') + '</div>';
+    }
+    html += '</div>';
+    return html;
   }
 
   function renderQuestion(view) {
-    var q = quiz.qs[quiz.idx];
+    var q = quiz.q;
+    var item = q.item;
     var letters = ['A', 'B', 'C', 'D'];
     var optsHtml = q.opts.map(function (op, i) {
       var cls = 'vq-opt';
@@ -440,35 +489,36 @@
         '<span class="vq-text">' + esc(op) + '</span></button>';
     }).join('');
 
+    var right = quiz.revealed && quiz.selected === q.correct;
     var feedback = '';
     if (quiz.revealed) {
-      var right = quiz.selected === q.correct;
       feedback = '<div class="vq-feedback ' + (right ? 'ok' : 'bad') + '">' +
         '<b>' + t(right ? 'vocab.correct' : 'vocab.wrong') + '</b>' +
-        (!right ? '<span>' + esc(q.m) + '</span>' : '') +
-        '</div>';
+        (!right ? '<span>' + esc(item.m) + '</span>' : '') + '</div>' + memoryHtml(item);
     }
 
-    var last = quiz.idx === quiz.qs.length - 1;
-    var pct = Math.round((quiz.idx + (quiz.revealed ? 1 : 0)) * 100 / quiz.qs.length);
+    var last = quiz.idx === quiz.queue.length - 1;
+    var totalQ = quiz.queue.length;
+    var pct = Math.round((quiz.idx + (quiz.revealed ? 1 : 0)) * 100 / totalQ);
 
     view.innerHTML = '<div class="vocab-page vq-page">' +
       '<a class="vocab-back" href="' + hashOf('/' + quiz.deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
       '<div class="vq-top">' +
-      '<span class="vq-level">' + t('vocab.levelTitle', { n: quiz.level }) + '</span>' +
-      '<span class="vq-count">' + t('vocab.questionProgress', { i: quiz.idx + 1, n: quiz.qs.length }) + '</span>' +
+      '<span class="vq-level">' + t('vocab.levelTitle', { n: quiz.level }) +
+      (quiz.pass > 1 ? ' · ' + t('vocab.wrongRetry') : '') + '</span>' +
+      '<span class="vq-count">' + t('vocab.questionProgress', { i: quiz.idx + 1, n: totalQ }) + '</span>' +
       '</div>' +
       '<div class="vq-progress"><i style="width:' + pct + '%"></i></div>' +
       '<div class="vq-card">' +
-      '<div class="vq-word">' + esc(q.w) + '</div>' +
-      (q.p ? '<div class="vq-phon">/' + esc(q.p) + '/</div>' : '') +
+      '<div class="vq-word">' + esc(item.w) + '</div>' +
+      (item.p ? '<div class="vq-phon">/' + esc(item.p) + '/</div>' : '') +
       '<div class="vq-ask">' + t('vocab.chooseMeaning') + '</div>' +
       '</div>' +
       '<div class="vq-options">' + optsHtml + '</div>' +
       feedback +
       (quiz.revealed
         ? '<div class="vq-actions"><button type="button" class="btn primary" id="vqNext">' +
-          t(last ? 'vocab.seeResult' : 'vocab.next') + '</button></div>'
+          t(last ? 'vocab.endPass' : 'vocab.next') + '</button></div>'
         : '') +
       '</div>';
 
@@ -479,64 +529,148 @@
         if (quiz.revealed) return;
         quiz.selected = Number(btn.getAttribute('data-opt'));
         quiz.revealed = true;
-        if (quiz.selected === q.correct) quiz.correct++;
+        if (quiz.selected !== q.correct) {
+          quiz.passWrong.push(item);
+          quiz.totalWrong++;
+          if (quiz.pass === 1) quiz.firstWrong++;
+        }
         renderQuestion(view);
       });
     });
     var next = view.querySelector('#vqNext');
     if (next) next.addEventListener('click', function () {
-      if (quiz.idx < quiz.qs.length - 1) {
+      if (quiz.idx < quiz.queue.length - 1) {
         quiz.idx++;
         quiz.selected = -1;
         quiz.revealed = false;
+        quiz.q = buildQuestion(quiz.queue[quiz.idx], quiz.pool);
         renderQuestion(view);
       } else {
-        renderResult(view);
+        endPass(view);
       }
     });
+  }
+
+  function endPass(view) {
+    if (quiz.passWrong.length > 0) {
+      renderInterlude(view);
+    } else {
+      renderResult(view);
+    }
+  }
+
+  function renderInterlude(view) {
+    var n = quiz.passWrong.length;
+    view.innerHTML = '<div class="vocab-page vq-page vq-result">' +
+      '<a class="vocab-back" href="' + hashOf('/' + quiz.deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
+      '<div class="vq-result-card vq-retry-card">' +
+      '<div class="vq-retry-icon"><i data-lucide="rotate-ccw"></i></div>' +
+      '<h2>' + t('vocab.retryTitle', { n: n }) + '</h2>' +
+      '<p>' + t('vocab.retryHint') + '</p>' +
+      '<div class="vq-result-actions">' +
+      '<button type="button" class="btn primary" id="vqRetryWrong">' + t('vocab.retryWrong') + '</button>' +
+      '<a class="btn ghost" href="' + hashOf('/' + quiz.deck.id) + '">' + t('vocab.backLevels') + '</a>' +
+      '</div></div></div>';
+    renderIcons(view);
+    var btn = view.querySelector('#vqRetryWrong');
+    if (btn) btn.addEventListener('click', function () {
+      startPass(view, quiz.passWrong);
+    });
+  }
+
+  function startPass(view, words) {
+    quiz.pass++;
+    quiz.queue = shuffle(words.slice());
+    quiz.passWrong = [];
+    quiz.idx = 0;
+    quiz.selected = -1;
+    quiz.revealed = false;
+    quiz.q = buildQuestion(quiz.queue[0], quiz.pool);
+    renderQuestion(view);
   }
 
   function renderResult(view) {
     var deck = quiz.deck;
     var level = quiz.level;
-    var total = levelTotal(deck);
-    var correct = quiz.correct;
-    var stars = starsOf(correct);
-    var passed = correct >= PASS;
+    var size = quiz.size;
+    var total = Math.ceil(deck.wordCount / size);
+    var stars = quiz.firstWrong === 0 ? 3 : (quiz.firstWrong <= Math.max(1, Math.ceil(quiz.words.length * 0.2)) ? 2 : 1);
 
-    if (passed) {
-      var p = deckProgress(deck.id);
-      if (level > p.cleared) p.cleared = level;
-      p.stars[level] = Math.max(Number(p.stars[level]) || 0, stars);
-      saveDeckProgress(deck.id, p);
-    }
+    var p = deckProgress(deck);
+    p.mastered = Math.max(p.mastered, Math.min(deck.wordCount, level * size));
+    var starKey = size + ':' + level;
+    p.stars[starKey] = Math.max(Number(p.stars[starKey]) || 0, stars);
+    saveDeckProgress(deck, p);
 
     var hasNext = level < total;
     view.innerHTML = '<div class="vocab-page vq-page vq-result">' +
       '<a class="vocab-back" href="' + hashOf('/' + deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
       '<div class="vq-result-card">' +
       '<div class="vq-result-stars">' + starText(stars) + '</div>' +
-      '<h2>' + t(passed ? 'vocab.passed' : 'vocab.failed') + '</h2>' +
-      '<p>' + t('vocab.score', { c: correct, n: quiz.qs.length }) + '</p>' +
+      '<h2>' + t('vocab.passed') + '</h2>' +
+      '<p>' + t('vocab.allCorrectDone', { n: quiz.words.length }) + '</p>' +
       '<div class="vq-star-tip">' + t('vocab.starTip') + '</div>' +
       '<div class="vq-result-actions">' +
-      '<button type="button" class="btn ghost" id="vqRetry">' + t('vocab.retry') + '</button>' +
-      (passed && hasNext
+      '<button type="button" class="btn ghost" id="vqRetryLevel">' + t('vocab.retry') + '</button>' +
+      (hasNext
         ? '<a class="btn primary" href="' + hashOf('/' + deck.id + '/' + (level + 1)) + '">' + t('vocab.nextLevel') + ' →</a>'
         : '<a class="btn ghost" href="' + hashOf('/' + deck.id) + '">' + t('vocab.backLevels') + '</a>') +
       '</div>' +
-      (passed && !hasNext ? '<div class="vq-allclear">' + t('vocab.allClear') + '</div>' : '') +
+      (hasNext ? '' : '<div class="vq-allclear">' + t('vocab.allClear') + '</div>') +
       '</div></div>';
 
     renderIcons(view);
-    var retry = view.querySelector('#vqRetry');
+    var retry = view.querySelector('#vqRetryLevel');
     if (retry) retry.addEventListener('click', function () {
-      quiz.qs = buildQuestions(quiz.words, level);
+      var words = quiz.words.slice();
+      quiz.pass = 1;
+      quiz.firstWrong = 0;
+      quiz.totalWrong = 0;
+      quiz.passWrong = [];
+      quiz.queue = shuffle(words);
       quiz.idx = 0;
-      quiz.correct = 0;
       quiz.selected = -1;
       quiz.revealed = false;
+      quiz.q = buildQuestion(quiz.queue[0], quiz.pool);
       renderQuestion(view);
+    });
+  }
+
+  function renderQuiz(view, deck, level, hash) {
+    var size = deckSize(deck);
+    var total = Math.ceil(deck.wordCount / size);
+    if (!level || level < 1 || level > total) { location.hash = hashOf('/' + deck.id); return; }
+    var p = deckProgress(deck);
+    var completed = Math.floor(p.mastered / size);
+    if (level > completed + 1) {
+      view.innerHTML = '<div class="vocab-page"><a class="vocab-back" href="' + hashOf('/' + deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
+        '<div class="vocab-tip"><i data-lucide="lock"></i><span>' + t('vocab.lockedHint') + '</span></div></div>';
+      renderIcons(view);
+      return;
+    }
+
+    view.innerHTML = '<div class="vocab-page"><div class="vocab-loading">' + t('vocab.loading') + '</div></div>';
+
+    loadLevelData(deck, level, size).then(function (data) {
+      if (location.hash.replace(/^#/, '') !== hash) return;
+      if (!data.words.length) { location.hash = hashOf('/' + deck.id); return; }
+      quiz = {
+        deck: deck, level: level, size: size,
+        words: data.words, pool: data.pool,
+        pass: 1, queue: shuffle(data.words.slice()), idx: 0,
+        firstWrong: 0, totalWrong: 0, passWrong: [],
+        selected: -1, revealed: false
+      };
+      quiz.q = buildQuestion(quiz.queue[0], quiz.pool);
+      renderQuestion(view);
+    }).catch(function () {
+      if (location.hash.replace(/^#/, '') !== hash) return;
+      view.innerHTML = '<div class="vocab-page"><a class="vocab-back" href="' + hashOf('/' + deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
+        '<div class="vocab-tip error"><i data-lucide="wifi-off"></i><span>' + t('vocab.loadFail') + '</span></div>' +
+        '<div class="vd-actions"><button type="button" class="btn primary" id="vocabRetryLoad">' + t('vocab.retryLoad') + '</button></div></div>';
+      renderIcons(view);
+      var btn = view.querySelector('#vocabRetryLoad');
+      if (btn) btn.addEventListener('click', function () { location.reload(); });
     });
   }
 
@@ -560,7 +694,6 @@
 
   window.FNVocab = {
     mount: mount,
-    /* 登录后由 community.js 调用：立刻拉取当前账号的云端进度 */
     syncFromRemote: function () {
       lastPullAt = 0;
       pullProgress();
