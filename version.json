@@ -1,13 +1,13 @@
 {
-  "version": "v0.0.189-e93c40b",
-  "shortHash": "e93c40b",
-  "buildAt": "2026-12-04T08:47:57.613Z",
+  "version": "v0.0.191-4a4dcc8",
+  "shortHash": "4a4dcc8",
+  "buildAt": "2026-12-04T08:53:13.672Z",
   "files": {
     "index.html": 13333,
     "auth.html": 14232,
     "admin.html": 1877,
-    "assets/css/style.css": 171192,
-    "assets/js/app.js": 199686,
+    "assets/css/style.css": 171233,
+    "assets/js/app.js": 200026,
     "assets/js/ai.js": 27759,
     "assets/js/i18n.js": 108090,
     "assets/js/community.js": 81612,
