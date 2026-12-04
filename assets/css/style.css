@@ -1566,6 +1566,47 @@ html[data-fs="s"] .prose h2 { font-size: 20px; }
   color: var(--muted);
   cursor: pointer;
 }
+/* 抽屉目录：每条独占一行 + 圆点，避免标题全挤成一段 */
+.toc-drawer .drawer-panel .toc-title {
+  padding-right: 30px;
+  margin-bottom: 14px;
+  font-size: 12px;
+}
+.toc-drawer .drawer-panel a {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 8px;
+  margin: 2px 0;
+  border-radius: 8px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.55;
+  text-decoration: none;
+  word-break: break-word;
+  transition: background .15s, color .15s;
+}
+.toc-drawer .drawer-panel a::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  margin-top: 9px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: .7;
+}
+.toc-drawer .drawer-panel a.lv3 {
+  padding-left: 22px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.toc-drawer .drawer-panel a:hover,
+.toc-drawer .drawer-panel a:active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.toc-drawer .drawer-panel a:hover::before { background: var(--accent); opacity: 1; }
 
 /* ---------- 代码块增强：行号 + 语言徽章 ---------- */
 .code-block.with-line-nums pre { position: relative; }
@@ -1707,10 +1748,9 @@ pre code.hljs { display: block; overflow-x: auto; }
   .brand-text em { display: none; }
   .search { display: none; }
   .gh-link { display: none; }
-  /* 移动端顶栏：只留核心（主题 + 搜索 icon + 登录/头像 + 语言），其余全部隐藏。
+  /* 移动端顶栏：主题 + 内置浏览器 + 搜索 icon + 登录/头像 + 语言，其余隐藏。
      全部功能在侧边栏（menuBtn 打开）和用户菜单里都有替代入口。 */
   .topbar-right { gap: 6px; }
-  .topbar-right #browserBtn,
   .topbar-right #transBtn,
   .topbar-right #resourcesBtn,
   .topbar-right #writeBtn,
@@ -1732,6 +1772,8 @@ pre code.hljs { display: block; overflow-x: auto; }
 /* 小屏手机（390px iPhone / 360px Android）：进一步压缩顶栏 + 隐藏次要导航元素 */
 @media (max-width: 480px) {
   .topbar-inner { padding: 0 12px; gap: 6px; height: 52px; }
+  /* 给多出来的内置浏览器图标腾位置：小屏只留 logo，站点名隐藏 */
+  .brand-text { display: none; }
   /* 手机自带返回/前进手势，顶栏的 back/forward 隐藏 */
   #backBtn, #forwardBtn { display: none; }
   /* 登录后只显示头像，隐藏用户名 */
@@ -2774,6 +2816,19 @@ html[data-theme="dark"] .atp-input {
 .br-state[hidden] { display: none; }
 .br-state-card { text-align: center; color: var(--text-2); font-size: 14px; padding: 20px; }
 .br-state-ico { font-size: 40px; margin-bottom: 10px; color: var(--accent); }
+
+/* 手机上内置浏览器：导航钮一行、引擎一行、地址栏一整行，避免工具栏挤爆 */
+@media (max-width: 720px) {
+  .br-bar { padding: 8px; gap: 4px; }
+  .br-nav-btn { width: 30px; height: 30px; font-size: 15px; }
+  .br-close { width: 30px; height: 30px; font-size: 18px; }
+  .br-engines { order: 2; }
+  .br-eng { height: 30px; padding: 0 10px; font-size: 12px; }
+  .br-form { order: 3; flex: 1 1 100%; min-width: 0; }
+  .br-addr { height: 34px; font-size: 16px; }
+  .br-go { height: 34px; padding: 0 12px; }
+  #brBack, #brForward, #brReload, #brNew, #brClose { order: 1; }
+}
 
 /* ============ AI 翻译弹窗 ============ */
 .tr-modal { width: min(620px, 100%); }
