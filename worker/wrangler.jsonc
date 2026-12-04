@@ -4,7 +4,9 @@
   "main": "worker.js",
   "compatibility_date": "2026-11-26",
   "vars": {
-    "ADMIN_USERNAMES": "leeyehuai"
+    "ADMIN_USERNAMES": "leeyehuai",
+    // 每日 AI token 总预算（输入+输出），超过后 AI 接口当天自动停用
+    "AI_DAILY_TOKEN_BUDGET": "5000000"
   },
   "kv_namespaces": [
     {

@@ -174,6 +174,30 @@
   }
 
   /* ---------------- Tab 1: 概览 ---------------- */
+  function fmtNum(n) {
+    try { return Number(n || 0).toLocaleString('en-US'); } catch (e) { return String(n || 0); }
+  }
+  /* AI 今日用量卡片：调用次数 / 输入 / 输出 / 合计 + 预算进度条 */
+  function renderAiUsage(u) {
+    if (!u) return '<div class="admin-empty">⚠ ' + esc(t('admin.aiUsageFail')) + '</div>';
+    var total = Number(u.totalTokens) || 0;
+    var budget = Number(u.budget) || 0;
+    var pct = budget > 0 ? Math.min(100, Math.round(total * 100 / budget)) : 0;
+    var tone = pct >= 90 ? 'danger' : (pct >= 70 ? 'warn' : '');
+    return '<div class="admin-ai-usage">' +
+      '<div class="admin-ai-nums">' +
+      '<div class="admin-ai-cell"><b>' + fmtNum(u.calls) + '</b><span>' + esc(t('admin.aiUsageCalls')) + '</span></div>' +
+      '<div class="admin-ai-cell"><b>' + fmtNum(u.inputTokens) + '</b><span>' + esc(t('admin.aiUsageInput')) + '</span></div>' +
+      '<div class="admin-ai-cell"><b>' + fmtNum(u.outputTokens) + '</b><span>' + esc(t('admin.aiUsageOutput')) + '</span></div>' +
+      '<div class="admin-ai-cell"><b>' + fmtNum(total) + '</b><span>' + esc(t('admin.aiUsageTotal')) + '</span></div>' +
+      '</div>' +
+      '<div class="admin-ai-bar"><div class="' + tone + '" style="width:' + pct + '%"></div></div>' +
+      '<div class="admin-ai-hint">' +
+      esc(t('admin.aiUsageBudget')) + ' ' + fmtNum(budget) + ' tokens · ' +
+      esc(t('admin.aiUsagePct', { n: pct })) + ' — ' + esc(t('admin.aiUsageHint')) +
+      '</div></div>';
+  }
+
   async function renderOverview(body) {
     var s, feedCount = 0, activeUsers = 0;
     try {
@@ -203,6 +227,9 @@
     } catch (e) { /* 忽略 */ }
     try { state.userList = await FN.fetchAdminUsers(); }
     catch (e) { /* 忽略 */ }
+    var aiUsage = null;
+    try { if (FN.fetchAdminAiUsage) aiUsage = await FN.fetchAdminAiUsage(); }
+    catch (e) { /* 忽略 */ }
 
     /* 拉最近 5 条评论 */
     if (!state.comments.length) {
@@ -226,6 +253,8 @@
       '  <div class="admin-stat-card"><div class="admin-stat-num">🔥 ' + activeUsers + '</div><div class="admin-stat-label">' + esc(t('admin.statActive')) + '</div></div>' +
       '  <div class="admin-stat-card"><div class="admin-stat-num">' + state.builtinCount + '</div><div class="admin-stat-label">' + esc(t('admin.postsBuiltin')) + '</div></div>' +
       '</div>' +
+      '<div class="admin-section-head"><div class="admin-section-title">' + esc(t('admin.aiUsageTitle')) + '</div></div>' +
+      renderAiUsage(aiUsage) +
       '<div class="admin-section-head"><div class="admin-section-title">' + esc(t('admin.statRecent')) + '</div></div>' +
       '<div class="admin-list">' +
       (recent.length

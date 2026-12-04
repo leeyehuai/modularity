@@ -733,6 +733,76 @@ const AI_DEFAULTS = {
   maxOutputTokens: 1024
 };
 
+/* =====================================================================
+ * AI 用量记账 + 每日总预算熔断
+ * ---------------------------------------------------------------------
+ * 目的：次数限流（3/100 次每天）防不住「用户规模上来后总费用超支」，
+ *       这里按上游返回的 usage 累计 token，超过每日预算就整体停用。
+ *
+ * 存储：复用 RATE_LIMIT KV，键 ai:usage:<YYYY-MM-DD>（UTC 日界）
+ *       值 { input, output, calls }（JSON），3 天自动过期
+ *       注意：免费版 KV 每天 1000 次写，AI 每次调用会写 2 次
+ *       （用户日配额 + 用量），高并发时可能先撞 KV 写额度；
+ *       写失败会自动降级到内存，不阻断回答。
+ * 预算：AI_DAILY_TOKEN_BUDGET 环境变量，默认 500 万 tokens/天。
+ * ===================================================================== */
+const AI_USAGE_DEFAULTS = { dailyTokenBudget: 5000000 };
+const aiUsageFallback = new Map();     /* key → JSON 字符串（KV 不可用时兜底） */
+
+function aiDailyBudget(env) {
+  const n = parseInt(env && env.AI_DAILY_TOKEN_BUDGET, 10);
+  return n > 0 ? n : AI_USAGE_DEFAULTS.dailyTokenBudget;
+}
+
+async function readAiUsage(env) {
+  const day = new Date().toISOString().slice(0, 10);
+  const key = 'ai:usage:' + day;
+  let raw = null;
+  if (env && env.RATE_LIMIT && typeof env.RATE_LIMIT.get === 'function') {
+    try { raw = await env.RATE_LIMIT.get(key); } catch (e) { raw = null; }
+  }
+  if (!raw) raw = aiUsageFallback.get(key) || null;
+  const usage = { input: 0, output: 0, calls: 0 };
+  if (raw) {
+    try {
+      const p = JSON.parse(raw);
+      usage.input = Math.max(0, parseInt(p.input, 10) || 0);
+      usage.output = Math.max(0, parseInt(p.output, 10) || 0);
+      usage.calls = Math.max(0, parseInt(p.calls, 10) || 0);
+    } catch (e) { /* 脏数据按 0 处理 */ }
+  }
+  return { day, key, usage };
+}
+
+/* 累计一次调用的 token 用量（读改写；并发时可能少量少记，不影响熔断判断） */
+async function addAiUsage(env, usage) {
+  if (!usage) return null;
+  const snap = await readAiUsage(env);
+  const next = {
+    input: snap.usage.input + (Number(usage.prompt_tokens) || 0),
+    output: snap.usage.output + (Number(usage.completion_tokens) || 0),
+    calls: snap.usage.calls + 1
+  };
+  const payload = JSON.stringify(next);
+  /* 内存兜底始终同步一份，KV 读失败时还能拿到最近值 */
+  aiUsageFallback.set(snap.key, payload);
+  if (env && env.RATE_LIMIT && typeof env.RATE_LIMIT.put === 'function') {
+    try { await env.RATE_LIMIT.put(snap.key, payload, { expirationTtl: 3 * 86400 }); }
+    catch (e) { /* KV 写失败：保留内存兜底 */ }
+  }
+  return next;
+}
+
+/* 距离下一个 UTC 0 点多久恢复（给用户看的文案） */
+function aiResetHint() {
+  const now = Date.now();
+  const tomorrow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0));
+  const sec = Math.ceil((tomorrow.getTime() - now) / 1000);
+  const hours = Math.floor(sec / 3600);
+  const minutes = Math.floor((sec % 3600) / 60);
+  return hours > 0 ? `${hours}小时${minutes}分后` : `${minutes}分钟后`;
+}
+
 /* 纯文本正则版 DOMPurify-lite（Worker 无 DOM，只能正则）
  * 作用：删 script/style/iframe/embed/object 标签、所有 onXxx 属性、
  *       javascript:/vbscript: 伪协议 href/src — 阻止存储型 XSS 注入
@@ -798,7 +868,18 @@ async function aiCall(env, systemPrompt, userPrompt) {
   const content = data && data.choices && data.choices[0] && data.choices[0].message
     ? data.choices[0].message.content : '';
   if (!content) throw new Error('AI 返回内容为空');
-  return String(content).trim();
+  return {
+    text: String(content).trim(),
+    /* OpenAI 兼容接口都会返回 usage；个别兼容实现可能没有，置空即可 */
+    usage: (data && data.usage) || null
+  };
+}
+
+/* 调模型 + 记账：业务代码统一走这里，避免漏记 token */
+async function aiRun(env, systemPrompt, userPrompt) {
+  const r = await aiCall(env, systemPrompt, userPrompt);
+  try { await addAiUsage(env, r.usage); } catch (e) { /* 记账失败不影响回答 */ }
+  return r.text;
 }
 
 const AI_PROMPTS = {
@@ -2428,6 +2509,13 @@ export default {
             : `今日 AI 使用已达上限（${perDay}次/天），${timeHint}恢复`, 429);
         }
 
+        /* Layer 2.5 —— 全局每日 token 预算熔断（防总费用超支） */
+        const aiBudget = aiDailyBudget(env);
+        const usageSnap = await readAiUsage(env);
+        if (usageSnap.usage.input + usageSnap.usage.output >= aiBudget) {
+          return error(`今日 AI 总用量已达预算上限（${aiBudget} tokens），${aiResetHint()}恢复`, 429);
+        }
+
         let body;
         try { body = await request.json(); } catch (e) { return error('请求体不是合法 JSON'); }
 
@@ -2446,7 +2534,7 @@ export default {
               expand: '请围绕这篇笔记的主题，补充 3-5 个拓展知识点（标注【拓展】），帮助读者举一反三。严格使用中文标点，不要使用任何 Markdown 语法标记。'
             };
             const userPrompt = `【笔记标题】${title}\n【笔记正文】${plain}\n\n【任务】${taskMap[mode]}`;
-            const out = await aiCall(env, AI_PROMPTS.summarize, userPrompt);
+            const out = await aiRun(env, AI_PROMPTS.summarize, userPrompt);
             return json({ text: out, mode: mode });
           }
 
@@ -2459,7 +2547,7 @@ export default {
             const userPrompt = ctxPlain
               ? `【题目】${question}\n\n【用户选中的原文】${ctxPlain}\n\n请基于题目（必要时参考原文）给出讲解。`
               : `【题目】${question}\n\n请给出完整的解题讲解。`;
-            const out = await aiCall(env, AI_PROMPTS.explain, userPrompt);
+            const out = await aiRun(env, AI_PROMPTS.explain, userPrompt);
             return json({ text: out });
           }
 
@@ -2480,7 +2568,7 @@ export default {
             }
             const notesBlock = safeNotes.map((n, i) => `《${n.title}》：${n.text}`).join('\n\n');
             const userPrompt = `【用户问题】${question}\n\n【相关笔记片段】\n${notesBlock}\n\n请回答上面的问题。`;
-            const out = await aiCall(env, AI_PROMPTS.ask, userPrompt);
+            const out = await aiRun(env, AI_PROMPTS.ask, userPrompt);
             return json({ text: out, usedNotes: safeNotes.map(n => n.title) });
           }
 
@@ -2512,7 +2600,7 @@ export default {
             const userPrompt = title
               ? `【标题】${title}\n\n【正文】${plain}\n\n【任务】${taskMap[mode]}`
               : `【正文】${plain}\n\n【任务】${taskMap[mode]}`;
-            const out = await aiCall(env, AI_PROMPTS.summarize, userPrompt);
+            const out = await aiRun(env, AI_PROMPTS.summarize, userPrompt);
             return json({ text: out, mode: mode });
           }
 
@@ -2536,7 +2624,7 @@ export default {
               `3. 这类题的解题思路或关键知识点。\n` +
               `用简洁、口语化的中文，不要罗列公式，适合考生快速复习。\n` +
               `严格使用中文标点，不要使用 **、\`、- 列表、# 标题 等任何 Markdown 语法标记。`;
-            const out = await aiCall(env, AI_PROMPTS.explain, userPrompt);
+            const out = await aiRun(env, AI_PROMPTS.explain, userPrompt);
             return json({ text: out });
           }
 
@@ -2554,7 +2642,7 @@ export default {
               `每道题严格按下面的 JSON 格式输出，**只输出 JSON 数组，不要任何解释文字**：\n\n` +
               `[\n  {\n    "question": "题干",\n    "type": "single" | "multi" | "judge",\n    "options": ["A. ...", "B. ...", "C. ...", "D. ..."],  // judge 类型不写\n    "correct": "A" | "AB" | "T" | "F",\n    "explain": "100字以内答案解析"\n  },\n  ...\n]\n\n` +
               `要求：\n- 专业内容准确，覆盖核心考点\n- 干扰项（错误选项）要有迷惑性\n- 难度标记要贴合题目（easy=概念题, mid=计算题/应用题, hard=综合/易错题）\n- type 为 judge 时不写 options，correct 为 T 或 F\n- type 为 multi 时 correct 为 A/B/C/D 中的任意组合，全部正确才对`;
-            const out = await aiCall(env, AI_PROMPTS.summarize, userPrompt);
+            const out = await aiRun(env, AI_PROMPTS.summarize, userPrompt);
             /* 从模型返回里 try 解析 JSON —— 容错：模型可能前后带文字，抓第一个 [ ... ] */
             const match = out.match(/\[[\s\S]*\]/);
             if (!match) return json({ error: 'AI 返回格式异常，请稍后再试' }, 502);
@@ -2595,7 +2683,7 @@ export default {
               `要求：\n- 直接输出译文，不要添加任何说明或解释\n- 保持原文的格式和段落结构\n- 技术术语优先保留英文或使用通用译法\n- 代码块、变量名、命令等保持原样不翻译\n- **标点跟随目标语言**：译入中文时用「。，？！」等中文标点；译入英文时用英文标点\n- **不要添加任何 Markdown 语法标记**（不要用 **、\`、#、- 列表 等），输出纯译文文本`;
 
             const userPrompt = `【原文】\n${plain}\n\n【译文】`;
-            const out = await aiCall(env, translatePrompt, userPrompt);
+            const out = await aiRun(env, translatePrompt, userPrompt);
             return json({ text: out.trim(), from: from, to: to });
           }
 
@@ -2790,6 +2878,23 @@ export default {
           totalCollects = agg.totalCollects;
         } catch (e) {}
         return json({ postCount, commentCount, userCount, totalLikes, totalCollects });
+      }
+
+      /* 管理员专用：AI 今日 token 用量 + 预算状态 */
+      if (path === '/api/admin/ai-usage' && request.method === 'GET') {
+        if (!isAdmin) return error('需要管理员权限', 403);
+        const snap = await readAiUsage(env);
+        const budget = aiDailyBudget(env);
+        const total = snap.usage.input + snap.usage.output;
+        return json({
+          date: snap.day,
+          inputTokens: snap.usage.input,
+          outputTokens: snap.usage.output,
+          totalTokens: total,
+          calls: snap.usage.calls,
+          budget: budget,
+          remaining: Math.max(0, budget - total)
+        });
       }
 
       /* 管理员专用：学习圈动态列表（与公开 /api/feed 同逻辑，但可做管理动作） */

@@ -5076,6 +5076,29 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
   .img-lightbox { padding: 16px; }
 }
 
+/* ===== 管理后台：AI 用量 ===== */
+.admin-ai-usage {
+  border: 1px solid var(--line); border-radius: 12px;
+  padding: 16px; background: var(--bg-elev);
+}
+.admin-ai-nums {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  gap: 12px; margin-bottom: 14px;
+}
+.admin-ai-cell { display: flex; flex-direction: column; gap: 2px; }
+.admin-ai-cell b { font-size: 20px; letter-spacing: -.02em; }
+.admin-ai-cell span { font-size: 12px; color: var(--muted); }
+.admin-ai-bar {
+  height: 8px; border-radius: 99px; background: var(--line); overflow: hidden;
+}
+.admin-ai-bar > div { height: 100%; background: var(--accent); transition: width .3s; }
+.admin-ai-bar > div.warn { background: #e67e22; }
+.admin-ai-bar > div.danger { background: #e74c3c; }
+.admin-ai-hint { margin-top: 10px; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+@media (max-width: 640px) {
+  .admin-ai-nums { grid-template-columns: repeat(2, 1fr); }
+}
+
 /* ===== 使用教程 ===== */
 .guide-quick {
   display: grid; grid-template-columns: repeat(4, 1fr);

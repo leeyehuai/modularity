@@ -1481,6 +1481,12 @@
     return await api('/api/admin/stats');
   }
 
+  /* 拉 AI 今日 token 用量（管理员） */
+  async function fetchAdminAiUsage() {
+    if (!API_BASE || !state.token) throw new Error('need-login');
+    return await api('/api/admin/ai-usage');
+  }
+
   /* 管理员软删除文章（加 trashed label + state=closed，可恢复） */
   async function adminTrashPost(post) {
     if (!API_BASE || !state.token) throw new Error('need-login');
@@ -1773,6 +1779,7 @@
     fetchAdminMe: fetchAdminMe,
     fetchAdminComments: fetchAdminComments,
     fetchAdminStats: fetchAdminStats,
+    fetchAdminAiUsage: fetchAdminAiUsage,
     adminDeletePost: adminDeletePost,
     adminDeleteComment: adminDeleteComment,
     fetchAdminFeed: fetchAdminFeed,
