@@ -1514,6 +1514,12 @@
     return data.users || [];
   }
 
+  /* 管理员：考点掌握热力图（聚合所有用户题库统计） */
+  async function fetchAdminQuizHeatmap() {
+    if (!API_BASE || !state.token) throw new Error('need-login');
+    return await api('/api/admin/quiz-heatmap');
+  }
+
   /* ====================================================================
    * 点赞 / 收藏
    * --------------------------------------------------------------------
@@ -1730,6 +1736,7 @@
     fetchAdminFeed: fetchAdminFeed,
     adminDeleteFeed: adminDeleteFeed,
     fetchAdminReactions: fetchAdminReactions,
-    fetchAdminUsers: fetchAdminUsers
+    fetchAdminUsers: fetchAdminUsers,
+    fetchAdminQuizHeatmap: fetchAdminQuizHeatmap
   };
 })();

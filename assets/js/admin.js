@@ -141,6 +141,7 @@
       '  <button type="button" data-tab="feed">' + esc(t('admin.tabFeed')) + '</button>' +
       '  <button type="button" data-tab="reactions">' + esc(t('admin.tabReactions')) + '</button>' +
       '  <button type="button" data-tab="users">' + esc(t('admin.tabUsers')) + '</button>' +
+      '  <button type="button" data-tab="heatmap">' + esc(t('admin.tabHeatmap')) + '</button>' +
       '</div>' +
       '<div id="adminTabBody"></div>';
 
@@ -169,6 +170,7 @@
     else if (tab === 'feed') renderFeedTab(body);
     else if (tab === 'reactions') renderReactionsTab(body);
     else if (tab === 'users') renderUsersTab(body);
+    else if (tab === 'heatmap') renderHeatmapTab(body);
   }
 
   /* ---------------- Tab 1: 概览 ---------------- */
@@ -540,6 +542,47 @@
       state.userList = [];
       renderUsersTab(body);
     });
+  }
+
+  /* ---------------- Tab 7: 考点掌握热力图 ---------------- */
+  async function renderHeatmapTab(body) {
+    var data;
+    try {
+      data = await FN.fetchAdminQuizHeatmap();
+    } catch (e) {
+      body.innerHTML = '<div class="admin-empty">⚠ ' + esc(e.message) + '</div>';
+      return;
+    }
+    var banks = (data && data.banks) || [];
+    var totals = (data && data.totals) || {};
+    var heatHtml = '<div class="admin-empty">' + esc(t('admin.heatEmpty')) + '</div>';
+    if (banks.length) {
+      heatHtml = '<div class="heat">' + banks.map(function (g) {
+        var bname = t('quiz.bankName.' + g.bankId);
+        if (!bname || bname === 'quiz.bankName.' + g.bankId) bname = g.bankId;
+        return '<div class="heat-bank">' +
+          '<div class="heat-bank-head"><b>' + esc(bname) + '</b>' +
+          '<span>' + (g.acc || 0) + '% · ' + (g.done || 0) + ' ' + esc(t('admin.heatDone')) + '</span></div>' +
+          '<div class="heat-cells">' + (g.chapters || []).map(function (c) {
+            var lv = c.done === 0 ? 'lv0' : (c.acc >= 80 ? 'lv4' : (c.acc >= 60 ? 'lv3' : (c.acc >= 40 ? 'lv2' : 'lv1')));
+            return '<div class="heat-cell ' + lv + '" title="' + esc(c.chapter) + '">' +
+              '<span class="hc-name">' + esc(c.chapter) + '</span>' +
+              '<span class="hc-acc">' + (c.done ? c.acc + '%' : '—') + '</span>' +
+              '</div>';
+          }).join('') + '</div></div>';
+      }).join('') + '</div>';
+    }
+    body.innerHTML =
+      '<div class="admin-stats-head">' +
+      '  <div class="admin-section-title">' + esc(t('admin.tabHeatmap')) + '</div>' +
+      '  <button class="btn ghost sm" id="adminRefreshHeat">' + esc(t('admin.refresh')) + '</button>' +
+      '</div>' +
+      '<div class="admin-stats">' +
+      '  <div class="admin-stat-card"><div class="admin-stat-num">' + (totals.users || 0) + '</div><div class="admin-stat-label">' + esc(t('admin.heatUsers')) + '</div></div>' +
+      '  <div class="admin-stat-card"><div class="admin-stat-num">' + (totals.wrongs || 0) + '</div><div class="admin-stat-label">' + esc(t('admin.heatWrong')) + '</div></div>' +
+      '  <div class="admin-stat-card"><div class="admin-stat-num">' + (totals.topics || 0) + '</div><div class="admin-stat-label">' + esc(t('admin.heatChapters')) + '</div></div>' +
+      '</div>' + heatHtml;
+    document.getElementById('adminRefreshHeat').addEventListener('click', function () { renderHeatmapTab(body); });
   }
 
   /* ---------------- 启动流程 ---------------- */

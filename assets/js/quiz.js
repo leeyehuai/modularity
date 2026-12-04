@@ -57,6 +57,11 @@
    *   - 登录时自动触发一次 Worker → 本地同步（换设备无缝）
    */
   var _stateCache = null;  // 当前内存中的完整 quizState
+  function _rv() { return window.FNQuizReview || null; }
+  function _normalize(st) {
+    var core = _rv();
+    return core ? core.normalizeState(st) : st;
+  }
   function _readLocalState() {
     try {
       var w = JSON.parse(localStorage.getItem(LS_WRONG()) || '{}');
@@ -64,8 +69,8 @@
       if (typeof w !== 'object' || w === null) w = {};
       if (!s || typeof s.done !== 'number') s = { done: 0, correct: 0, banks: {} };
       if (!s.banks) s.banks = {};
-      return { wrong: w, stats: s };
-    } catch (e) { return { wrong: {}, stats: { done: 0, correct: 0, banks: {} } }; }
+      return _normalize({ wrong: w, stats: s });
+    } catch (e) { return _normalize({ wrong: {}, stats: { done: 0, correct: 0, banks: {} } }); }
   }
   function _writeLocalState(st) {
     try { localStorage.setItem(LS_WRONG(), JSON.stringify(st.wrong || {})); } catch (e) {}
@@ -87,7 +92,7 @@
     }).then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
         if (d && (d.wrong || d.stats)) {
-          _stateCache = { wrong: d.wrong || {}, stats: d.stats || { done: 0, correct: 0, banks: {} } };
+          _stateCache = _normalize({ wrong: d.wrong || {}, stats: d.stats || { done: 0, correct: 0, banks: {} } });
           _writeLocalState(_stateCache);
         }
       }).catch(function () {});
@@ -160,6 +165,129 @@
     return null;
   }
 
+  /* 题目所属科目 id（错题/复习会话里题目可能来自不同 bank） */
+  function bankIdOf(qid) {
+    var banks = window.QUIZ_BANKS || [];
+    for (var i = 0; i < banks.length; i++) {
+      var qs = banks[i].questions || [];
+      for (var j = 0; j < qs.length; j++) {
+        if (qs[j].id === qid) return banks[i].id;
+      }
+    }
+    return '';
+  }
+  function bankOfId(bankId) {
+    var banks = window.QUIZ_BANKS || [];
+    for (var i = 0; i < banks.length; i++) if (banks[i].id === bankId) return banks[i];
+    return null;
+  }
+
+  /* 错题本 / 复习汇总（首页卡片与复习会话共用） */
+  function reviewInfo() {
+    var core = _rv();
+    var wrong = loadWrong();
+    var stats = loadStats();
+    var now = Date.now();
+    var due = core ? core.dueEntries(wrong, now) : [];
+    var practice = core ? core.buildWrongQuestions(wrong, allQuestions()) : [];
+    var pmap = {};
+    practice.forEach(function (q) { pmap[q.id] = true; });
+    var duePractice = due.filter(function (x) { return pmap[x.qid]; });
+    return {
+      wrong: wrong,
+      stats: stats,
+      due: due,
+      duePractice: duePractice,
+      practice: practice,
+      streak: core ? core.reviewStreak(stats.reviewDays, now) : 0
+    };
+  }
+
+  /* ---------- 变式题：本地缓存 + 内联渲染 ---------- */
+  function loadVariantCache(qid) {
+    try {
+      var raw = localStorage.getItem(_userKey(_rv() ? _rv().variantCacheKey(qid) : 'fn-quiz-variant_' + qid));
+      var arr = raw ? JSON.parse(raw) : null;
+      return Array.isArray(arr) ? arr : null;
+    } catch (e) { return null; }
+  }
+  function saveVariantCache(qid, qs) {
+    try {
+      localStorage.setItem(_userKey(_rv() ? _rv().variantCacheKey(qid) : 'fn-quiz-variant_' + qid), JSON.stringify(qs));
+    } catch (e) {}
+  }
+
+  function renderVariantCards(box, qs, qid) {
+    var html = '<div class="vq-head"><b>' + t('quiz.variantTitle') + '</b>' +
+      '<button type="button" class="vq-regen" data-vregen="' + esc(qid) + '">' + t('quiz.variantRegen') + '</button></div>';
+    html += '<div class="vq-list">';
+    (qs || []).forEach(function (q, i) {
+      var opts = '';
+      if (q.type === 'judge') {
+        opts = '<button type="button" class="vq-opt" data-opt="T">√ ' + t('quiz.true') + '</button>' +
+          '<button type="button" class="vq-opt" data-opt="F">× ' + t('quiz.false') + '</button>';
+      } else {
+        opts = (q.options || []).map(function (op, oi) {
+          var letter = String.fromCharCode(65 + oi);
+          return '<button type="button" class="vq-opt" data-opt="' + letter + '">' + esc(String(op).replace(/^[A-D][.、]\s*/, '')) + '</button>';
+        }).join('');
+      }
+      html += '<div class="vq-card">' +
+        '<div class="vq-stem"><b>' + (i + 1) + '.</b> ' + esc(q.question || '') + '</div>' +
+        '<div class="vq-opts">' + opts + '</div>' +
+        '<button type="button" class="vq-reveal">' + t('quiz.variantReveal') + '</button>' +
+        '<div class="vq-ans" hidden>' +
+        '<p><b>' + t('quiz.answer') + '</b>' + esc(q.correct || '') + '</p>' +
+        '<p><b>' + t('quiz.analysis') + '</b>' + esc(q.explain || t('quiz.noAnalysis')) + '</p>' +
+        '</div></div>';
+    });
+    html += '</div>';
+    box.innerHTML = html;
+  }
+
+  function generateVariants(qid, box, force) {
+    var core = _rv();
+    if (!force) {
+      var cached = loadVariantCache(qid);
+      if (cached && cached.length) { renderVariantCards(box, cached, qid); return; }
+    }
+    var entry = loadWrong()[qid] || {};
+    var bank = bankOfId(bankIdOf(qid) || entry.bankId);
+    if (!window.FNAI || !window.FNAI.quizGenerate) {
+      box.innerHTML = '<div class="vq-err">' + t('quiz.variantUnavailable') + '</div>';
+      return;
+    }
+    box.innerHTML = '<div class="vq-loading">✨ ' + t('quiz.variantLoading') + '</div>';
+    window.FNAI.quizGenerate({
+      topic: entry.chapter || String(entry.stem || '').slice(0, 30),
+      bank: bank ? bankName(bank) : '',
+      difficulty: 'mid',
+      count: 3
+    }).then(function (d) {
+      var qs = (d && d.questions) || [];
+      if (!qs.length) throw new Error(t('quiz.variantFailed'));
+      saveVariantCache(qid, qs);
+      renderVariantCards(box, qs, qid);
+    }).catch(function (err) {
+      box.innerHTML = '<div class="vq-err">⚠ ' + esc(err && err.message ? err.message : t('quiz.variantFailed')) + '</div>';
+    });
+  }
+
+  /* 错题条目在首页列表里的展示信息 */
+  function wrongEntryMeta(qid, entry) {
+    var bank = bankOfId(bankIdOf(qid) || entry.bankId);
+    var practiceable = !!findQ(qid) ||
+      (Array.isArray(entry.options) && entry.options.length > 0 &&
+       Array.isArray(entry.answer) && entry.answer.length > 0);
+    return {
+      stem: entry.stem || (findQ(qid) || {}).stem || qid,
+      chapter: entry.chapter || (findQ(qid) || {}).chapter || '',
+      bankName: bank ? bankName(bank) : '',
+      source: entry.source || 'quiz',
+      due: practiceable && !!(entry.review && !entry.review.graduated && entry.review.nextAt <= Date.now())
+    };
+  }
+
   /* 本地判卷（降级用）：多选需完全一致才判对 */
   function localGrade(q, picked) {
     var a = (q.answer || []).slice().sort().join(',');
@@ -199,7 +327,7 @@
    */
   function persistSession() {
     if (!session || !session.bankId) return;
-    if (session.bankId === 'wrong' || session.bankId === 'all') return;
+    if (session.bankId === 'wrong' || session.bankId === 'review' || session.bankId === 'all') return;
     try {
       var doneQids = session.list.slice(0, session.idx).map(function (q) { return q.id; });
       /* 当前正在作答但已提交判卷的题也算作 done（results 里有它 = 已提交） */
@@ -368,6 +496,41 @@
     });
     html += '</div>';
 
+    /* 今日复习 + 错题本列表 —— 只给登录用户 */
+    if (isLoggedIn) {
+      var rvInfo = reviewInfo();
+      var dueN = rvInfo.duePractice.length;
+      html += '<div class="rv-card">' +
+        '<div class="rv-head">' +
+        '<b><i data-lucide="repeat"></i>' + t('quiz.reviewTitle') + '</b>' +
+        '<span class="rv-streak"><i data-lucide="flame"></i>' + t('quiz.reviewStreak', { n: rvInfo.streak }) + '</span>' +
+        '</div>' +
+        '<div class="rv-body">' +
+        '<div class="rv-num"><b>' + dueN + '</b><span>' + t('quiz.reviewDue') + '</span></div>' +
+        '<div class="rv-actions">' +
+        (totalWrong ? '<button class="btn ghost" type="button" id="quizWrongToggle">' + t('quiz.wrongBookN', { n: totalWrong }) + '</button>' : '') +
+        (dueN ? '<button class="btn primary" type="button" id="quizReviewStart">' + t('quiz.reviewStart') + '</button>' : '') +
+        '</div></div>' +
+        '<div class="rv-hint">' + (dueN ? t('quiz.reviewHint') : t('quiz.reviewEmpty')) + '</div>';
+      if (totalWrong) {
+        html += '<div class="wl-list" id="quizWrongList" hidden>' +
+          Object.keys(wrong).map(function (qid) {
+            var meta = wrongEntryMeta(qid, wrong[qid]);
+            return '<div class="wl-item" data-wqid="' + esc(qid) + '">' +
+              '<div class="wl-row">' +
+              '<span class="wl-stem">' + esc(String(meta.stem).slice(0, 90)) + '</span>' +
+              (meta.chapter ? '<span class="wl-chapter">' + esc(meta.chapter) + '</span>' : '') +
+              (meta.due ? '<span class="wl-due">' + t('quiz.reviewDueTag') + '</span>' : '') +
+              '<button class="wl-variant" type="button" data-variant="' + esc(qid) + '">' + t('quiz.variantGenerate') + '</button>' +
+              '</div>' +
+              '<div class="vq-box" data-vq="' + esc(qid) + '" hidden></div>' +
+              '</div>';
+          }).join('') +
+          '</div>';
+      }
+      html += '</div>';
+    }
+
     /* 错题本入口 —— 只给登录用户 */
     if (isLoggedIn) {
       html += '<div class="quiz-wrong-band">';
@@ -405,6 +568,66 @@
       renderHome(view);
     });
 
+    /* 今日复习 */
+    var rvBtn = $('#quizReviewStart', view);
+    if (rvBtn) rvBtn.addEventListener('click', function () { startSession('review', true); });
+
+    /* 错题本展开 / 收起 */
+    var wlToggle = $('#quizWrongToggle', view);
+    var wlList = $('#quizWrongList', view);
+    if (wlToggle && wlList) {
+      wlToggle.addEventListener('click', function () {
+        var open = wlList.hidden;
+        wlList.hidden = !open;
+        wlToggle.classList.toggle('on', open);
+      });
+    }
+
+    /* 错题列表：生成变式题 / 选项选择 / 显示答案与解析 */
+    if (wlList) {
+      wlList.addEventListener('click', function (ev) {
+        var tgt = ev.target;
+        var variantBtn = tgt.closest ? tgt.closest('[data-variant]') : null;
+        if (variantBtn) {
+          var qid = variantBtn.getAttribute('data-variant');
+          var box = wlList.querySelector('[data-vq="' + qid + '"]');
+          if (!box) return;
+          if (box.hidden) {
+            box.hidden = false;
+            variantBtn.classList.add('on');
+            generateVariants(qid, box, false);
+          } else {
+            box.hidden = true;
+            variantBtn.classList.remove('on');
+          }
+          return;
+        }
+        var regen = tgt.closest ? tgt.closest('[data-vregen]') : null;
+        if (regen) {
+          var rqid = regen.getAttribute('data-vregen');
+          var rbox = wlList.querySelector('[data-vq="' + rqid + '"]');
+          if (rbox && window.confirm(t('quiz.variantRegenConfirm'))) generateVariants(rqid, rbox, true);
+          return;
+        }
+        var opt = tgt.closest ? tgt.closest('.vq-opt') : null;
+        if (opt) {
+          var card = opt.closest('.vq-card');
+          if (!card) return;
+          $all('.vq-opt', card).forEach(function (b) { b.classList.toggle('on', b === opt); });
+          return;
+        }
+        var reveal = tgt.closest ? tgt.closest('.vq-reveal') : null;
+        if (reveal) {
+          var vc = reveal.closest('.vq-card');
+          var ans = vc ? vc.querySelector('.vq-ans') : null;
+          if (ans) {
+            ans.hidden = !ans.hidden;
+            reveal.classList.toggle('on', !ans.hidden);
+          }
+        }
+      });
+    }
+
     document.title = t('quiz.docTitle');
     window.scrollTo(0, 0);
   }
@@ -414,10 +637,23 @@
    * ===================================================================== */
   function startSession(bankId, onlyWrong, forceRestart) {
     var list;
-    if (bankId === 'wrong') {
+    if (bankId === 'wrong' || bankId === 'review') {
       var wrong = loadWrong();
-      list = allQuestions().filter(function (q) { return wrong[q.id]; });
-      if (!list.length) { alert(t('quiz.wrongEmpty')); return; }
+      var core = _rv();
+      /* 题库题 + AI/自定义收录题（有选项与答案的）都可作答 */
+      list = core ? core.buildWrongQuestions(wrong, allQuestions()) : [];
+      if (bankId === 'review') {
+        var dueMap = {};
+        (core ? core.dueEntries(wrong, Date.now()) : []).forEach(function (x) { dueMap[x.qid] = true; });
+        list = list.filter(function (q) { return dueMap[q.id]; });
+      }
+      /* 老数据可能把错题会话 id（wrong/review）写进 bankId，这里按题目反查真实科目 */
+      list.forEach(function (q) {
+        if (!q._bankId || q._bankId === 'wrong' || q._bankId === 'review' || q._bankId === 'all') {
+          q._bankId = bankIdOf(q.id) || '';
+        }
+      });
+      if (!list.length) { alert(bankId === 'review' ? t('quiz.reviewEmptyAlert') : t('quiz.wrongEmpty')); return; }
       clearPersistedSession();
     } else {
       var bank = (window.QUIZ_BANKS || []).filter(function (b) { return b.id === bankId; })[0];
@@ -428,7 +664,7 @@
     /* ---------- 恢复中断点 ----------
      * 同 bank 且 forceRestart=false 时：idx 跳到上次做到的位置
      */
-    var resume = (forceRestart || bankId === 'wrong') ? null : loadPersistedSession();
+    var resume = (forceRestart || bankId === 'wrong' || bankId === 'review') ? null : loadPersistedSession();
     var idx = 0, picks = {}, results = {};
     if (resume && resume.bankId === bankId && resume.idx > 0 && resume.idx < list.length) {
       idx = resume.idx;
@@ -485,15 +721,22 @@
     var ansHtml = '';
     if (done) {
       var ok = s.results[q.id];
+      var inWrong = !!loadWrong()[q.id];
       ansHtml =
         '<div class="quiz-analysis ' + (ok ? 'ok' : 'bad') + '">' +
         '<b>' + (ok ? t('quiz.correct') : t('quiz.incorrect')) + '</b>' +
         '<p><b>' + t('quiz.answer') + '</b>' + (q.answer || []).join(t('quiz.sep')) + '</p>' +
         '<p><b>' + t('quiz.analysis') + '</b>' + esc(q.analysis || t('quiz.noAnalysis')) + '</p>' +
+        '<div class="quiz-ai-row">' +
         (window.FNAI ?
           '<button type="button" class="quiz-ai-btn" data-ai-explain="' + esc(q.id) + '">' +
           '<span class="ai-sparkle">✨</span>' + t('quiz.aiExplain') +
           '</button>' : '') +
+        '<button type="button" class="quiz-ai-btn quiz-add-wrong' + (inWrong ? ' on' : '') + '" data-add-wrong="' + esc(q.id) + '"' +
+        (inWrong ? ' disabled' : '') + '>' +
+        (inWrong ? t('quiz.inWrongBook') : t('quiz.addWrong')) +
+        '</button>' +
+        '</div>' +
         '</div>';
     }
 
@@ -591,6 +834,12 @@
       });
     }
 
+    /* 一键加入错题本（判卷后） */
+    var addWrongBtn = view.querySelector('[data-add-wrong="' + q.id + '"]');
+    if (addWrongBtn) addWrongBtn.addEventListener('click', function () {
+      if (addWrong(q, 'ai-explain')) renderQuestion();
+    });
+
     /* 跳过 */
     var skipBtn = $('#quizSkip', view);
     if (skipBtn) skipBtn.addEventListener('click', function () {
@@ -658,27 +907,64 @@
 
     submitBtnBusy(true);
 
-    gradeViaWorker({ items: [{ qid: q.id, picked: picked }] }).then(function (remote) {
+    /* 自定义 / AI 收录题不在 Worker 题库里，直接本地判卷 */
+    var isCustom = !!q._custom;
+    var gradeTask = isCustom
+      ? Promise.resolve(null)
+      : gradeViaWorker({ items: [{ qid: q.id, picked: picked }] });
+
+    gradeTask.then(function (remote) {
       var correct;
       if (remote && remote.results && remote.results[0] && !remote.results[0].unknown) {
         correct = !!remote.results[0].correct;
       } else {
         correct = localGrade(q, picked);
       }
+      var isReview = session.bankId === 'review';
+      var realBank = session.bankId;
+      if (realBank === 'wrong' || realBank === 'review' || realBank === 'all') {
+        realBank = q._bankId || bankIdOf(q.id) || (loadWrong()[q.id] || {}).bankId || '';
+      }
+
       /* 记录结果 + 累计统计 + 错题本 */
       session.results[q.id] = correct;
       var st = loadStats();
       st.done = (st.done || 0) + 1;
       if (correct) st.correct = (st.correct || 0) + 1;
       /* 按 bank 细分统计 —— 科目卡片进度条靠它 */
-      if (session && session.bankId && session.bankId !== 'wrong' && session.bankId !== 'all') {
+      if (session.bankId && session.bankId !== 'wrong' && session.bankId !== 'review' && session.bankId !== 'all') {
         if (!st.banks) st.banks = {};
         if (!st.banks[session.bankId]) st.banks[session.bankId] = { done: 0, correct: 0 };
         st.banks[session.bankId].done = (st.banks[session.bankId].done || 0) + 1;
         if (correct) st.banks[session.bankId].correct = (st.banks[session.bankId].correct || 0) + 1;
       }
+      /* 按考点章节累计 —— 个人中心 / admin 热力图靠它 */
+      if (q.chapter && window.FNQuizReview) {
+        if (!st.chapters) st.chapters = {};
+        var ck = window.FNQuizReview.chapterKey(realBank, q.chapter);
+        if (!st.chapters[ck]) st.chapters[ck] = { d: 0, c: 0, w: 0 };
+        st.chapters[ck].d += 1;
+        if (correct) st.chapters[ck].c += 1; else st.chapters[ck].w += 1;
+      }
+      if (isReview && window.FNQuizReview) {
+        st.reviewDays = window.FNQuizReview.markReviewDay(st.reviewDays || {}, Date.now());
+      }
       saveStats(st);
-      if (!correct) addWrong(q); else removeWrong(q.id);
+
+      /* 复习会话：推进遗忘曲线；普通会话：答错收录、答对移出 */
+      if (isReview) {
+        var w = loadWrong();
+        var entry = w[q.id];
+        if (entry && window.FNQuizReview) {
+          window.FNQuizReview.bumpReview(entry, correct, Date.now());
+          if (entry.review && entry.review.graduated) delete w[q.id];
+          saveWrong(w);
+        }
+      } else if (!correct) {
+        addWrong(q);
+      } else {
+        removeWrong(q.id);
+      }
 
       /* 持久化当前 session（中断点）—— 退出再进来从下一题继续 */
       persistSession();
@@ -698,12 +984,48 @@
     }
   }
 
-  function addWrong(q) {
+  /* 收录错题：label（source）+ 真实考点 + 遗忘曲线排期 */
+  function addWrong(q, source) {
     var w = loadWrong();
-    if (!w[q.id]) {
-      w[q.id] = { bankId: session ? session.bankId : '', stem: q.stem, at: Date.now() };
-      saveWrong(w);
-    }
+    if (w[q.id]) return false;
+    var bankId = q._bankId || bankIdOf(q.id) ||
+      (session && session.bankId !== 'wrong' && session.bankId !== 'review' ? session.bankId : '');
+    var entry = {
+      bankId: bankId,
+      chapter: q.chapter || '',
+      stem: String(q.stem || '').slice(0, 400),
+      source: source || 'quiz',
+      at: Date.now()
+    };
+    if (window.FNQuizReview) window.FNQuizReview.scheduleReview(entry, Date.now());
+    w[q.id] = entry;
+    saveWrong(w);
+    return true;
+  }
+
+  /* AI 问答 / 划词讲解一键收录（可无选项，作为可回忆的错题笔记） */
+  function addFromAI(opts) {
+    opts = opts || {};
+    var stem = String(opts.stem || '').trim();
+    if (!stem) return false;
+    var core = _rv();
+    var id = 'ai-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+    var entry = {
+      bankId: String(opts.bankId || '').slice(0, 40),
+      chapter: String(opts.chapter || 'AI 问答').slice(0, 60),
+      stem: stem.slice(0, 400),
+      source: opts.source === 'ai-explain' ? 'ai-explain' : 'ai-ask',
+      at: Date.now(),
+      type: ['single', 'multi', 'judge'].indexOf(opts.type) !== -1 ? opts.type : 'single',
+      options: Array.isArray(opts.options) ? opts.options.slice(0, 4).map(function (x) { return String(x).slice(0, 120); }) : [],
+      answer: Array.isArray(opts.answer) ? opts.answer.slice(0, 4) : [],
+      analysis: String(opts.analysis || '').slice(0, 300)
+    };
+    if (core) core.scheduleReview(entry, Date.now());
+    var w = loadWrong();
+    w[id] = entry;
+    saveWrong(w);
+    return true;
   }
   function removeWrong(qid) {
     var w = loadWrong();
@@ -726,27 +1048,52 @@
 
     /* 本次仍错的题 → 已自动进错题本，提示可「只刷错题」 */
     var stillWrong = s.list.filter(function (q) { return s.results[q.id] === false; });
+    var isReview = s.bankId === 'review';
 
     var html = '<div class="quiz-page quiz-result">' +
       '<div class="result-circle' + (pct >= 60 ? ' pass' : '') + '"><b>' + pct + '%</b></div>' +
-      '<h1>' + msg + '</h1>' +
+      '<h1>' + (isReview ? t('quiz.reviewDone') : msg) + '</h1>' +
       '<p class="result-detail">' + t('quiz.rightCount', { right: right, answered: answered }) +
       (skipped ? t('quiz.skipped', { n: skipped }) : '') + '</p>' +
       '<div class="result-actions">' +
-      '  <button class="btn primary" type="button" id="quizRetry">' + t('quiz.retry') + '</button>' +
+      (isReview ? '' : '  <button class="btn primary" type="button" id="quizRetry">' + t('quiz.retry') + '</button>') +
       '  <button class="btn ghost" type="button" id="quizHome">' + t('quiz.home') + '</button>' +
       '</div>';
 
     if (stillWrong.length) {
-      html += '<div class="result-wrong-tip">' + t('quiz.wrongTip', { n: stillWrong.length }) + '</div>';
+      html += '<div class="result-wrong-tip">' + t(isReview ? 'quiz.reviewWrongTip' : 'quiz.wrongTip', { n: stillWrong.length }) + '</div>';
     }
     html += '</div>';
 
     view.innerHTML = html;
     window.scrollTo(0, 0);
 
-    $('#quizRetry', view).addEventListener('click', function () { startSession(s.bankId, s.bankId === 'wrong'); });
+    var retryBtn = $('#quizRetry', view);
+    if (retryBtn) retryBtn.addEventListener('click', function () { startSession(s.bankId, s.bankId === 'wrong'); });
     $('#quizHome', view).addEventListener('click', function () { session = null; renderHome(view); });
+  }
+
+  /* 考点掌握热力图（个人中心 / 学习统计共用） */
+  function heatmapHtml() {
+    var core = _rv();
+    var groups = core ? core.aggregateChapters(loadStats()) : [];
+    if (!groups.length) {
+      return '<div class="heat-empty"><i data-lucide="bar-chart-3"></i><p>' + t('quiz.heatEmpty') + '</p></div>';
+    }
+    return '<div class="heat">' + groups.map(function (g) {
+      var bank = bankOfId(g.bankId);
+      var name = bank ? bankName(bank) : t('quiz.heatCustom');
+      return '<div class="heat-bank">' +
+        '<div class="heat-bank-head"><b>' + esc(name) + '</b>' +
+        '<span>' + g.acc + '% · ' + g.done + ' ' + t('quiz.unitQ') + '</span></div>' +
+        '<div class="heat-cells">' + g.chapters.map(function (c) {
+          var lv = c.done === 0 ? 'lv0' : (c.acc >= 80 ? 'lv4' : (c.acc >= 60 ? 'lv3' : (c.acc >= 40 ? 'lv2' : 'lv1')));
+          return '<div class="heat-cell ' + lv + '" title="' + esc(c.chapter) + ' · ' + c.acc + '%">' +
+            '<span class="hc-name">' + esc(c.chapter) + '</span>' +
+            '<span class="hc-acc">' + (c.done ? c.acc + '%' : '—') + '</span>' +
+            '</div>';
+        }).join('') + '</div></div>';
+    }).join('') + '</div>';
   }
 
   /* 暴露给 app.js 路由 + community.js 登录后调用 */
@@ -764,6 +1111,13 @@
       }
     },
     wrongCount: function () { return Object.keys(loadWrong()).length; },
+    /* AI 问答 / 划词讲解一键收录 */
+    addFromAI: function (opts) { return addFromAI(opts); },
+    /* 今日到期复习题数 / 连续复习天数 */
+    dueCount: function () { return reviewInfo().duePractice.length; },
+    reviewStreak: function () { return reviewInfo().streak; },
+    /* 考点掌握热力图 HTML */
+    heatmapHtml: function () { return heatmapHtml(); },
     /* 登录/换设备后主动拉远端覆盖本地（换设备无缝） */
     syncFromRemote: function () {
       _stateCache = null;  // 清空缓存，下次 load 会先拉 Worker

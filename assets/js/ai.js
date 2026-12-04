@@ -450,7 +450,7 @@
 
   function appendMsg(role, html) {
     var m = document.getElementById('aiChatMsgs');
-    if (!m) return;
+    if (!m) return null;
     var div = document.createElement('div');
     div.className = 'ai-msg ' + (role === 'user' ? 'ai-msg-user' : 'ai-msg-bot');
     div.innerHTML = html;
@@ -458,6 +458,7 @@
     /* 仅对 AI 回答渲染数学公式；用户消息原样显示 */
     if (role === 'bot') renderMath(div);
     scrollChat();
+    return div;
   }
 
   /* 本地笔记检索：关键词打分
@@ -528,6 +529,30 @@
     };
   }
 
+  /* AI 讲解回复后追加「加入错题本」操作（收录到复习闭环） */
+  function addWrongAction(msgDiv, pe, answer) {
+    if (!msgDiv || !window.FNQuiz || !window.FNQuiz.addFromAI) return;
+    var bar = document.createElement('div');
+    bar.className = 'ai-add-wrong-bar';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ai-add-wrong';
+    btn.textContent = t('quiz.addWrong');
+    btn.addEventListener('click', function () {
+      var ok = window.FNQuiz.addFromAI({
+        stem: pe.question,
+        answer: [],
+        analysis: answer,
+        source: 'ai-ask',
+        chapter: t('quiz.aiAskChapter')
+      });
+      btn.textContent = ok ? t('quiz.inWrongBook') : t('quiz.aiWrongExists');
+      btn.disabled = true;
+    });
+    bar.appendChild(btn);
+    msgDiv.appendChild(bar);
+  }
+
   async function sendChat(override) {
     var input = document.getElementById('aiChatText');
     var sendBtn = document.getElementById('aiChatSend');
@@ -553,9 +578,14 @@
       var srcHtml = usedNotes.length
         ? '<div class="ai-src">' + t('ai.sources', { list: usedNotes.map(esc).join(t('quiz.sep')) }) + '</div>'
         : (noRetrieve ? '<div class="ai-src" style="color:var(--muted);font-size:12px;border-left:2px solid var(--line);padding-left:8px">' + t('ai.noRetrieve') + '</div>' : '');
-      appendMsg('bot', mdLite(data.text) + srcHtml);
+      var botMsg = appendMsg('bot', mdLite(data.text) + srcHtml);
+      if (chatState.pendingExplain) {
+        addWrongAction(botMsg, chatState.pendingExplain, data.text || '');
+        chatState.pendingExplain = null;
+      }
     } catch (e) {
       sending.remove();
+      chatState.pendingExplain = null;
       appendMsg('bot', '<div class="ai-err">⚠️ ' + esc(humanize(e)) + '</div>');
     } finally {
       if (sendBtn) { sendBtn.disabled = false; sendBtn.classList.remove('ai-busy'); }
@@ -569,6 +599,7 @@
     var box = document.getElementById('aiChatBox');
     box.classList.remove('ai-chat-hidden');
     if (opts && opts.via === 'explain' && opts.question) {
+      chatState.pendingExplain = { question: String(opts.question).slice(0, 2000) };
       appendMsg('user', t('ai.explainPrompt') + '<br>' + esc(opts.question.slice(0, 600)));
       sendChat(t('ai.explainSend') + opts.question);
     }

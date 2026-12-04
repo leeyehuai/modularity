@@ -2890,6 +2890,61 @@ export default {
         return json({ users: list, total: list.length });
       }
 
+      /* 管理员专用：考点掌握热力图（聚合所有用户 quizState.chapters） */
+      if (path === '/api/admin/quiz-heatmap' && request.method === 'GET') {
+        if (!isAdmin) return error('需要管理员权限', 403);
+        const users = await ghFetch(env, `/repos/${repo}/issues?state=all&labels=users&per_page=100`);
+        const map = {};
+        let userCount = 0;
+        let wrongTotal = 0;
+        for (const u of users) {
+          let st = null;
+          try { st = extractLine(u.body || '', 'quizState'); } catch (e) { st = null; }
+          if (!st || typeof st !== 'object') continue;
+          userCount++;
+          const chapters = (st.stats && typeof st.stats === 'object' && st.stats.chapters) || {};
+          const hasChapters = Object.keys(chapters).length > 0;
+          for (const key of Object.keys(chapters)) {
+            const c = chapters[key] || {};
+            const idx = key.indexOf('::');
+            const bankId = idx === -1 ? 'custom' : key.slice(0, idx);
+            const chapter = idx === -1 ? key : key.slice(idx + 2);
+            if (!map[key]) map[key] = { bankId, chapter, done: 0, correct: 0, wrong: 0 };
+            map[key].done += Number(c.d) || 0;
+            map[key].correct += Number(c.c) || 0;
+            map[key].wrong += Number(c.w) || 0;
+          }
+          /* 老数据没有 chapters：用错题条目的 chapter 兜底统计错题数 */
+          const wrong = st.wrong || {};
+          for (const qid of Object.keys(wrong)) {
+            const e = wrong[qid] || {};
+            wrongTotal++;
+            if (hasChapters) continue;
+            const key = `${e.bankId || 'custom'}::${e.chapter || '未分类'}`;
+            if (!map[key]) map[key] = { bankId: e.bankId || 'custom', chapter: e.chapter || '未分类', done: 0, correct: 0, wrong: 0 };
+            map[key].wrong += 1;
+          }
+        }
+        const groups = {};
+        Object.keys(map).forEach(k => {
+          const x = map[k];
+          if (!groups[x.bankId]) groups[x.bankId] = { bankId: x.bankId, done: 0, correct: 0, wrong: 0, chapters: [] };
+          const g = groups[x.bankId];
+          g.chapters.push({
+            chapter: x.chapter, done: x.done, correct: x.correct, wrong: x.wrong,
+            acc: x.done > 0 ? Math.round(x.correct * 100 / x.done) : 0
+          });
+          g.done += x.done; g.correct += x.correct; g.wrong += x.wrong;
+        });
+        const banks = Object.keys(groups).map(k => {
+          const g = groups[k];
+          g.acc = g.done > 0 ? Math.round(g.correct * 100 / g.done) : 0;
+          g.chapters.sort((a, b) => b.wrong - a.wrong || b.done - a.done);
+          return g;
+        }).sort((a, b) => b.wrong - a.wrong || b.done - a.done);
+        return json({ banks, totals: { users: userCount, wrongs: wrongTotal, topics: Object.keys(map).length } });
+      }
+
       return error('Not Found', 404);
     } catch (e) {
       const err = /** @type {any} */ (e);

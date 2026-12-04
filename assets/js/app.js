@@ -2126,6 +2126,14 @@
       '<div class="kpi-card"><i data-lucide="calendar"></i><div><b>' + prog.weekDays + '</b><span>' + t('prof.kpiWeek') + '</span></div></div>' +
       '</div>';
 
+    /* 考点掌握热力图 */
+    if (FNQuiz && typeof FNQuiz.heatmapHtml === 'function') {
+      html += '<section class="prof-section">' +
+        '<h2><i data-lucide="flame"></i>' + t('quiz.heatTitle') + '</h2>' +
+        FNQuiz.heatmapHtml() +
+        '</section>';
+    }
+
     // 画像区：有内容才显示（性别 / 偏好 / 考研目标字段）
     var profFields = [];
     if (prof.gender) profFields.push('<li><span class="pf-label">' + t('prof.gender') + '</span><span>' + esc(prof.gender) + '</span></li>');
@@ -2200,6 +2208,11 @@
       '<div class="kpi-card"><i data-lucide="x-circle"></i><div><b>' + Object.keys(wrong).length + '</b><span>' + t('stats.wrong') + '</span></div></div>' +
       '<div class="kpi-card"><i data-lucide="flame"></i><div><b>' + prog.streak + '</b><span>' + t('stats.streak') + '</span></div></div>' +
       '</div>' +
+
+      /* 考点掌握热力图 */
+      (FNQuiz && typeof FNQuiz.heatmapHtml === 'function'
+        ? '<section class="stats-section"><h2>' + t('quiz.heatTitle') + '</h2>' + FNQuiz.heatmapHtml() + '</section>'
+        : '') +
 
       /* 科目柱状图 */
       '<section class="stats-section">' +

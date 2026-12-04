@@ -4080,6 +4080,97 @@ summary.major-toggle::-webkit-details-marker { display: none; }
   50% { box-shadow: 0 0 0 4px rgba(47, 90, 245, 0); }
 }
 
+/* ---------- 错题复习闭环：今日复习 / 错题列表 / 变式题 / 热力图 ---------- */
+.rv-card {
+  margin-top: 16px; padding: 16px 18px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elev);
+  border: 1px solid var(--line-soft);
+  box-shadow: var(--shadow-sm);
+}
+.rv-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rv-head b { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.rv-head i, .rv-head svg { width: 16px; height: 16px; color: var(--accent); }
+.rv-streak { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--warning); font-weight: 600; }
+.rv-streak i, .rv-streak svg { width: 14px; height: 14px; }
+.rv-body { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+.rv-num b { font-size: 26px; font-family: var(--mono); letter-spacing: -.02em; }
+.rv-num span { margin-left: 6px; font-size: 12px; color: var(--muted); }
+.rv-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.rv-hint { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.55; }
+
+.wl-list {
+  margin-top: 12px; padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  max-height: 420px; overflow-y: auto;
+}
+.wl-item { padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.wl-item:last-child { border-bottom: none; }
+.wl-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wl-stem { flex: 1 1 220px; font-size: 13px; line-height: 1.5; color: var(--text); }
+.wl-chapter { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--bg-soft); color: var(--muted); }
+.wl-due { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--warning-soft); color: var(--warning); font-weight: 600; }
+.wl-variant {
+  flex: none; padding: 4px 10px; border-radius: 99px;
+  border: 1px solid var(--line); background: var(--bg);
+  color: var(--muted); font: 600 11.5px/1 var(--font);
+  cursor: pointer; transition: var(--trans);
+}
+.wl-variant:hover, .wl-variant.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+.vq-box { margin-top: 10px; padding: 12px; border-radius: var(--radius-sm); background: var(--bg-soft); }
+.vq-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-bottom: 8px; }
+.vq-regen { border: none; background: none; color: var(--accent); font-size: 12px; cursor: pointer; padding: 0; }
+.vq-list { display: flex; flex-direction: column; gap: 10px; }
+.vq-card { padding: 12px; border-radius: var(--radius-sm); background: var(--bg-elev); border: 1px solid var(--line-soft); }
+.vq-stem { font-size: 13.5px; line-height: 1.6; margin-bottom: 8px; }
+.vq-opts { display: flex; flex-direction: column; gap: 6px; }
+.vq-opt {
+  text-align: left; padding: 8px 10px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--bg);
+  font: inherit; font-size: 13px; cursor: pointer; transition: var(--trans);
+}
+.vq-opt:hover { border-color: var(--accent); }
+.vq-opt.on { border-color: var(--accent); background: var(--accent-soft); }
+.vq-reveal { margin-top: 8px; border: none; background: none; color: var(--accent); font-size: 12.5px; cursor: pointer; padding: 0; }
+.vq-ans { margin-top: 8px; padding: 10px 12px; border-radius: 8px; background: var(--bg-soft); font-size: 12.5px; line-height: 1.6; }
+.vq-ans p { margin: 2px 0; }
+.vq-loading { font-size: 12.5px; color: var(--muted); }
+.vq-err { font-size: 12.5px; color: var(--danger); }
+
+.quiz-ai-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.quiz-add-wrong.on { opacity: .65; }
+.ai-add-wrong-bar { margin-top: 8px; }
+.ai-add-wrong {
+  padding: 5px 12px; border-radius: 99px;
+  border: 1px solid var(--accent); background: var(--accent-soft);
+  color: var(--accent); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.ai-add-wrong:disabled { opacity: .7; cursor: default; }
+
+.heat { display: flex; flex-direction: column; gap: 14px; }
+.heat-bank-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; margin-bottom: 6px; }
+.heat-bank-head span { font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
+.heat-cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px; }
+.heat-cell {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 7px 9px; border-radius: 8px; font-size: 11.5px;
+  border: 1px solid transparent;
+}
+.hc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-acc { font-family: var(--mono); font-weight: 700; flex: none; }
+.heat-cell.lv0 { background: var(--bg-soft); color: var(--muted); }
+.heat-cell.lv1 { background: var(--danger-soft); color: var(--danger); }
+.heat-cell.lv2 { background: var(--warning-soft); color: var(--warning); }
+.heat-cell.lv3 { background: rgba(0, 169, 126, .10); color: var(--success); }
+.heat-cell.lv4 { background: var(--success-soft); color: var(--success); }
+.heat-empty {
+  display: flex; align-items: center; gap: 10px;
+  padding: 16px; border-radius: var(--radius-sm);
+  background: var(--bg-soft); color: var(--muted); font-size: 13px;
+}
+.heat-empty i, .heat-empty svg { width: 18px; height: 18px; }
+
 /* ---------- 学习圈 v2 升级 ---------- */
 .feed-title-row {
   display: flex; align-items: center; gap: 14px;
