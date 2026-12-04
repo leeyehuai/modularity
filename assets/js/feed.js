@@ -149,18 +149,14 @@
       return !!days[new Date().toISOString().slice(0, 10)];
     } catch (e) { return false; }
   }
-  function isGuest() {
-    return /[?&]guest=1/.test(location.search);
-  }
+  function isGuest() { return false; }
   function apiBase() {
     return FN && FN.apiBase ? FN.apiBase() : '';
   }
   function authHeaders() {
     return FN && FN.authHeaders ? FN.authHeaders() : {};
   }
-  function isLoggedIn() {
-    return !!(FN && FN.isLoggedIn && FN.isLoggedIn());
-  }
+  function isLoggedIn() { return true; }
   function currentName() {
     return FN && FN.currentName ? FN.currentName() : '';
   }

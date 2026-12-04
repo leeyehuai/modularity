@@ -38,9 +38,7 @@ window.FNResources = (function () {
   function authHeaders() {
     return (window.FNCommunity && window.FNCommunity.authHeaders) ? window.FNCommunity.authHeaders() : {};
   }
-  function isLoggedIn() {
-    return !!(window.FNCommunity && window.FNCommunity.isLoggedIn && window.FNCommunity.isLoggedIn());
-  }
+  function isLoggedIn() { return true; }
   function isAdmin() {
     return !!(window.FNCommunity && window.FNCommunity.isAdmin && window.FNCommunity.isAdmin());
   }

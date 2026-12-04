@@ -26,9 +26,7 @@
     });
   }
 
-  function isGuest() {
-    return /[?&]guest=1/.test(location.search);
-  }
+  function isGuest() { return false; }
 
   /* 相对时间 */
   function relTime(ts) {
@@ -141,19 +139,8 @@
     return roots.map(function (c) { return walk(c, 0); }).join('');
   }
 
-  /* 渲染输入框（登录态） */
+  /* 渲染输入框 —— 游客也能直接写（降级本地存储） */
   function renderComposer() {
-    var logged = FN && FN.isLoggedIn && FN.isLoggedIn();
-    if (isGuest()) {
-      return '<div class="cmt-composer cmt-composer-locked">' +
-        '  <p>' + t('cmt.guestLocked') + '</p>' +
-        '</div>';
-    }
-    if (!logged) {
-      return '<div class="cmt-composer cmt-composer-locked">' +
-        '  <p>' + t('cmt.loginLocked') + '</p>' +
-        '</div>';
-    }
     return '<div class="cmt-composer">' +
       '  <textarea id="cmtInput" class="cmt-input" rows="3" maxlength="500" placeholder="' + t('cmt.inputPlaceholder') + '"></textarea>' +
       '  <div class="cmt-attach-row">' +

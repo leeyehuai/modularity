@@ -775,9 +775,8 @@
       ? { slug: String(note.slug).slice(0, 120), title: String(note.title || '').slice(0, 80) }
       : null;
 
-    /* 远端 → 走 Worker */
-    if (isRemoteTarget(target)) {
-      if (!state.token) throw new Error('need-login');
+    /* 远端 → 走 Worker（游客无 token 时降级到本地） */
+    if (isRemoteTarget(target) && state.token) {
       var data = await api(commentEndpoint(target), {
         method: 'POST',
         body: { text: clean, images: safeImages, parentId: pid || undefined, note: safeNote || undefined }
@@ -829,7 +828,8 @@
     return Array.isArray(data.list) ? data.list : [];
   }
   async function saveRelated(slug, list) {
-    if (!state.token) throw new Error('need-login');
+    /* 游客无 token → 跳过远端同步，静默成功 */
+    if (!state.token) return Array.isArray(list) ? list : [];
     var data = await api('/api/related/' + encodeURIComponent(slug), {
       method: 'POST', body: { list: Array.isArray(list) ? list : [] }
     });
@@ -1561,12 +1561,9 @@
   async function toggleReaction(post, kind) {
     if (!post) throw new Error(t('c.errNoPost'));
     if (kind !== 'like' && kind !== 'collect') throw new Error(t('c.errUnknownAction'));
-    /* 远端模式且有 issueNumber：走 Worker */
-    if (post.issueNumber && state.usingRemote) {
-      if (!state.token) {
-        var needLogin = new Error('need-login');
-        throw needLogin;
-      }
+    /* 远端模式且有 issueNumber 且已登录：走 Worker
+       未登录（游客）：降级到本地存储，体验不中断 */
+    if (post.issueNumber && state.usingRemote && state.token) {
       var data = await api('/api/posts/' + post.issueNumber + '/' + kind, { method: 'POST' });
       /* 同步远端结果到本地缓存 */
       var obj = loadLocalReactions();
@@ -1617,7 +1614,8 @@
 
   /* 拉当前登录用户「我点赞过的 / 我收藏的」文章（个人主页用） */
   async function fetchMyReactions() {
-    if (!state.token) throw new Error('need-login');
+    /* 游客无 token → 返回空列表，前端 UI 正常渲染 */
+    if (!state.token) return { liked: [], collected: [] };
     /* 关键修复：优先从 state.remotePosts 里过滤（/api/posts 已带 liked/collected 字段），
        避免再调 /api/me/reactions 扫 100 篇 issue 的 comments（慢 + 易限流）。
        同时保证刚点赞的文章立刻出现在列表里（/api/posts 是实时的）。 */
