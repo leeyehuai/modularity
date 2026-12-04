@@ -1794,6 +1794,13 @@ pre code.hljs { display: block; overflow-x: auto; }
   .fab-new { bottom: 28px; right: 16px; }
 }
 
+/* 超小屏（320px 级）：压缩顶栏图标，保证内置浏览器等入口不被挤出屏幕 */
+@media (max-width: 380px) {
+  .topbar-right { gap: 4px; }
+  .topbar-right .icon-btn { width: 32px; height: 32px; }
+  #authBtn.topbar-auth { padding: 0 8px; font-size: 12px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
   html { scroll-behavior: auto; }
