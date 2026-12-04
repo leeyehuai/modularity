@@ -1,7 +1,9 @@
 /* 背单词闯关模块
  * - 词库：四级 / 六级 / 考研大纲词汇（分块懒加载，每块 200 词）
  * - 每关词数：用户可选 10–100（步长 10）
- * - 玩法：英译中四选一；错词本关结束后重背，全部答对才通关并解锁下一关
+ * - 玩法：英译中四选一；错词本关结束后重背，全部答对后进入拼写巩固；
+ *         选择题与拼写全部答对才通关并解锁下一关
+ * - 已熟悉：单词旁可标记「已熟悉」，标记后不进入拼写环节
  * - 进度：按“已掌握词数”记录，换算成关卡；登录后仅同步本人进度
  */
 (function () {
@@ -20,6 +22,7 @@
   var SIZES = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
   var LS_PROGRESS = 'fn-vocab-progress';
   var LS_PREFS = 'fn-vocab-prefs';
+  var LS_FAMILIAR = 'fn-vocab-familiar';
   var META = window.__VOCAB_META || {};
 
   var DECKS = [
@@ -60,6 +63,30 @@
     try { localStorage.setItem(LS_PREFS, JSON.stringify(o)); } catch (e) {}
   }
   function levelTotal(deck) { return Math.max(1, Math.ceil(deck.wordCount / deckSize(deck))); }
+
+  /* ---------------- 已熟悉单词（不参与拼写） ---------------- */
+  function loadFamiliar() {
+    try {
+      var o = JSON.parse(localStorage.getItem(LS_FAMILIAR) || '{}');
+      return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
+    } catch (e) { return {}; }
+  }
+  function familiarList(deckId) {
+    var arr = loadFamiliar()[deckId];
+    return Array.isArray(arr) ? arr : [];
+  }
+  function isFamiliar(deckId, word) {
+    return familiarList(deckId).indexOf(word) !== -1;
+  }
+  function setFamiliar(deckId, word, on) {
+    var all = loadFamiliar();
+    var arr = (Array.isArray(all[deckId]) ? all[deckId] : []).slice();
+    var i = arr.indexOf(word);
+    if (on && i === -1) arr.push(word);
+    if (!on && i !== -1) arr.splice(i, 1);
+    all[deckId] = arr;
+    try { localStorage.setItem(LS_FAMILIAR, JSON.stringify(all)); } catch (e) {}
+  }
 
   /* ---------------- 分块加载词库 ---------------- */
   var chunkCache = {};
@@ -510,7 +537,11 @@
       '</div>' +
       '<div class="vq-progress"><i style="width:' + pct + '%"></i></div>' +
       '<div class="vq-card">' +
-      '<div class="vq-word">' + esc(item.w) + '</div>' +
+      '<div class="vq-wordline">' +
+      '<span class="vq-word">' + esc(item.w) + '</span>' +
+      '<button type="button" class="vq-familiar' + (isFamiliar(quiz.deck.id, item.w) ? ' on' : '') + '" id="vqFamiliar">' +
+      t('vocab.familiar') + '</button>' +
+      '</div>' +
       (item.p ? '<div class="vq-phon">/' + esc(item.p) + '/</div>' : '') +
       '<div class="vq-ask">' + t('vocab.chooseMeaning') + '</div>' +
       '</div>' +
@@ -523,6 +554,14 @@
       '</div>';
 
     renderIcons(view);
+
+    /* 已熟悉：标记后该词不再进入本关拼写环节 */
+    var famBtn = view.querySelector('#vqFamiliar');
+    if (famBtn) famBtn.addEventListener('click', function () {
+      var on = !isFamiliar(quiz.deck.id, item.w);
+      setFamiliar(quiz.deck.id, item.w, on);
+      famBtn.classList.toggle('on', on);
+    });
 
     view.querySelectorAll('.vq-opt').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -555,8 +594,134 @@
     if (quiz.passWrong.length > 0) {
       renderInterlude(view);
     } else {
-      renderResult(view);
+      /* 选择题全部答对后，进入拼写巩固；拼写也全对才算通关 */
+      startSpelling(view);
     }
+  }
+
+  /* ---------------- 拼写巩固（每关选择题结束后） ---------------- */
+  function spellingPool() {
+    var fam = familiarList(quiz.deck ? quiz.deck.id : '');
+    var words = quiz.words || [];
+    return words.filter(function (w) { return fam.indexOf(w.w) === -1; });
+  }
+
+  function startSpelling(view) {
+    quiz.spellQueue = shuffle(spellingPool());
+    quiz.spellIdx = 0;
+    quiz.spellWrong = [];
+    quiz.spellChecked = false;
+    quiz.spellLastRight = false;
+    if (!quiz.spellQueue.length) { renderResult(view); return; }
+    renderSpell(view);
+  }
+
+  function renderSpell(view) {
+    var item = quiz.spellQueue[quiz.spellIdx];
+    var total = quiz.spellQueue.length;
+    var pct = Math.round((quiz.spellIdx + (quiz.spellChecked ? 1 : 0)) * 100 / total);
+    var last = quiz.spellIdx === total - 1;
+    var right = quiz.spellChecked && quiz.spellLastRight;
+    var feedback = '';
+    if (quiz.spellChecked) {
+      feedback = '<div class="vq-feedback ' + (right ? 'ok' : 'bad') + '">' +
+        '<b>' + t(right ? 'vocab.spellRight' : 'vocab.spellWrong') + '</b>' +
+        (right ? '' : '<span>' + t('vocab.spellAnswer') + '：' + esc(item.w) + '</span>') +
+        '</div>' + memoryHtml(item);
+    }
+
+    view.innerHTML = '<div class="vocab-page vq-page">' +
+      '<a class="vocab-back" href="' + hashOf('/' + quiz.deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
+      '<div class="vq-top">' +
+      '<span class="vq-level">' + t('vocab.levelTitle', { n: quiz.level }) + ' · ' + t('vocab.spellShort') + '</span>' +
+      '<span class="vq-count">' + t('vocab.spellProgress', { i: quiz.spellIdx + 1, n: total }) + '</span>' +
+      '</div>' +
+      '<div class="vq-progress"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="vq-card vq-spell-card">' +
+      '<button type="button" class="vq-familiar" id="vqSpellFamiliar">' + t('vocab.familiar') + '</button>' +
+      '<div class="vq-ask">' + t('vocab.spellAsk') + '</div>' +
+      '<div class="vq-spell-meaning">' + esc(item.m) + '</div>' +
+      (item.p ? '<div class="vq-phon">/' + esc(item.p) + '/</div>' : '') +
+      '<input id="vqSpellInput" class="vq-spell-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"' +
+      ' placeholder="' + esc(t('vocab.spellPlaceholder')) + '"' +
+      (quiz.spellChecked ? ' value="' + esc(item.w) + '" disabled' : '') + '>' +
+      '</div>' +
+      feedback +
+      '<div class="vq-actions">' +
+      (quiz.spellChecked
+        ? '<button type="button" class="btn primary" id="vqSpellNext">' + t(last ? 'vocab.spellFinish' : 'vocab.next') + '</button>'
+        : '<button type="button" class="btn primary" id="vqSpellCheck">' + t('vocab.check') + '</button>') +
+      '</div></div>';
+
+    renderIcons(view);
+
+    var input = view.querySelector('#vqSpellInput');
+    function check() {
+      if (quiz.spellChecked) return;
+      var val = input ? String(input.value || '').trim().toLowerCase() : '';
+      var ok = val !== '' && val === String(item.w).trim().toLowerCase();
+      quiz.spellChecked = true;
+      quiz.spellLastRight = ok;
+      if (!ok) quiz.spellWrong.push(item);
+      renderSpell(view);
+    }
+    var checkBtn = view.querySelector('#vqSpellCheck');
+    if (checkBtn) checkBtn.addEventListener('click', check);
+    if (input && !quiz.spellChecked) {
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); check(); }
+      });
+      setTimeout(function () { try { input.focus(); } catch (e) {} }, 30);
+    }
+    var next = view.querySelector('#vqSpellNext');
+    if (next) next.addEventListener('click', function () {
+      if (quiz.spellIdx < quiz.spellQueue.length - 1) {
+        quiz.spellIdx++;
+        quiz.spellChecked = false;
+        renderSpell(view);
+      } else {
+        endSpell(view);
+      }
+    });
+
+    /* 拼写时也可标记“已熟悉”：立即跳过该词，且不再出现在重拼队列 */
+    var famBtn = view.querySelector('#vqSpellFamiliar');
+    if (famBtn) famBtn.addEventListener('click', function () {
+      setFamiliar(quiz.deck.id, item.w, true);
+      quiz.spellWrong = quiz.spellWrong.filter(function (w) { return w.w !== item.w; });
+      quiz.spellQueue.splice(quiz.spellIdx, 1);
+      quiz.spellChecked = false;
+      if (!quiz.spellQueue.length) { renderResult(view); return; }
+      if (quiz.spellIdx >= quiz.spellQueue.length) quiz.spellIdx = quiz.spellQueue.length - 1;
+      renderSpell(view);
+    });
+  }
+
+  function endSpell(view) {
+    if (quiz.spellWrong.length === 0) { renderResult(view); return; }
+    var n = quiz.spellWrong.length;
+    view.innerHTML = '<div class="vocab-page vq-page vq-result">' +
+      '<a class="vocab-back" href="' + hashOf('/' + quiz.deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
+      '<div class="vq-result-card vq-retry-card">' +
+      '<div class="vq-retry-icon"><i data-lucide="spell-check"></i></div>' +
+      '<h2>' + t('vocab.spellRetryTitle', { n: n }) + '</h2>' +
+      '<p>' + t('vocab.spellRetryHint') + '</p>' +
+      '<div class="vq-result-actions">' +
+      '<button type="button" class="btn primary" id="vqRetrySpell">' + t('vocab.spellRetryBtn') + '</button>' +
+      '<a class="btn ghost" href="' + hashOf('/' + quiz.deck.id) + '">' + t('vocab.backLevels') + '</a>' +
+      '</div></div></div>';
+    renderIcons(view);
+    var btn = view.querySelector('#vqRetrySpell');
+    if (btn) btn.addEventListener('click', function () {
+      var fam = familiarList(quiz.deck.id);
+      quiz.spellQueue = shuffle(quiz.spellWrong.filter(function (w) { return fam.indexOf(w.w) === -1; }));
+      quiz.spellWrong = [];
+      quiz.spellIdx = 0;
+      quiz.spellChecked = false;
+      quiz.spellLastRight = false;
+      if (!quiz.spellQueue.length) { renderResult(view); return; }
+      renderSpell(view);
+    });
   }
 
   function renderInterlude(view) {

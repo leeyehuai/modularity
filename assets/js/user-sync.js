@@ -23,7 +23,7 @@
   var API_BASE = 'https://notes-api.3229573185.workers.dev';
   var TS_KEY = 'fn-sync-ts';       /* 每个逻辑键的最后修改时间 */
   var USER_KEY = 'fn-sync-user';   /* 上一次同步的账号 */
-  var BASE_KEYS = ['fn-progress-days', 'fn-notify', 'fn-trash', 'fn-feed-likes', 'fn-vocab-prefs'];
+  var BASE_KEYS = ['fn-progress-days', 'fn-notify', 'fn-trash', 'fn-feed-likes', 'fn-vocab-prefs', 'fn-vocab-familiar'];
   var PER_ITEM_LIMIT = 8000;       /* 单个键序列化上限（Worker 侧 9000） */
 
   var rawSet = Storage.prototype.setItem;
@@ -82,6 +82,13 @@
 
   /* ---------------- 体积裁剪：回收站去掉正文，只同步可恢复的元信息 ---------------- */
   function sanitizeValue(lg, v) {
+    if (lg === 'fn-vocab-familiar' && v && typeof v === 'object' && !Array.isArray(v)) {
+      var fam = {};
+      Object.keys(v).forEach(function (d) {
+        fam[d] = Array.isArray(v[d]) ? v[d].slice(0, 250) : [];
+      });
+      return fam;
+    }
     if (lg === 'fn-trash' && Array.isArray(v)) {
       return v.slice(0, 30).map(function (p) {
         if (!p || typeof p !== 'object') return p;
@@ -125,6 +132,21 @@
         else if (typeof days[k] === 'number' && typeof local[k] === 'number') days[k] = Math.max(days[k], local[k]);
       });
       return days;
+    }
+    if (lg === 'fn-vocab-familiar') {
+      if (!local || typeof local !== 'object' || Array.isArray(local)) return remote;
+      if (!remote || typeof remote !== 'object' || Array.isArray(remote)) return local;
+      var fam = {};
+      Object.keys(local).forEach(function (d) {
+        fam[d] = Array.isArray(local[d]) ? local[d].slice() : [];
+      });
+      Object.keys(remote).forEach(function (d) {
+        if (!Array.isArray(fam[d])) fam[d] = [];
+        (Array.isArray(remote[d]) ? remote[d] : []).forEach(function (w) {
+          if (fam[d].indexOf(w) === -1) fam[d].push(w);
+        });
+      });
+      return fam;
     }
     if (lg === 'fn-feed-likes') {
       var likes = {};
