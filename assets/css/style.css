@@ -5478,7 +5478,7 @@ html.onb-open { overflow: hidden; }
 /* ==========================================================================
    背单词闯关
    ========================================================================== */
-.vocab-page { max-width: 860px; margin: 0 auto; padding: 8px 0 40px; }
+.vocab-page { max-width: 860px; margin: 0 auto; padding: 8px 0 40px; overflow-x: clip; }
 .vocab-back {
   display: inline-flex; align-items: center; gap: 6px;
   margin-bottom: 12px; color: var(--muted); font-size: 13px;
@@ -5636,22 +5636,32 @@ a.vlevel:hover { border-color: var(--accent); color: var(--accent); text-decorat
 .vq-familiar.on { background: var(--success-soft); border-color: var(--success); color: var(--success); }
 
 /* 拼写巩固 */
-.vq-spell-card { position: relative; padding-top: 46px; }
-.vq-spell-card .vq-familiar { position: absolute; top: 14px; right: 14px; }
-.vq-spell-card .vq-ask { margin-top: 0; }
+.vq-spell-card { padding: 20px 20px 22px; }
+.vq-spell-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; text-align: left;
+}
+.vq-spell-head .vq-ask { margin: 0; }
 .vq-spell-meaning {
-  margin-top: 8px; font-size: 22px; font-weight: 600; line-height: 1.5;
+  margin-top: 10px; font-size: 22px; font-weight: 600; line-height: 1.5;
   color: var(--text); word-break: break-word;
 }
 .vq-spell-input {
-  width: 100%; margin-top: 18px; padding: 14px 16px;
-  border: 1px solid var(--line); border-radius: 12px;
-  background: var(--bg-elev); color: var(--text);
-  font-family: inherit; font-size: 18px; text-align: center; letter-spacing: .04em;
+  width: 100%; margin-top: 16px; padding: 12px 14px;
+  border: 1.5px solid var(--line); border-radius: 10px;
+  background: var(--bg); color: var(--text);
+  font-family: inherit; font-size: 20px; font-weight: 600;
+  text-align: center; letter-spacing: .05em;
+  transition: border-color .2s, box-shadow .2s;
 }
-.vq-spell-input::placeholder { color: var(--muted); font-size: 14px; letter-spacing: 0; }
+.vq-spell-input::placeholder { color: var(--muted); font-size: 14px; font-weight: 400; letter-spacing: 0; }
 .vq-spell-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.vq-spell-input:disabled { background: var(--bg-soft); opacity: .9; }
+.vq-spell-input:disabled {
+  border-color: transparent; background: transparent; box-shadow: none;
+  opacity: 1; -webkit-text-fill-color: var(--text);
+}
+.vq-spell-input.ok { color: var(--success); -webkit-text-fill-color: var(--success); }
+.vq-spell-input.bad { color: var(--danger); -webkit-text-fill-color: var(--danger); }
 
 /* 答题后的词根助记与例句 */
 .vq-memory {
@@ -5723,8 +5733,17 @@ a.vlevel:hover { border-color: var(--accent); color: var(--accent); text-decorat
   .vlevel { min-height: 52px; border-radius: 10px; }
   .vq-word { font-size: 34px; }
   .vq-card { padding: 24px 16px 18px; }
-  .vq-spell-meaning { font-size: 19px; }
-  .vq-spell-input { font-size: 16px; }
+  .vq-spell-card { padding: 18px 14px 16px; }
+  .vq-spell-head { gap: 8px; }
+  .vq-spell-head .vq-ask { font-size: 12px; }
+  .vq-spell-meaning { font-size: 18px; margin-top: 8px; }
+  .vq-spell-input { font-size: 16px; padding: 12px 10px; letter-spacing: .03em; }
+  .vq-familiar { padding: 4px 10px; font-size: 11.5px; }
+  .vq-actions { margin-top: 14px; }
+  .vq-actions .btn { width: 100%; justify-content: center; }
+  .vq-memory { padding: 12px 12px; }
+  .vqm-block ul { padding-left: 16px; }
+  .vqm-en, .vqm-cn, .vqm-block li, .vq-feedback span { overflow-wrap: anywhere; }
 }
 @media (max-width: 400px) {
   .vocab-levels { grid-template-columns: repeat(4, 1fr); gap: 6px; }

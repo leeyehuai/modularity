@@ -555,12 +555,17 @@
 
     renderIcons(view);
 
-    /* 已熟悉：标记后该词不再进入本关拼写环节 */
+    /* 已熟悉：标记后立即跳过该词，不用再作答，直接进入下一词 */
     var famBtn = view.querySelector('#vqFamiliar');
     if (famBtn) famBtn.addEventListener('click', function () {
-      var on = !isFamiliar(quiz.deck.id, item.w);
-      setFamiliar(quiz.deck.id, item.w, on);
-      famBtn.classList.toggle('on', on);
+      setFamiliar(quiz.deck.id, item.w, true);
+      quiz.passWrong = quiz.passWrong.filter(function (w) { return w.w !== item.w; });
+      quiz.queue.splice(quiz.idx, 1);
+      quiz.selected = -1;
+      quiz.revealed = false;
+      if (!quiz.queue.length || quiz.idx >= quiz.queue.length) { endPass(view); return; }
+      quiz.q = buildQuestion(quiz.queue[quiz.idx], quiz.pool);
+      renderQuestion(view);
     });
 
     view.querySelectorAll('.vq-opt').forEach(function (btn) {
@@ -638,11 +643,13 @@
       '</div>' +
       '<div class="vq-progress"><i style="width:' + pct + '%"></i></div>' +
       '<div class="vq-card vq-spell-card">' +
-      '<button type="button" class="vq-familiar" id="vqSpellFamiliar">' + t('vocab.familiar') + '</button>' +
-      '<div class="vq-ask">' + t('vocab.spellAsk') + '</div>' +
+      '<div class="vq-spell-head">' +
+      '<span class="vq-ask">' + t('vocab.spellAsk') + '</span>' +
+      (quiz.spellChecked ? '' : '<button type="button" class="vq-familiar" id="vqSpellFamiliar">' + t('vocab.familiar') + '</button>') +
+      '</div>' +
       '<div class="vq-spell-meaning">' + esc(item.m) + '</div>' +
       (item.p ? '<div class="vq-phon">/' + esc(item.p) + '/</div>' : '') +
-      '<input id="vqSpellInput" class="vq-spell-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"' +
+      '<input id="vqSpellInput" class="vq-spell-input' + (quiz.spellChecked ? (right ? ' ok' : ' bad') : '') + '" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"' +
       ' placeholder="' + esc(t('vocab.spellPlaceholder')) + '"' +
       (quiz.spellChecked ? ' value="' + esc(item.w) + '" disabled' : '') + '>' +
       '</div>' +
@@ -684,15 +691,15 @@
       }
     });
 
-    /* 拼写时也可标记“已熟悉”：立即跳过该词，且不再出现在重拼队列 */
+    /* 拼写时标记“已熟悉”：立即跳到下一个词，不重复当前词 */
     var famBtn = view.querySelector('#vqSpellFamiliar');
     if (famBtn) famBtn.addEventListener('click', function () {
       setFamiliar(quiz.deck.id, item.w, true);
       quiz.spellWrong = quiz.spellWrong.filter(function (w) { return w.w !== item.w; });
       quiz.spellQueue.splice(quiz.spellIdx, 1);
       quiz.spellChecked = false;
-      if (!quiz.spellQueue.length) { renderResult(view); return; }
-      if (quiz.spellIdx >= quiz.spellQueue.length) quiz.spellIdx = quiz.spellQueue.length - 1;
+      if (!quiz.spellQueue.length) { endSpell(view); return; }
+      if (quiz.spellIdx >= quiz.spellQueue.length) { endSpell(view); return; }
       renderSpell(view);
     });
   }
@@ -708,7 +715,6 @@
       '<p>' + t('vocab.spellRetryHint') + '</p>' +
       '<div class="vq-result-actions">' +
       '<button type="button" class="btn primary" id="vqRetrySpell">' + t('vocab.spellRetryBtn') + '</button>' +
-      '<a class="btn ghost" href="' + hashOf('/' + quiz.deck.id) + '">' + t('vocab.backLevels') + '</a>' +
       '</div></div></div>';
     renderIcons(view);
     var btn = view.querySelector('#vqRetrySpell');
@@ -734,7 +740,6 @@
       '<p>' + t('vocab.retryHint') + '</p>' +
       '<div class="vq-result-actions">' +
       '<button type="button" class="btn primary" id="vqRetryWrong">' + t('vocab.retryWrong') + '</button>' +
-      '<a class="btn ghost" href="' + hashOf('/' + quiz.deck.id) + '">' + t('vocab.backLevels') + '</a>' +
       '</div></div></div>';
     renderIcons(view);
     var btn = view.querySelector('#vqRetryWrong');
@@ -819,13 +824,17 @@
     loadLevelData(deck, level, size).then(function (data) {
       if (location.hash.replace(/^#/, '') !== hash) return;
       if (!data.words.length) { location.hash = hashOf('/' + deck.id); return; }
+      /* 已熟悉的单词不再出现在选择题里，避免重复作答 */
+      var fam = familiarList(deck.id);
+      var queueWords = data.words.filter(function (w) { return fam.indexOf(w.w) === -1; });
       quiz = {
         deck: deck, level: level, size: size,
         words: data.words, pool: data.pool,
-        pass: 1, queue: shuffle(data.words.slice()), idx: 0,
+        pass: 1, queue: shuffle(queueWords), idx: 0,
         firstWrong: 0, totalWrong: 0, passWrong: [],
         selected: -1, revealed: false
       };
+      if (!quiz.queue.length) { endPass(view); return; }
       quiz.q = buildQuestion(quiz.queue[0], quiz.pool);
       renderQuestion(view);
     }).catch(function () {
