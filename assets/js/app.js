@@ -2624,6 +2624,22 @@
       '<div class="kpi-card"><i data-lucide="calendar"></i><div><b>' + prog.weekDays + '</b><span>' + t('prof.kpiWeek') + '</span></div></div>' +
       '</div>';
 
+    /* 移动端：回收站 / 通知中心入口（桌面端顶栏已有图标，此处隐藏） */
+    var trashN = loadTrash().length;
+    var notifyN = unreadNotifyCount();
+    html += '<section class="prof-section prof-tools">' +
+      '<h2><i data-lucide="wrench"></i>' + t('prof.tools') + '</h2>' +
+      '<div class="prof-tool-list">' +
+      '<a class="prof-tool" href="#/trash">' +
+      '<i data-lucide="trash-2"></i><span>' + t('topbar.trash') + '</span>' +
+      (trashN > 0 ? '<b class="prof-tool-num">' + trashN + '</b>' : '') +
+      '<i data-lucide="chevron-right" class="prof-tool-arrow"></i></a>' +
+      '<a class="prof-tool" href="#/notify">' +
+      '<i data-lucide="bell"></i><span>' + t('topbar.notify') + '</span>' +
+      (notifyN > 0 ? '<b class="prof-tool-num prof-tool-num-hot">' + (notifyN > 99 ? '99+' : notifyN) + '</b>' : '') +
+      '<i data-lucide="chevron-right" class="prof-tool-arrow"></i></a>' +
+      '</div></section>';
+
     /* 考点掌握热力图 */
     if (FNQuiz && typeof FNQuiz.heatmapHtml === 'function') {
       html += '<section class="prof-section">' +

@@ -4513,6 +4513,29 @@ svg.lucide { stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 }
 .prof-empty p { margin: 0; font-size: 13px; }
 
+/* 移动端「我的」页：回收站 / 通知中心入口（桌面端顶栏已有，默认隐藏） */
+.prof-tools { display: none; }
+.prof-tool-list { display: flex; flex-direction: column; gap: 8px; }
+.prof-tool {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px;
+  background: var(--bg-elev);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-md);
+  color: var(--text-2); font-size: 14px;
+  transition: var(--trans-fast);
+}
+.prof-tool:hover { text-decoration: none; border-color: var(--accent-2); }
+.prof-tool > svg, .prof-tool > i { width: 18px; height: 18px; color: var(--accent); flex: none; }
+.prof-tool span { flex: 1; }
+.prof-tool-num {
+  font-family: var(--mono); font-size: 12px; line-height: 1;
+  padding: 4px 8px; border-radius: 99px;
+  background: var(--bg-soft); color: var(--text-2);
+}
+.prof-tool-num-hot { background: var(--accent-soft); color: var(--accent); }
+.prof-tool-arrow { width: 15px !important; height: 15px !important; color: var(--muted) !important; }
+
 /* ---------- 学习统计 ---------- */
 .stats-page { display: flex; flex-direction: column; gap: 28px; }
 .stats-section h2 {
@@ -4739,6 +4762,7 @@ svg.lucide { stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .prof-hero { flex-direction: column; text-align: center; }
   .prof-cta { justify-content: center; }
   .prof-kpi { grid-template-columns: repeat(2, 1fr); }
+  .prof-tools { display: block; }
   .bar-row { grid-template-columns: 120px 1fr 44px; }
   .page-head h1 { font-size: 20px; }
   .notify-page .page-head { flex-direction: column; align-items: flex-start; }
