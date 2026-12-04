@@ -4786,6 +4786,7 @@ html[data-theme="dark"] .tok-sel { color: #ff7b72; }
   font-size: 12.5px;
   animation: fxb-in .25s ease;
 }
+#focusExitBar[hidden] { display: none; }
 #focusExitBar .fxb-hint { opacity: .85; }
 #focusExitBar .fxb-btn {
   border: 1px solid rgba(255,255,255,.4);

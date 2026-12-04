@@ -3121,6 +3121,12 @@
       var n = document.getElementById(id);
       if (n) n.remove();
     });
+    /* 离开文章页时退出专注阅读，避免顶部「专注阅读中」条残留 */
+    if (document.documentElement.getAttribute('data-reader-mode') === 'focus') {
+      document.documentElement.setAttribute('data-reader-mode', '');
+      var fxBar = document.getElementById('focusExitBar');
+      if (fxBar) fxBar.remove();
+    }
     var hash = location.hash.replace(/^#/, '') || '/';
     closeMenu();
     updateMobileTab(hash);
