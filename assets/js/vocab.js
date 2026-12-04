@@ -44,13 +44,20 @@
   }
   function levelTotal(deck) { return Math.ceil(deck.wordCount / PER_LEVEL); }
 
+  /* 数据文件里是 [单词, 音标, 释义] 的紧凑数组，使用时转成对象 */
+  function normalizeWords(data) {
+    return (data || []).map(function (x) {
+      return { w: x[0], p: x[1], m: x[2] };
+    });
+  }
+
   function loadDeck(deck) {
     if (deckCache[deck.id]) return Promise.resolve(deckCache[deck.id]);
     return new Promise(function (resolve, reject) {
       var part = window.__VOCAB_PARTS && window.__VOCAB_PARTS[deck.id];
       if (part) {
-        deckCache[deck.id] = part;
-        resolve(part);
+        deckCache[deck.id] = normalizeWords(part);
+        resolve(deckCache[deck.id]);
         return;
       }
       var s = document.createElement('script');
@@ -58,8 +65,8 @@
       s.onload = function () {
         var data = window.__VOCAB_PARTS && window.__VOCAB_PARTS[deck.id];
         if (!data) { reject(new Error('vocab data missing')); return; }
-        deckCache[deck.id] = data;
-        resolve(data);
+        deckCache[deck.id] = normalizeWords(data);
+        resolve(deckCache[deck.id]);
       };
       s.onerror = function () { reject(new Error('vocab data load failed')); };
       document.head.appendChild(s);
