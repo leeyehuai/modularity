@@ -510,6 +510,7 @@
       'mine.edit': '编辑/保存',
       'mine.del': '删除',
       'mine.inTrashState': '已移入回收站 · 剩余 {n} 篇',
+      'mine.syncing': '正在同步云端文章…',
 
       /* 管理后台 /admin */
       'admin.brand': '管理后台',
@@ -1558,6 +1559,7 @@
       'mine.edit': 'Edit / Save',
       'mine.del': 'Delete',
       'mine.inTrashState': 'Moved to trash · {n} notes left',
+      'mine.syncing': 'Syncing notes from cloud…',
 
       /* Admin panel /admin */
       'admin.brand': 'Admin',

@@ -3428,15 +3428,13 @@
     return POSTS.filter(function (p) { return isMine(p); });
   }
 
-  async function openMyEditsModal() {
-    /* 打开前先从远端拉一次最新文章，保证刚发/刚删的内容同步 */
-    if (FN && FN.refreshPosts) {
-      try { await FN.refreshPosts(); } catch (e) {}
-    }
+  function openMyEditsModal() {
+    /* 先用本地缓存立即渲染弹窗，远端同步放到后台，避免弱网下点击后长时间无响应 */
     refreshPosts();
     var mask = document.createElement('div');
     mask.className = 'ed-mask';
     var list = myPosts();
+    var syncing = !!(FN && FN.refreshPosts);
 
     function esc(s) {
       return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
@@ -3449,11 +3447,13 @@
       var bodyBox = mask.querySelector('#myBody');
       if (!bodyBox) return;
       if (!list.length) {
-        bodyBox.innerHTML = '<div class="my-empty"><p>' + t('mine.empty') + '</p>' +
-          '<div class="empty-actions">' +
-          '<button type="button" class="btn primary sm" data-mine="write">' + t('mine.emptyWrite') + '</button>' +
-          '<a class="btn ghost sm" href="#/notes" data-mine="browse">' + t('mine.emptyBrowse') + '</a>' +
-          '</div></div>';
+        bodyBox.innerHTML = syncing
+          ? '<div class="my-empty"><p>' + t('mine.syncing') + '</p></div>'
+          : '<div class="my-empty"><p>' + t('mine.empty') + '</p>' +
+            '<div class="empty-actions">' +
+            '<button type="button" class="btn primary sm" data-mine="write">' + t('mine.emptyWrite') + '</button>' +
+            '<a class="btn ghost sm" href="#/notes" data-mine="browse">' + t('mine.emptyBrowse') + '</a>' +
+            '</div></div>';
         return;
       }
       bodyBox.innerHTML = '<div class="my-list">' + list.map(function (p, i) {
@@ -3542,7 +3542,33 @@
       }
     });
 
+    function updateState() {
+      var stateI = mask.querySelector('#myState');
+      if (!stateI) return;
+      stateI.textContent = syncing
+        ? t('mine.syncing')
+        : t('mine.footerCount', { n: myPosts().length });
+    }
+
     renderList();
+    updateState();
+
+    /* 后台静默同步远端文章，完成后刷新列表；弹窗已关闭则不再处理 */
+    if (syncing && FN.refreshPosts) {
+      FN.refreshPosts().then(function () {
+        if (!document.body.contains(mask)) return;
+        syncing = false;
+        refreshPosts();
+        renderList();
+        updateState();
+      }).catch(function () {
+        if (!document.body.contains(mask)) return;
+        syncing = false;
+        refreshPosts();
+        renderList();
+        updateState();
+      });
+    }
   }
   el.menuBtn.addEventListener('click', function () {
     el.sidebar.classList.contains('open') ? closeMenu() : openMenu();
