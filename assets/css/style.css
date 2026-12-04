@@ -5076,6 +5076,73 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
   .img-lightbox { padding: 16px; }
 }
 
+/* ===== 使用教程 ===== */
+.guide-quick {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  gap: 12px; margin: 6px 0 26px;
+}
+.guide-quick-card {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--bg-elev); color: var(--text); text-decoration: none;
+  transition: border-color .15s, transform .15s;
+}
+.guide-quick-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.guide-quick-card i, .guide-quick-card svg { width: 20px; height: 20px; color: var(--accent); }
+.guide-quick-card b { font-size: 14.5px; }
+.guide-quick-card span { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.guide-prose h2 { scroll-margin-top: 84px; }
+.guide-steps { list-style: none; counter-reset: gstep; padding: 0; margin: 16px 0; display: grid; gap: 10px; }
+.guide-steps > li {
+  position: relative; counter-increment: gstep;
+  padding: 13px 16px 13px 50px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg);
+  line-height: 1.65;
+}
+.guide-steps > li::before {
+  content: counter(gstep);
+  position: absolute; left: 14px; top: 13px;
+  width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent); color: #fff;
+  font-size: 12.5px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+.guide-kbd {
+  display: inline-block; min-width: 20px; text-align: center;
+  padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px;
+  border-radius: 5px; background: var(--bg-elev);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px; line-height: 1.4; color: var(--text-2);
+}
+.guide-note {
+  padding: 10px 14px; border-left: 3px solid var(--accent);
+  background: var(--accent-soft); border-radius: 0 8px 8px 0;
+  color: var(--text-2); font-size: 13.5px;
+}
+.guide-toc { position: sticky; top: 84px; align-self: start; }
+.guide-toc-btn {
+  display: block; width: 100%; text-align: left;
+  border: 0; background: transparent; color: var(--text-2);
+  padding: 6px 8px; border-radius: 6px; font-size: 13px;
+  line-height: 1.4; cursor: pointer;
+}
+.guide-toc-btn:hover { color: var(--accent); background: var(--accent-soft); }
+.guide-faq details {
+  border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 14px; margin: 10px 0; background: var(--bg);
+}
+.guide-faq summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.guide-faq details p { margin: 8px 0 0; color: var(--text-2); font-size: 13.5px; line-height: 1.65; }
+@media (max-width: 960px) {
+  .guide-quick { grid-template-columns: repeat(2, 1fr); }
+  .guide-toc { display: none; }
+}
+@media (max-width: 720px) {
+  .guide-quick { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .guide-quick-card { padding: 12px; }
+  .guide-steps > li { padding-right: 12px; }
+}
+
 /* ===== 首次登录引导 ===== */
 html.onb-open { overflow: hidden; }
 .onb-mask {

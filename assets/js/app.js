@@ -453,7 +453,7 @@
   var MAJOR_ICON = {
     '工科': 'zap', '英语': 'languages', '数学': 'sigma', '编程语言': 'code'
   };
-  var NAV_ICONS = { home: 'home', quiz: 'clipboard-list', feed: 'sparkles', resources: 'folder-open', about: 'info' };
+  var NAV_ICONS = { home: 'home', quiz: 'clipboard-list', feed: 'sparkles', resources: 'folder-open', about: 'info', guide: 'compass' };
 
   /* 默认全展开（fresh start），让用户一眼看到所有笔记 */
   function defaultMajorOpen() {
@@ -523,6 +523,7 @@
 
     var html = '<div class="sidebar-group"><div class="sidebar-title">' + t('side.nav') + '</div>' +
       navBtn(!activeSlug ? ' active' : '', '#/', NAV_ICONS.home, t('side.home')) +
+      navBtn(activeSlug === '__guide' ? ' active' : '', '#/guide', NAV_ICONS.guide, t('side.guide')) +
       navBtn(activeSlug === '__quiz' ? ' active' : '', '#/quiz', NAV_ICONS.quiz, t('side.quiz')) +
       navBtn(activeSlug === '__feed' ? ' active' : '', '#/feed', NAV_ICONS.feed, t('side.feed')) +
       navBtn(activeSlug === '__resources' ? ' active' : '', '#/resources', NAV_ICONS.resources, t('side.resources')) +
@@ -2094,6 +2095,159 @@
     resetScroll();
   }
 
+  /* ---------------- 使用教程 ---------------- */
+  function renderGuide() {
+    renderSidebar('__guide');
+    var quick = [
+      { href: '#/notes', icon: 'book-open', title: '查笔记', desc: '按门类浏览全部笔记' },
+      { href: '#/quiz', icon: 'clipboard-list', title: '刷题', desc: '8 个科目、800+ 道题' },
+      { href: '#/feed', icon: 'sparkles', title: '学习圈', desc: '记录今天学了什么' },
+      { href: '#/resources', icon: 'folder-open', title: '资料共享', desc: '课件、代码与链接' }
+    ];
+    var tocItems = [
+      ['guide-start', '30 秒上手'],
+      ['guide-nav', '界面导航'],
+      ['guide-read', '读懂一篇笔记'],
+      ['guide-quiz', '题库与错题复习'],
+      ['guide-ai', 'AI 的四种用法'],
+      ['guide-feed', '学习圈'],
+      ['guide-res', '资料共享'],
+      ['guide-me', '个人中心与统计'],
+      ['guide-sync', '账号、同步与离线'],
+      ['guide-keys', '快捷键'],
+      ['guide-faq', '常见问题']
+    ];
+
+    var html = '<div class="article-layout guide-layout"><article class="guide-article">' +
+      '<div class="breadcrumb"><a href="#/">' + t('art.breadcrumbHome') + '</a><span class="sep">/</span><span>' + t('guide.breadcrumb') + '</span></div>' +
+      '<header class="article-head"><span class="cat-badge">Guide</span>' +
+      '<h1>' + t('guide.title') + '</h1>' +
+      '<div class="article-meta"><span>' + t('guide.sub') + '</span><span class="dot"></span>' +
+      '<span>' + t('guide.readTime') + '</span></div></header>' +
+
+      '<div class="guide-quick">' + quick.map(function (q) {
+        return '<a class="guide-quick-card" href="' + q.href + '">' +
+          '<i data-lucide="' + q.icon + '"></i><b>' + esc(q.title) + '</b><span>' + esc(q.desc) + '</span></a>';
+      }).join('') + '</div>' +
+
+      '<div class="prose guide-prose">' +
+
+      '<h2 id="guide-start">30 秒上手</h2>' +
+      '<ol class="guide-steps">' +
+      '<li><b>注册或登录</b>：点右上角「登录 / 注册」进入独立登录页。游客可以浏览，但发文、刷题统计和云端同步需要登录。</li>' +
+      '<li><b>选兴趣</b>：首次登录会弹出三步引导，先勾选你关心的门类（工科 / 英语 / 数学 / 编程语言），之后推荐会按兴趣走。</li>' +
+      '<li><b>收藏一篇</b>：引导第 2 步会推荐 3 篇笔记，点「收藏」即可；以后在「个人中心 → 我收藏的」随时回看。</li>' +
+      '<li><b>问一个问题</b>：引导第 3 步点任意问题，AI 会打开并直接回答；跳过引导也能在右下角机器人随时提问。</li>' +
+      '</ol>' +
+      '<p>想随时重看这份说明：左侧目录 → <a href="#/guide">使用教程</a>。</p>' +
+
+      '<h2 id="guide-nav">界面导航</h2>' +
+      '<h3>顶栏按钮</h3>' +
+      '<div class="table-wrap"><table><thead><tr><th>按钮</th><th>作用</th></tr></thead><tbody>' +
+      '<tr><td>搜索框（按 <kbd class="guide-kbd">/</kbd> 聚焦）</td><td>在首页即时筛选笔记；回车进入全站搜索页</td></tr>' +
+      '<tr><td>主题</td><td>跟随系统 → 日间 → 夜间 → 护眼，四态循环</td></tr>' +
+      '<tr><td>内置浏览器 / 翻译</td><td>站内打开网页搜索；中英法俄日韩互译</td></tr>' +
+      '<tr><td>＋ 写文章</td><td>打开编辑器，发布自己的笔记</td></tr>' +
+      '<tr><td>我的编辑 / 回收站</td><td>管理已发布内容；删除的文章先进回收站，可恢复或永久删除</td></tr>' +
+      '<tr><td>全站搜索</td><td>同时搜索笔记与题库题目</td></tr>' +
+      '<tr><td>通知中心</td><td>查看与你相关的互动通知</td></tr>' +
+      '<tr><td>登录 / 注册</td><td>登录后可发帖、同步资料与错题</td></tr>' +
+      '<tr><td>中 / EN</td><td>切换界面语言；笔记正文保持中文原文</td></tr>' +
+      '<tr><td>关于</td><td>站点说明、内容来源与技术实现</td></tr>' +
+      '</tbody></table></div>' +
+      '<h3>左侧目录</h3>' +
+      '<p>「导航」下面是使用教程、题库、学习圈、资料共享、关于；再往下按门类折叠列出全部笔记，点门类标题可展开/收起。底部显示连续学习天数与本周进度。</p>' +
+      '<h3>手机上</h3>' +
+      '<p>宽度小于 720px 时，底部会出现 5 个标签：首页 / 笔记 / 题库 / 学习圈 / 我的；左上角菜单按钮可打开完整目录。</p>' +
+
+      '<h2 id="guide-read">读懂一篇笔记</h2>' +
+      '<ul>' +
+      '<li><b>目录</b>：右侧「本页内容」跟随滚动高亮，点击可跳转；手机上通过悬浮按钮打开。</li>' +
+      '<li><b>阅读进度</b>：顶部细进度条 + 右下角圆钮，点圆钮回到顶部。</li>' +
+      '<li><b>字号与专注</b>：A- / A / A+ 调字号；「专注阅读」隐藏多余界面，按 Esc 退出；可打印或导出 PDF。</li>' +
+      '<li><b>批注</b>：钢笔（红/黄/蓝/黑）、文字批注（楷书/隶书/黑体/正圆）、荧光笔、橡皮擦，外加只给自己看的「临时笔记」。</li>' +
+      '<li><b>上次读到</b>：二次进入长文时，底部会提示上次读到哪一节，点「继续阅读」直接定位。</li>' +
+      '<li><b>图片与表格</b>：点图片可放大，Esc 关闭；宽表格与代码块支持横向滚动。</li>' +
+      '<li><b>互动</b>：点赞、收藏、评论；文章底部有上一篇 / 下一篇。</li>' +
+      '</ul>' +
+
+      '<h2 id="guide-quiz">题库与错题复习</h2>' +
+      '<ol class="guide-steps">' +
+      '<li><b>选科目</b>：电路、电机学、传感器与测试技术、电力电子技术、考研数学一 / 二、考研英语一 / 二，共 800+ 题。</li>' +
+      '<li><b>开始测评</b>：选章节开练，答题即时反馈；中途退出没关系，下次会提示从断点继续。</li>' +
+      '<li><b>交卷</b>：查看正确率与逐题解析，错题自动进入错题本。</li>' +
+      '<li><b>今日复习</b>：按 1 / 2 / 4 / 7 / 15 天的遗忘曲线安排到期错题；连续复习会累计打卡。</li>' +
+      '<li><b>变式题</b>：对错题让 AI 生成同考点的新题，练到会为止。</li>' +
+      '<li><b>看统计</b>：个人中心有考点热力图，学习统计页有分科目正确率与每周刷题折线。</li>' +
+      '</ol>' +
+
+      '<h2 id="guide-ai">AI 的四种用法</h2>' +
+      '<ul>' +
+      '<li><b>文章摘要</b>：文章顶部「摘要 / 要点 / 展开」一键生成，结果缓存 7 天。</li>' +
+      '<li><b>划词讲解</b>：选中正文里的一段话，点浮出的「AI 讲解」，AI 会结合上下文解释。</li>' +
+      '<li><b>悬浮问答</b>：右下角机器人，用站内笔记检索后再回答，答案会标注参考来源。</li>' +
+      '<li><b>写作与题库</b>：编辑器与学习圈支持润色 / 扩写 / 精简；题库支持 AI 讲解错题、生成变式题，并可一键加入错题本。</li>' +
+      '</ul>' +
+      '<p class="guide-note">额度：游客每天 3 次；登录用户每天 100 次，单分钟最多 10 次。</p>' +
+
+      '<h2 id="guide-feed">学习圈</h2>' +
+      '<p>发布今天学了什么（最多 300 字），可以配图（自动压缩）、关联一篇笔记，还能先用 AI 润色。支持点赞、评论，也可以删除自己发布的动态。未登录或游客模式下只能浏览。</p>' +
+
+      '<h2 id="guide-res">资料共享</h2>' +
+      '<p>按分类浏览 PDF 课件、代码片段与链接；登录后可上传文件、代码或链接，自己的资料可以删除。</p>' +
+
+      '<h2 id="guide-me">个人中心与统计</h2>' +
+      '<ul>' +
+      '<li><b>个人资料</b>：头像、性别、目标院校 / 专业 / 年份、学习偏好；填了年份会自动显示考研倒计时。</li>' +
+      '<li><b>学习概览</b>：笔记数、刷题正确率、连续学习天数、本周学习天数，以及考点热力图。</li>' +
+      '<li><b>我的内容</b>：最近发布、我点赞的、我收藏的；错题复习入口也在附近。</li>' +
+      '<li><b>学习统计</b>：分科目的刷题量与正确率、每周折线趋势。</li>' +
+      '</ul>' +
+
+      '<h2 id="guide-sync">账号、同步与离线</h2>' +
+      '<ul>' +
+      '<li>登录后，文章、个人资料、头像、阅读进度与错题记录会跟随账号，换设备自动同步。</li>' +
+      '<li>游客的收藏、批注、错题只存在本机；同一浏览器换账号会按用户名隔离。</li>' +
+      '<li>网络不可用时底部会出现提示条，点「重试」重新拉取；阅读中只同步数据，不会打断你。</li>' +
+      '</ul>' +
+
+      '<h2 id="guide-keys">快捷键</h2>' +
+      '<div class="table-wrap"><table><thead><tr><th>按键</th><th>作用</th></tr></thead><tbody>' +
+      '<tr><td><kbd class="guide-kbd">/</kbd></td><td>聚焦顶部搜索框（桌面端）</td></tr>' +
+      '<tr><td><kbd class="guide-kbd">Esc</kbd></td><td>关闭菜单 / 弹层 / 图片预览，退出专注阅读</td></tr>' +
+      '<tr><td><kbd class="guide-kbd">Enter</kbd> / <kbd class="guide-kbd">Space</kbd></td><td>在进度圆钮上回到顶部</td></tr>' +
+      '</tbody></table></div>' +
+
+      '<h2 id="guide-faq">常见问题</h2>' +
+      '<div class="guide-faq">' +
+      '<details><summary>文章更新了，页面还是旧的？</summary><p>底部出现「网站已更新」提示时点「立即刷新」即可；切回前台时也会自动补一次检查。阅读中不会强制刷新，避免打断你。</p></details>' +
+      '<details><summary>AI 提示次数用完怎么办？</summary><p>游客每天 3 次，登录用户每天 100 次。额度按自然日重置，登录后额度更高。</p></details>' +
+      '<details><summary>手机上怎么打开目录？</summary><p>左上角菜单按钮打开完整目录；底部标签栏可快速切换首页、笔记、题库、学习圈和我的。</p></details>' +
+      '<details><summary>收藏的内容在哪里看？</summary><p>个人中心 → 「我收藏的」；点赞过的也在同一区域。</p></details>' +
+      '<details><summary>错题复习是怎么排期的？</summary><p>答对后按 1 / 2 / 4 / 7 / 15 天推进，答错则归零、第二天重新复习；连续复习会累计打卡天数。</p></details>' +
+      '<details><summary>换设备数据会丢吗？</summary><p>登录后资料、阅读进度与错题会同步到账号；游客模式只保存在本机浏览器。</p></details>' +
+      '</div>' +
+      '<p>还有问题？去 <a href="#/about">关于本站</a> 看看，或在 <a href="#/feed">学习圈</a> 发帖提问。</p>' +
+
+      '</div></article>' +
+      '<aside class="toc guide-toc"><div class="sidebar-title">' + t('guide.toc') + '</div>' +
+      tocItems.map(function (x) {
+        return '<button type="button" class="guide-toc-btn" data-guide-target="' + x[0] + '">' + esc(x[1]) + '</button>';
+      }).join('') + '</aside></div>';
+
+    el.view.innerHTML = html;
+    if (window.lucide) { try { window.lucide.createIcons({ scope: el.view }); } catch (e) {} }
+    /* 本页目录：点击平滑定位到对应小节 */
+    el.view.querySelectorAll('[data-guide-target]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var sec = document.getElementById(btn.getAttribute('data-guide-target'));
+        if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
+    document.title = t('guide.docTitle');
+    resetScroll();
+  }
+
   /* ---------------- about ---------------- */
   function renderAbout() {
     renderSidebar('__about');
@@ -2120,6 +2274,7 @@
       '<li>' + t('about.capFeed') + '</li>' +
       '<li>' + t('about.capSync') + '</li>' +
       '</ul>' +
+      '<p>' + t('about.guideLink') + '</p>' +
 
       /* 覆盖门类 */
       '<h2>' + t('about.h2Tree') + '</h2>' +
@@ -2866,6 +3021,7 @@
     if (hash === '/' || hash === '') { state.showAll = false; return renderHome(); }
     if (hash === '/cat-grid' || hash === '/notes') { state.showAll = true; return renderNotes(); }
     if (hash === '/about') return renderAbout();
+    if (hash === '/guide') return renderGuide();
     if (hash === '/quiz') return renderQuiz();
     if (hash === '/feed') return renderFeed();
     if (hash === '/resources') return renderResources();
