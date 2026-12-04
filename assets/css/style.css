@@ -3895,6 +3895,35 @@ summary.major-toggle::-webkit-details-marker { display: none; }
   transition: width .4s var(--ease);
 }
 
+/* 刷题界面进度 grid —— 每道题一格，可点击跳转 */
+.qp-grid {
+  display: grid; gap: 3px;
+  grid-template-columns: repeat(auto-fit, minmax(10px, 1fr));
+  margin: 10px 0 16px;
+  padding: 6px; border-radius: 10px;
+  background: var(--bg-soft);
+  cursor: pointer;
+}
+.qp-cell {
+  display: block;
+  height: 10px; border-radius: 3px;
+  background: var(--border);
+  transition: transform .15s, box-shadow .15s, background .2s;
+}
+.qp-cell.qp-current {
+  background: var(--accent);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb, 79,172,254), .35);
+  transform: scaleY(1.4);
+}
+.qp-cell.qp-ok   { background: #34c759; }
+.qp-cell.qp-err  { background: #ff4d4d; }
+.qp-cell:hover { transform: scaleY(1.2); }
+.qp-cell.qp-current:hover { transform: scaleY(1.5); }
+/* 题目多的时候 grid 保持单行可横滑（防挤压） */
+.qp-grid { overflow-x: auto; scrollbar-width: thin; }
+.qp-grid::-webkit-scrollbar { height: 4px; }
+.qp-grid::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+
 /* 题库 Hero 4 张统计卡 */
 .quiz-hero-stats {
   display: grid;

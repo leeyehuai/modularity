@@ -497,12 +497,27 @@
         '</div>';
     }
 
+    /* 进度 grid —— 每道题一格，可点击跳转
+       状态：done+correct→绿 / done+wrong→红 / current→蓝 / 未答→灰 */
+    var gridHtml = '<div class="qp-grid" id="qpGrid">';
+    for (var gi = 0; gi < s.list.length; gi++) {
+      var gid = s.list[gi].id;
+      var gDone = s.results[gid] != null;
+      var gCorrect = s.results[gid] === true;
+      var gCls = 'qp-cell';
+      if (gi === s.idx) gCls += ' qp-current';
+      else if (gDone && gCorrect) gCls += ' qp-ok';
+      else if (gDone && !gCorrect) gCls += ' qp-err';
+      gridHtml += '<span class="' + gCls + '" data-goto="' + gi + '" title="' + t('quiz.jumpTo', { n: gi + 1 }) + '"></span>';
+    }
+    gridHtml += '</div>';
+
     var html = '<div class="quiz-page quiz-practice">' +
       '<div class="quiz-bar">' +
       '  <button class="quiz-back" type="button" id="quizBack">' + t('quiz.back') + '</button>' +
       '  <span class="quiz-progress-text">' + t('quiz.progress', { i: s.idx + 1, n: s.list.length }) + '</span>' +
       '</div>' +
-      '<div class="quiz-progress"><div class="qp-inner" style="width:' + Math.round(s.idx * 100 / s.list.length) + '%"></div></div>' +
+      gridHtml +
       '<article class="quiz-card">' +
       '  <div class="quiz-tags">' +
       '    <span class="quiz-type">' + typeLabel(q.type) + '</span>' +
@@ -583,6 +598,17 @@
     var nextBtn = $('#quizNext', view);
     if (nextBtn) nextBtn.addEventListener('click', function () {
       s.idx++;
+      renderQuestion();
+    });
+
+    /* 进度 grid 点击跳转 —— 直接定位到对应题目，不会重置已答状态 */
+    var grid = $('#qpGrid', view);
+    if (grid) grid.addEventListener('click', function (ev) {
+      var cell = ev.target.closest('[data-goto]');
+      if (!cell) return;
+      var target = parseInt(cell.getAttribute('data-goto'), 10);
+      if (isNaN(target) || target < 0 || target >= s.list.length) return;
+      s.idx = target;
       renderQuestion();
     });
 
