@@ -24,7 +24,7 @@
   var TS_KEY = 'fn-sync-ts';       /* 每个逻辑键的最后修改时间 */
   var USER_KEY = 'fn-sync-user';   /* 上一次同步的账号 */
   var BASE_KEYS = ['fn-progress-days', 'fn-notify', 'fn-trash', 'fn-feed-likes', 'fn-vocab-prefs'];
-  var PER_ITEM_LIMIT = 11000;      /* 单个键序列化上限（Worker 侧 12000） */
+  var PER_ITEM_LIMIT = 8000;       /* 单个键序列化上限（Worker 侧 9000） */
 
   var rawSet = Storage.prototype.setItem;
   var ts = {};
