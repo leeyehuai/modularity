@@ -812,8 +812,9 @@
       var iconKey = MAJOR_ICON[c] || 'file-text';
       var cover = MAJOR_COVER[c] || '';
       var coverStyle = cover ? 'background-image:url(' + cover + ');background-size:cover;background-position:center;' : '';
+      var coverArt = c === '政治' ? '<i data-lucide="' + iconKey + '" class="cat-watermark" aria-hidden="true"></i>' : '';
       return '<button class="cat-tile cat-tile-' + esc(c) + (state.major === c ? ' on' : '') + '" type="button" data-cattile="' + esc(c) + '">' +
-        '<div class="cat-cover" style="' + coverStyle + '"></div>' +
+        '<div class="cat-cover" style="' + coverStyle + '">' + coverArt + '</div>' +
         '<div class="cat-overlay"></div>' +
         '<div class="cat-ic-wrap"><i data-lucide="' + iconKey + '"></i></div>' +
         '<div class="cat-body"><b>' + esc(majorLabel(c)) + '</b><span>' + n + t('home.catNotes') + '</span></div>' +

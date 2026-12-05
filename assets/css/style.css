@@ -896,6 +896,19 @@ html[data-theme="dark"] .brand-mark img {
   opacity: 0.42;
   transform: scale(1.06);
 }
+/* 无位图封面的政治卡片：嵌入同主题 landmark 半透明水印 */
+.cat-cover .cat-watermark {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  width: 92px;
+  height: 92px;
+  color: #C2410C;
+  opacity: 0.55;
+  stroke-width: 1.25;
+  transform: translateY(-50%) rotate(-8deg);
+}
+html[data-theme="dark"] .cat-cover .cat-watermark { color: #F0A58E; }
 html[data-theme="dark"] .cat-overlay {
   background: linear-gradient(160deg, rgba(15,20,35,0.85) 0%, rgba(15,20,35,0.55) 50%, rgba(15,20,35,0.88) 100%);
 }
