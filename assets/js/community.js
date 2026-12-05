@@ -382,17 +382,22 @@
     if (!API_BASE) throw new Error('no-api');
     options = options || {};
     var res;
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, Number(options.timeoutMs) || 6000) : null;
     try {
       res = await fetch(API_BASE + path, {
         headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders(), (options.headers || {})),
         method: options.method || 'GET',
-        body: options.body ? JSON.stringify(options.body) : undefined
+        body: options.body ? JSON.stringify(options.body) : undefined,
+        signal: controller ? controller.signal : undefined
       });
     } catch (netErr) {
-      /* 网络层失败（Worker 连不上 / DNS / CORS）：打标记，供调用方区分「离线降级」 */
-      var ne = new Error('network-error');
+      /* 无 VPN / 弱网时快速结束等待，让调用方立即使用本机数据。 */
+      var ne = new Error(netErr && netErr.name === 'AbortError' ? 'timeout' : 'network-error');
       ne.network = true;
       throw ne;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
     var data = await res.json().catch(function () { return {}; });
     if (!res.ok) {
@@ -448,7 +453,7 @@
   async function pingRemote() {
     if (!API_BASE) return false;
     try {
-      await api('/api/posts');
+      await api('/api/config', { timeoutMs: 2500 });
       state.usingRemote = true;
       console.warn('[pingRemote] Worker 可达');
       return true;
@@ -682,14 +687,14 @@
 
   /* ---------------- 统一的发文/改文/删文 ---------------- */
   async function savePost(post) {
-    /* 发文前先探测远端：远端通就走远端，避免「本地登录的账号发不出云端」。
-       没 token 时也不勉强走远端（避免被 401 拦）。 */
-    var remoteOk = await pingRemote();
-    if (remoteOk && (!state.token || state.token.indexOf('local-') === 0)) {
+    /* 游客始终先写本机，不探测 Worker；无 VPN 时也能立即保存和继续编辑。 */
+    var guestLocal = !state.token;
+    var remoteOk = guestLocal ? false : await pingRemote();
+    if (remoteOk && state.token.indexOf('local-') === 0) {
       /* 远端通但当前是本地会话：抛特定错误，由编辑器弹窗引导用户重新登远端 */
       throw new Error('remote-auth-needed');
     }
-    if (remoteOk && state.token && state.token.indexOf('local-') !== 0) {
+    if (remoteOk) {
       if (post.issueNumber) {
         await api('/api/posts/' + post.issueNumber, { method: 'PUT', body: {
           title: post.title, content: post.rawHtml || post.content,
@@ -718,9 +723,19 @@
       await refreshPosts();
       return post;
     }
-    /* 降级：写本机 */
+    /* 游客 / 降级：写本机 */
     if (!post.slug) post.slug = 'u-' + Date.now().toString(36);
     post.isUserPost = true;
+    if (guestLocal) {
+      post.isMine = true;
+      post.author = '游客';
+    }
+    if (!post.date) {
+      var localDate = new Date();
+      post.date = localDate.getFullYear() + '-' +
+        String(localDate.getMonth() + 1).padStart(2, '0') + '-' +
+        String(localDate.getDate()).padStart(2, '0');
+    }
     upsertLocal(post);
     return post;
   }
@@ -734,7 +749,7 @@
   }
 
   async function removePost(post) {
-    var remoteOk = await pingRemote();
+    var remoteOk = state.token ? await pingRemote() : false;
     if (remoteOk && state.token && state.token.indexOf('local-') !== 0 && post.issueNumber) {
       await api('/api/posts/' + post.issueNumber, { method: 'DELETE' });
       /* 立即从远端缓存移除，不用等 refreshPosts */
@@ -1095,15 +1110,8 @@
   function openEditor(opts) {
     opts = opts || {};
     var existing = opts.post || null;
-    var profile = getProfile();
-
-    if (!state.usingRemote && !profile) {
-      /* 远端模式但未登录：先弹登录 */
-      openAuthModal('login', function (ok) {
-        if (ok) openEditor(opts);
-      });
-      return;
-    }
+    /* 游客也有稳定的本机作者身份，不再因 Worker 不可达而弹登录拦截。 */
+    var profile = getProfile() || { name: '游客' };
 
     var mask = document.createElement('div');
     mask.className = 'ed-mask';
@@ -1151,7 +1159,7 @@
       '    <div class="ed-filelist" id="edFileList"></div>' +
       '  </div>' +
       '  <div class="ed-foot">' +
-      '    <span class="ed-save-state" id="edState">' + (state.usingRemote ? t('ed.remoteState') : t('ed.localState')) + '</span>' +
+      '    <span class="ed-save-state" id="edState">' + (state.usingRemote && state.token ? t('ed.remoteState') : t('ed.localState')) + '</span>' +
       '    <span class="ed-actions">' +
       (existing ? '<button type="button" class="btn ghost danger" id="edDel">' + t('ed.delete') + '</button>' : '') +
       '    <button type="button" class="btn ghost" id="edCancel">' + t('ed.cancel') + '</button>' +
@@ -1300,7 +1308,8 @@
       var snap = {
         title: titleI.value, title_en: titleEnI ? titleEnI.value : '',
         category: catI.value, major: majorI ? majorI.value : '',
-        body: bodyI.value, tags: selectedTags.slice()
+        body: bodyI.value, tags: selectedTags.slice(),
+        author: nameI.value.trim() || '游客'
       };
       saveDraft(existing, snap);
     }
@@ -1423,7 +1432,7 @@
         await savePost(post);
         stateI.textContent = t('ed.saved');
         /* 保存成功：清草稿 */
-        try { localStorage.removeItem('fn-draft:' + (existing ? ('edit:' + existing.slug) : 'new')); } catch (e) {}
+        clearDraft(existing, post.author);
         setTimeout(close, 400);
         if (opts.onSaved) opts.onSaved(existing ? 'updated' : 'created');
       } catch (e) {
@@ -1766,7 +1775,16 @@
       return localStorage.getItem(LS_AUTO) === '1' && !!(state.token && state.name);
     },
     refreshPosts: refreshPosts,
-    loadPosts: function () { return state.usingRemote ? state.remotePosts : loadLocalPosts(); },
+    loadPosts: function () {
+      if (!state.usingRemote) return loadLocalPosts();
+      /* 云端可用时也保留游客 / 离线文章；同 slug 以较新的本机版本为准。 */
+      var seen = {};
+      return loadLocalPosts().concat(state.remotePosts).filter(function (p) {
+        if (!p || !p.slug || seen[p.slug]) return false;
+        seen[p.slug] = true;
+        return true;
+      });
+    },
     login: login,
     register: register,
     savePost: savePost,
