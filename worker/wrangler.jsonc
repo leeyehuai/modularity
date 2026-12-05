@@ -3,9 +3,6 @@
   "name": "notes-api",
   "main": "worker.js",
   "compatibility_date": "2026-11-26",
-  "routes": [
-    { "pattern": "api.lidudu.ccwu.cc", "custom_domain": true }
-  ],
   "vars": {
     "ADMIN_USERNAMES": "leeyehuai",
     // 每日 AI token 总预算（输入+输出），超过后 AI 接口当天自动停用

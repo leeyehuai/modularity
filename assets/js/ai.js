@@ -21,7 +21,7 @@
   function t(key, params) {
     return window.FNI18N ? window.FNI18N.t(key, params) : key;
   }
-  var API_BASE = 'https://api.lidudu.ccwu.cc';
+  var API_BASE = 'https://notes-api.3229573185.workers.dev';
 
   /* ---------------- 工具 ---------------- */
   function esc(s) {

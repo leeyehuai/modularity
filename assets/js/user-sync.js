@@ -20,7 +20,7 @@
 (function () {
   'use strict';
 
-  var API_BASE = 'https://api.lidudu.ccwu.cc';
+  var API_BASE = 'https://notes-api.3229573185.workers.dev';
   var TS_KEY = 'fn-sync-ts';       /* 每个逻辑键的最后修改时间 */
   var USER_KEY = 'fn-sync-user';   /* 上一次同步的账号 */
   var BASE_KEYS = ['fn-progress-days', 'fn-notify', 'fn-trash', 'fn-feed-likes', 'fn-vocab-prefs', 'fn-vocab-familiar'];

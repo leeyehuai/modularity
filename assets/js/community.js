@@ -17,7 +17,7 @@
   }
 
   /* ★ 你的 Worker 地址 */
-  var API_BASE = 'https://api.lidudu.ccwu.cc';
+  var API_BASE = 'https://notes-api.3229573185.workers.dev';
 
   var LS_TOKEN = 'fn-token';
   var LS_NAME = 'fn-name';
