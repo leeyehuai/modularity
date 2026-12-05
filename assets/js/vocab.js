@@ -478,7 +478,98 @@
       opts.push(cand.m);
     }
     shuffle(opts);
-    return { item: item, opts: opts, correct: opts.indexOf(item.m) };
+    return { item: item, opts: opts, correct: opts.indexOf(item.m), audioPlayed: false };
+  }
+
+  /* ---------------- 单词语音：第一阶段先听完再选择 ---------------- */
+  var speechToken = 0;
+  var speechTimer = null;
+
+  function stopWordAudio() {
+    speechToken++;
+    if (speechTimer) { clearTimeout(speechTimer); speechTimer = null; }
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+  }
+
+  function setAudioStatus(view, key, status) {
+    var label = view.querySelector('#vqAudioStatus');
+    if (label) {
+      label.textContent = key ? t(key) : '';
+      label.className = 'vq-audio-status' + (status ? ' ' + status : '');
+    }
+    var btn = view.querySelector('#vqSpeak');
+    if (btn) {
+      btn.classList.toggle('playing', status === 'playing');
+      btn.setAttribute('aria-label', t(status === 'done' ? 'vocab.replayWord' : 'vocab.playWord'));
+    }
+  }
+
+  function syncOptionLock(view, q) {
+    view.querySelectorAll('.vq-opt').forEach(function (btn) {
+      btn.disabled = !!(quiz.revealed || !q.audioPlayed);
+      btn.classList.toggle('audio-waiting', !quiz.revealed && !q.audioPlayed);
+    });
+  }
+
+  function finishWordAudio(view, q, token, unavailable) {
+    if (token !== speechToken || !quiz || quiz.q !== q) return;
+    if (speechTimer) { clearTimeout(speechTimer); speechTimer = null; }
+    q.audioPlayed = true;
+    syncOptionLock(view, q);
+    setAudioStatus(view, unavailable ? 'vocab.audioUnavailable' : 'vocab.listenDone', unavailable ? 'error' : 'done');
+  }
+
+  function playWord(view, q, manual) {
+    stopWordAudio();
+    var token = speechToken;
+    var synth = window.speechSynthesis;
+    if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') {
+      finishWordAudio(view, q, token, true);
+      return;
+    }
+
+    setAudioStatus(view, 'vocab.playingWord', 'playing');
+    syncOptionLock(view, q);
+    var utter = new window.SpeechSynthesisUtterance(q.item.w);
+    utter.lang = 'en-US';
+    utter.rate = 0.85;
+    utter.pitch = 1;
+
+    function onStall() {
+      if (token !== speechToken || !quiz || quiz.q !== q || q.audioPlayed) return;
+      try { synth.cancel(); } catch (e) {}
+      /* 自动播放被浏览器拦截时保留锁定，点击扬声器可在用户手势内重试 */
+      if (!manual) {
+        setAudioStatus(view, 'vocab.playWordFirst', 'waiting');
+        return;
+      }
+      finishWordAudio(view, q, token, true);
+    }
+
+    utter.onstart = function () {
+      if (token !== speechToken) return;
+      if (speechTimer) clearTimeout(speechTimer);
+      speechTimer = setTimeout(onStall, 8000);
+    };
+    utter.onend = function () { finishWordAudio(view, q, token, false); };
+    utter.onerror = function (e) {
+      if (token !== speechToken || !quiz || quiz.q !== q) return;
+      if (speechTimer) { clearTimeout(speechTimer); speechTimer = null; }
+      if (e && (e.error === 'canceled' || e.error === 'interrupted')) return;
+      if (!manual) {
+        setAudioStatus(view, 'vocab.playWordFirst', 'waiting');
+        return;
+      }
+      finishWordAudio(view, q, token, true);
+    };
+
+    try {
+      synth.speak(utter);
+      speechTimer = setTimeout(onStall, 2200);
+    } catch (e) {
+      if (manual) finishWordAudio(view, q, token, true);
+      else setAudioStatus(view, 'vocab.playWordFirst', 'waiting');
+    }
   }
 
   function memoryHtml(item) {
@@ -502,6 +593,7 @@
   }
 
   function renderQuestion(view) {
+    stopWordAudio();
     var q = quiz.q;
     var item = q.item;
     var letters = ['A', 'B', 'C', 'D'];
@@ -510,8 +602,10 @@
       if (quiz.revealed) {
         if (i === q.correct) cls += ' ok';
         else if (i === quiz.selected) cls += ' bad';
+      } else if (!q.audioPlayed) {
+        cls += ' audio-waiting';
       }
-      return '<button type="button" class="' + cls + '" data-opt="' + i + '"' + (quiz.revealed ? ' disabled' : '') + '>' +
+      return '<button type="button" class="' + cls + '" data-opt="' + i + '"' + (quiz.revealed || !q.audioPlayed ? ' disabled' : '') + '>' +
         '<span class="vq-letter">' + letters[i] + '</span>' +
         '<span class="vq-text">' + esc(op) + '</span></button>';
     }).join('');
@@ -539,11 +633,16 @@
       '<div class="vq-card">' +
       '<div class="vq-wordline">' +
       '<span class="vq-word">' + esc(item.w) + '</span>' +
+      '<button type="button" class="vq-audio' + (!quiz.revealed && !q.audioPlayed ? ' playing' : '') + '" id="vqSpeak"' +
+      ' aria-label="' + esc(t(q.audioPlayed ? 'vocab.replayWord' : 'vocab.playWord')) + '" title="' + esc(t(q.audioPlayed ? 'vocab.replayWord' : 'vocab.playWord')) + '">' +
+      '<i data-lucide="volume-2"></i></button>' +
       '<button type="button" class="vq-familiar' + (isFamiliar(quiz.deck.id, item.w) ? ' on' : '') + '" id="vqFamiliar">' +
       t('vocab.familiar') + '</button>' +
       '</div>' +
       (item.p ? '<div class="vq-phon">/' + esc(item.p) + '/</div>' : '') +
       '<div class="vq-ask">' + t('vocab.chooseMeaning') + '</div>' +
+      '<div class="vq-audio-status' + (!quiz.revealed && !q.audioPlayed ? ' playing' : '') + '" id="vqAudioStatus" role="status" aria-live="polite">' +
+      (!quiz.revealed && !q.audioPlayed ? t('vocab.playingWord') : '') + '</div>' +
       '</div>' +
       '<div class="vq-options">' + optsHtml + '</div>' +
       feedback +
@@ -554,6 +653,10 @@
       '</div>';
 
     renderIcons(view);
+
+    var speakBtn = view.querySelector('#vqSpeak');
+    if (speakBtn) speakBtn.addEventListener('click', function () { playWord(view, q, true); });
+    if (!quiz.revealed && !q.audioPlayed) playWord(view, q, false);
 
     /* 已熟悉：标记后立即跳过该词，不用再作答，直接进入下一词 */
     var famBtn = view.querySelector('#vqFamiliar');
@@ -570,7 +673,7 @@
 
     view.querySelectorAll('.vq-opt').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        if (quiz.revealed) return;
+        if (quiz.revealed || !q.audioPlayed) return;
         quiz.selected = Number(btn.getAttribute('data-opt'));
         quiz.revealed = true;
         if (quiz.selected !== q.correct) {
@@ -596,6 +699,7 @@
   }
 
   function endPass(view) {
+    stopWordAudio();
     if (quiz.passWrong.length > 0) {
       renderInterlude(view);
     } else {
@@ -865,6 +969,11 @@
     if (deck) { renderDeck(view, deck, query); return; }
     renderHome(view);
   }
+
+  window.addEventListener('pagehide', stopWordAudio);
+  window.addEventListener('hashchange', function () {
+    if (location.hash.indexOf('#/vocab') !== 0) stopWordAudio();
+  });
 
   window.FNVocab = {
     mount: mount,
