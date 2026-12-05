@@ -2244,6 +2244,7 @@
     var quick = [
       { href: '#/notes', icon: 'book-open', title: '查笔记', desc: '按门类浏览全部笔记' },
       { href: '#/quiz', icon: 'clipboard-list', title: '刷题', desc: '9 个科目、900+ 道题' },
+      { href: '#/vocab', icon: 'book-audio', title: t('guide.quickVocab'), desc: t('guide.quickVocabDesc') },
       { href: '#/feed', icon: 'sparkles', title: '学习圈', desc: '记录今天学了什么' },
       { href: '#/resources', icon: 'folder-open', title: '资料共享', desc: '课件、代码与链接' }
     ];
@@ -2252,6 +2253,7 @@
       ['guide-nav', '界面导航'],
       ['guide-read', '读懂一篇笔记'],
       ['guide-quiz', '题库与错题复习'],
+      ['guide-vocab', t('guide.tocVocab')],
       ['guide-ai', 'AI 的四种用法'],
       ['guide-feed', '学习圈'],
       ['guide-res', '资料共享'],
@@ -2309,7 +2311,7 @@
       '<li><b>目录</b>：右侧「本页内容」跟随滚动高亮，点击可跳转；手机上通过悬浮按钮打开。</li>' +
       '<li><b>阅读进度</b>：顶部细进度条 + 右下角圆钮，点圆钮回到顶部。</li>' +
       '<li><b>字号与专注</b>：A- / A / A+ 调字号；「专注阅读」隐藏多余界面，按 Esc 退出；可打印或导出 PDF。</li>' +
-      '<li><b>批注</b>：钢笔（红/黄/蓝/黑）、文字批注（楷书/隶书/黑体/正圆）、荧光笔、橡皮擦，外加只给自己看的「临时笔记」。</li>' +
+      '<li>' + t('guide.readAnnotations') + '</li>' +
       '<li><b>上次读到</b>：二次进入长文时，底部会提示上次读到哪一节，点「继续阅读」直接定位。</li>' +
       '<li><b>图片与表格</b>：点图片可放大，Esc 关闭；宽表格与代码块支持横向滚动。</li>' +
       '<li><b>互动</b>：点赞、收藏、评论；文章底部有上一篇 / 下一篇。</li>' +
@@ -2323,6 +2325,14 @@
       '<li><b>今日复习</b>：按 1 / 2 / 4 / 7 / 15 天的遗忘曲线安排到期错题；连续复习会累计打卡。</li>' +
       '<li><b>变式题</b>：对错题让 AI 生成同考点的新题，练到会为止。</li>' +
       '<li><b>看统计</b>：个人中心有考点热力图，学习统计页有分科目正确率与每周刷题折线。</li>' +
+      '</ol>' +
+
+      '<h2 id="guide-vocab">' + t('guide.vocabTitle') + '</h2>' +
+      '<ol class="guide-steps">' +
+      '<li>' + t('guide.vocabStepDeck') + '</li>' +
+      '<li>' + t('guide.vocabStepAudio') + '</li>' +
+      '<li>' + t('guide.vocabStepPass') + '</li>' +
+      '<li>' + t('guide.vocabStepSync') + '</li>' +
       '</ol>' +
 
       '<h2 id="guide-ai">AI 的四种用法</h2>' +
@@ -2350,9 +2360,10 @@
 
       '<h2 id="guide-sync">账号、同步与离线</h2>' +
       '<ul>' +
-      '<li>登录后，文章、个人资料、头像、阅读进度与错题记录会跟随账号，换设备自动同步。</li>' +
-      '<li>游客的收藏、批注、错题只存在本机；同一浏览器换账号会按用户名隔离。</li>' +
-      '<li>网络不可用时底部会出现提示条，点「重试」重新拉取；阅读中只同步数据，不会打断你。</li>' +
+      '<li>' + t('guide.syncAccount') + '</li>' +
+      '<li>' + t('guide.syncGuest') + '</li>' +
+      '<li>' + t('guide.syncOffline') + '</li>' +
+      '<li>' + t('guide.syncCloud') + '</li>' +
       '</ul>' +
 
       '<h2 id="guide-feedback">意见箱</h2>' +
@@ -2517,9 +2528,12 @@
       '<ul>' +
       '<li>' + t('about.capNotes') + '</li>' +
       '<li>' + t('about.capQuiz') + '</li>' +
+      '<li>' + t('about.capVocab') + '</li>' +
       '<li>' + t('about.capAI') + '</li>' +
       '<li>' + t('about.capWrong') + '</li>' +
+      '<li>' + t('about.capAnnotations') + '</li>' +
       '<li>' + t('about.capFeed') + '</li>' +
+      '<li>' + t('about.capGuest') + '</li>' +
       '<li>' + t('about.capSync') + '</li>' +
       '</ul>' +
       '<p>' + t('about.guideLink') + '</p>' +
@@ -2530,6 +2544,7 @@
         '<div class="major-chip major-chip-gongke"><i data-lucide="zap"></i><span>' + t('major.gongke') + '</span></div>' +
         '<div class="major-chip major-chip-yingyu"><i data-lucide="languages"></i><span>' + t('major.yingyu') + '</span></div>' +
         '<div class="major-chip major-chip-shuxue"><i data-lucide="sigma"></i><span>' + t('major.shuxue') + '</span></div>' +
+        '<div class="major-chip major-chip-zhengzhi"><i data-lucide="landmark"></i><span>' + t('major.zhengzhi') + '</span></div>' +
         '<div class="major-chip major-chip-bianchengyuyan"><i data-lucide="code"></i><span>' + t('major.bianchengyuyan') + '</span></div>' +
       '</div>' +
 

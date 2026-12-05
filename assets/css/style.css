@@ -1182,7 +1182,7 @@ html[data-theme="dark"] .cat-overlay {
   font-size: 14.5px;
 }
 .prose blockquote p:last-child { margin-bottom: 0; }
-/* 关于页：四大门类展示 */
+/* 关于页：五大门类展示 */
 .majors-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
