@@ -1,12 +1,12 @@
 {
-  "version": "v0.0.226-8dcecd9",
-  "shortHash": "8dcecd9",
-  "buildAt": "2026-12-05T05:35:14.902Z",
+  "version": "v0.0.227-3ee8191",
+  "shortHash": "3ee8191",
+  "buildAt": "2026-12-05T09:11:48.312Z",
   "files": {
     "index.html": 15094,
     "auth.html": 14232,
     "admin.html": 1877,
-    "assets/css/style.css": 195187,
+    "assets/css/style.css": 195370,
     "assets/js/app.js": 207929,
     "assets/js/ai.js": 27826,
     "assets/js/i18n.js": 117513,

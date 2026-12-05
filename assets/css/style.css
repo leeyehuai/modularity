@@ -2365,6 +2365,11 @@ pre code.hljs { display: block; overflow-x: auto; }
   user-select: none;
   -webkit-user-select: none;
 }
+/* 钢笔 / 荧光笔激活时禁止原生滚动、文本选择和长按菜单接管触摸手势 */
+.prose.anno-freehand-mode {
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
 
 /* 批注层：绝对定位覆盖在 prose 之上 */
 .anno-layer {

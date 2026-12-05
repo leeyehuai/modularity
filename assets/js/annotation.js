@@ -72,6 +72,7 @@
     highlighterWidth: 7.5,   // 荧光笔粗细（独立，起始为钢笔3倍）
     minimized: false,   // 工具栏是否最小化
     drawing: false,    // 是否正在绘制
+    activePointerId: null, // 当前手绘捕获的触摸 / 鼠标指针
     currentPath: null,  // 当前正在绘制的 SVG path
     currentPoints: [], // 当前路径的点
     tempNoteOpen: false
@@ -460,6 +461,7 @@
     }
     /* 切换 prose 指针样式 */
     if (!state.prose) return;
+    state.prose.classList.toggle('anno-freehand-mode', isFreehandTool(toolId));
     if (!toolId) {
       state.prose.style.cursor = '';
       state.prose.classList.remove('anno-drawing-mode');
@@ -476,6 +478,15 @@
   }
 
   /* ---------------- 绘图交互 ---------------- */
+  function isFreehandTool(toolId) {
+    return !!(findPen(toolId) || findHighlighter(toolId));
+  }
+
+  function onContextMenu(e) {
+    /* 手机长按绘制时不弹出系统菜单，避免当前指针被浏览器取消 */
+    if (isFreehandTool(state.activeTool)) e.preventDefault();
+  }
+
   function onPointerDown(e) {
     var tool = state.activeTool;
     if (!tool) return;
@@ -501,13 +512,16 @@
     var penDef = findPen(tool);
     var hlDef = findHighlighter(tool);
     var strokeDef = penDef || hlDef;
-    if (!strokeDef) return;
+    if (!strokeDef || state.drawing || e.isPrimary === false) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
 
     e.preventDefault();
     state.drawing = true;
+    state.activePointerId = e.pointerId;
     state.currentPoints = [];
-    var p = getPos(e);
-    state.currentPoints.push([p.x, p.y]);
+
+    /* 锁定同一根手指；即使划出正文，移动和抬起事件仍持续交给当前画布 */
+    try { state.prose.setPointerCapture(e.pointerId); } catch (err) {}
 
     /* 创建临时 path */
     var isHighlighter = !!hlDef;
@@ -521,23 +535,42 @@
     /* 荧光笔画到下层 SVG，钢笔画到上层 SVG */
     var targetSvg = isHighlighter ? state.svgHl : state.svg;
     if (targetSvg) targetSvg.appendChild(state.currentPath);
+    appendCurrentPoint(e);
+  }
+
+  /* 追加单个采样点并增量延长 path，避免长笔画反复重算全部点造成卡顿 */
+  function appendCurrentPoint(e) {
+    var p = getPos(e);
+    var points = state.currentPoints;
+    var last = points[points.length - 1];
+    if (last && last[0] === p.x && last[1] === p.y) return;
+    points.push([p.x, p.y]);
+    if (!state.currentPath) return;
+    var segment = (points.length === 1 ? 'M' : ' L') + p.x.toFixed(1) + ',' + p.y.toFixed(1);
+    state.currentPath.setAttribute('d', (state.currentPath.getAttribute('d') || '') + segment);
   }
 
   function onPointerMove(e) {
-    if (!state.drawing || !state.currentPath) return;
+    if (!state.drawing || !state.currentPath || e.pointerId !== state.activePointerId) return;
     e.preventDefault();
-    var p = getPos(e);
-    state.currentPoints.push([p.x, p.y]);
-    var d = state.currentPoints.map(function (pt, i) {
-      return (i === 0 ? 'M' : 'L') + pt[0].toFixed(1) + ',' + pt[1].toFixed(1);
-    }).join(' ');
-    state.currentPath.setAttribute('d', d);
+    /* 快速滑动时补齐浏览器合并到同一帧中的全部触点，避免线条断裂 */
+    var samples = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
+    if (!samples || !samples.length) samples = [e];
+    samples.forEach(appendCurrentPoint);
+    appendCurrentPoint(e);
   }
 
   function onPointerUp(e) {
-    if (!state.drawing) return;
-    e.preventDefault();
+    if (!state.drawing || e.pointerId !== state.activePointerId) return;
+    if (e.cancelable) e.preventDefault();
+    if (e.type === 'pointerup') appendCurrentPoint(e);
     state.drawing = false;
+
+    var pointerId = state.activePointerId;
+    state.activePointerId = null;
+    try {
+      if (state.prose.hasPointerCapture(pointerId)) state.prose.releasePointerCapture(pointerId);
+    } catch (err) {}
 
     var tool = state.activeTool;
     var penDef = findPen(tool);
@@ -545,7 +578,7 @@
     var strokeDef = penDef || hlDef;
     if (!strokeDef) { state.currentPath = null; return; }
 
-    /* 太短的点（< 3px）视为误触，不保存 */
+    /* 只有一个点的触碰视为误触，不保存 */
     if (state.currentPoints.length < 2) {
       if (state.currentPath) state.currentPath.remove();
       state.currentPath = null;
@@ -808,7 +841,8 @@
     proseEl.addEventListener('pointerdown', onPointerDown);
     proseEl.addEventListener('pointermove', onPointerMove);
     proseEl.addEventListener('pointerup', onPointerUp);
-    proseEl.addEventListener('pointerleave', onPointerUp);
+    proseEl.addEventListener('pointercancel', onPointerUp);
+    proseEl.addEventListener('contextmenu', onContextMenu);
   }
 
   function detach() {
@@ -819,14 +853,25 @@
       state.prose.removeEventListener('pointerdown', onPointerDown);
       state.prose.removeEventListener('pointermove', onPointerMove);
       state.prose.removeEventListener('pointerup', onPointerUp);
-      state.prose.removeEventListener('pointerleave', onPointerUp);
+      state.prose.removeEventListener('pointercancel', onPointerUp);
+      state.prose.removeEventListener('contextmenu', onContextMenu);
+      if (state.activePointerId !== null) {
+        try {
+          if (state.prose.hasPointerCapture(state.activePointerId)) state.prose.releasePointerCapture(state.activePointerId);
+        } catch (err) {}
+      }
       state.prose.style.cursor = '';
       state.prose.classList.remove('anno-drawing-mode');
+      state.prose.classList.remove('anno-freehand-mode');
       state.prose = null;
     }
     state.slug = '';
     state.annotations = [];
     state.activeTool = null;
+    state.drawing = false;
+    state.activePointerId = null;
+    state.currentPath = null;
+    state.currentPoints = [];
   }
 
   /* 暴露给外部 */
