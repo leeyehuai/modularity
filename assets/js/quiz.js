@@ -377,7 +377,8 @@
     math1: { name: 'Math I (Postgraduate)', desc: 'Calculus + linear algebra + probability and statistics (high-frequency exam points)' },
     math2: { name: 'Math II (Postgraduate)', desc: 'Calculus (no probability) + linear algebra, with heavier computation' },
     eng1: { name: 'English I (Postgraduate)', desc: 'Cloze and long-sentence grammar high-frequency points' },
-    eng2: { name: 'English II (Postgraduate)', desc: 'Cloze collocations, business / daily vocabulary and non-finite verbs' }
+    eng2: { name: 'English II (Postgraduate)', desc: 'Cloze collocations, business / daily vocabulary and non-finite verbs' },
+    politics: { name: 'Politics (Postgraduate)', desc: '2027 syllabus-aligned review across all six politics sections' }
   };
   function bankName(b) {
     return (window.FNI18N && window.FNI18N.isEn() && BANK_EN[b.id]) ? BANK_EN[b.id].name : b.name;
@@ -395,6 +396,7 @@
     'plc': 'cog',
     'electric-motor': 'settings',
     'math1': 'sigma',
+    'politics': 'landmark',
     'english': 'languages'
   };
   var BANK_COLOR = {
@@ -405,6 +407,7 @@
     'plc': 'var(--major-gongke)',
     'electric-motor': 'var(--major-gongke)',
     'math1': 'var(--major-shuxue)',
+    'politics': 'var(--major-zhengzhi)',
     'english': 'var(--major-yingyu)'
   };
 

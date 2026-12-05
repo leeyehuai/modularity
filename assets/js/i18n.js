@@ -227,6 +227,7 @@
       'major.gongke': '工科',
       'major.yingyu': '英语',
       'major.shuxue': '数学',
+      'major.zhengzhi': '政治',
       'major.bianchengyuyan': '编程语言',
 
       /* 文章分类（category）映射 */
@@ -238,6 +239,7 @@
       'cat.devops': '工程化',
       'cat.kaoyan-english': '考研英语',
       'cat.kaoyan-math': '考研数学',
+      'cat.kaoyan-politics': '考研政治',
       'cat.gaodengshuxue': '高等数学',
       'cat.dianli-dianzi': '电力电子',
       'cat.dianli-xitong': '电力系统',
@@ -246,7 +248,7 @@
       /* 首页 */
       'home.heroTitle': '把笔记写成可查的资产',
       'home.heroTitleHL': '可查的资产',
-      'home.heroDesc': '覆盖工科、英语、数学、编程语言四大门类的考研与期末笔记。AI 问答、自动出题、错题讲解、学习圈，让每一次复习都有迹可循。',
+      'home.heroDesc': '覆盖工科、英语、数学、政治、编程语言五大门类的考研与期末笔记。AI 问答、自动出题、错题讲解、学习圈，让每一次复习都有迹可循。',
       'home.ctaQuiz': '开始刷题',
       'home.ctaBrowse': '浏览全部笔记',
       'home.notesUnit': '篇笔记',
@@ -332,7 +334,7 @@
       'about.originP': '我是一名备考电气研究生的学生。复习电路、电机、电力系统的时候，踩了无数遍"书上写的太简略 / 视频里讲的太散 / 自己写的笔记过两周就看不懂"的坑。于是我把这些坑一个一个记录下来，整理成可查的模块，再加上 AI 让问答、刷题、错题复习更顺手 —— 这就是模块笔记的起点。希望它也能帮你省一点时间。',
       'about.h2Cap': '我能在这里做什么',
       'about.capNotes': '<strong>查笔记</strong>：按门类浏览内置的深度笔记，也能搜到其他同学发的云端文章；',
-      'about.capQuiz': '<strong>刷题库</strong>：电路、电机、电力电子、高等数学等科目 800+ 道题，分章节按科目练习；',
+      'about.capQuiz': '<strong>刷题库</strong>：电路、电机、电力电子、高等数学、考研政治等 9 个科目共 900+ 道题，分章节按科目练习；',
       'about.capAI': '<strong>问 AI</strong>：选中笔记里的任何一段，追问、让它出题、总结考点、翻译、讲解错题 —— Worker 端限流防止额度被刷爆；',
       'about.capWrong': '<strong>错题本</strong>：自动记录你答错过的题，按科目回看；',
       'about.capFeed': '<strong>学习圈</strong>：发布今天学了什么，点赞同学的学习记录；',
@@ -355,7 +357,7 @@
       'about.h2HowTo': '怎么写新文章',
       'about.howToP': '内置笔记在 assets/js/posts/ 下新建模块，用 window.POSTS.push({ ... }) 注册，每篇独立文件便于单独检查与修改。登录用户还可以直接在网页上用编辑器写「云端文章」，自动入库并同步给所有人。',
       'about.h2Content': '关于内容',
-      'about.contentP': '所有笔记都来自实际问题记录与课程复习，覆盖工科、英语、数学、编程语言四大门类。结论力求可验证，如果某篇内容与你的实践不一致，欢迎以代码和现象为准。AI 功能仅作为辅助，最终判断请你自己把关。',
+      'about.contentP': '所有笔记都来自实际问题记录与课程复习，覆盖工科、英语、数学、政治、编程语言五大门类。结论力求可验证，如果某篇内容与你的实践不一致，欢迎以代码和现象为准。AI 功能仅作为辅助，最终判断请你自己把关。',
       'about.quote': '写文档最好的时机，是刚把一个坑填完的时候。',
       'about.docTitle': '关于本站 · 模块学习',
 
@@ -705,6 +707,7 @@
       'onb.qGongke': '电力系统潮流计算的步骤是什么？',
       'onb.qYingyu': '考研英语长难句怎么拆分主干？',
       'onb.qShuxue': '泰勒公式和等价无穷小分别什么时候用？',
+      'onb.qZhengzhi': '考研政治五本教材应该怎样按大纲建立复习框架？',
       'onb.qBiancheng': '事件循环里微任务和宏任务的执行顺序？',
       'onb.qDefault': '站内有哪些值得先看的笔记？',
 
@@ -936,6 +939,7 @@
       'quiz.bankName.math2': '考研数学二',
       'quiz.bankName.eng1': '考研英语一',
       'quiz.bankName.eng2': '考研英语二',
+      'quiz.bankName.politics': '考研政治',
       'quiz.viewResult': '查看成绩 →',
       'quiz.next': '下一题 →',
       'quiz.skip': '跳过',
@@ -1365,6 +1369,7 @@
       'major.gongke': 'Engineering',
       'major.yingyu': 'English',
       'major.shuxue': 'Mathematics',
+      'major.zhengzhi': 'Politics',
       'major.bianchengyuyan': 'Programming',
 
       /* Article category (category) mapping */
@@ -1376,6 +1381,7 @@
       'cat.devops': 'Engineering',
       'cat.kaoyan-english': 'Postgraduate English',
       'cat.kaoyan-math': 'Postgraduate Math',
+      'cat.kaoyan-politics': 'Postgraduate Politics',
       'cat.gaodengshuxue': 'Advanced Mathematics',
       'cat.dianli-dianzi': 'Power Electronics',
       'cat.dianli-xitong': 'Power Systems',
@@ -1384,7 +1390,7 @@
       /* Home */
       'home.heroTitle': 'Turn notes into a searchable asset',
       'home.heroTitleHL': 'a searchable asset',
-      'home.heroDesc': 'Exam and review notes across Engineering, English, Math and Programming — four majors. AI Q&A, auto-generated quizzes, error analysis, and Study Circle, so every revision leaves a trace.',
+      'home.heroDesc': 'Exam and review notes across Engineering, English, Math, Politics and Programming — five majors. AI Q&A, auto-generated quizzes, error analysis, and Study Circle, so every revision leaves a trace.',
       'home.ctaQuiz': 'Start quizzing',
       'home.ctaBrowse': 'Browse all notes',
       'home.notesUnit': 'notes',
@@ -1469,7 +1475,7 @@
       'about.originP': 'I\'m an electrical engineering grad-school applicant. Reviewing circuits, machinery, and power systems, I kept falling into the same holes — textbook explanations too terse, video lectures too scattered, my own notes unreadable two weeks after writing them. So I documented each pitfall one by one, organized them into modules, and added AI to make Q&A, quizzing, and error review smoother. That\'s where Module Notes started. Hope it saves you some time too.',
       'about.h2Cap': 'What you can do here',
       'about.capNotes': '<strong>Browse notes</strong>: in-depth built-in notes grouped by major, plus cloud posts from other learners;',
-      'about.capQuiz': '<strong>Take quizzes</strong>: 800+ questions across Circuits, Machinery, Power Electronics, Calculus and more — chapter by chapter;',
+      'about.capQuiz': '<strong>Take quizzes</strong>: 900+ questions across 9 subjects including Circuits, Machinery, Power Electronics, Calculus and Postgraduate Politics — chapter by chapter;',
       'about.capAI': '<strong>Ask AI</strong>: select any paragraph in a note to drill in, generate quizzes, summarize key points, translate, or walk through a wrong answer. Worker-side rate limits keep the quota safe;',
       'about.capWrong': '<strong>Wrong-answer notebook</strong>: automatically tracks what you missed, review by subject;',
       'about.capFeed': '<strong>Study circle</strong>: post what you learned today, like classmates\' progress;',
@@ -1492,7 +1498,7 @@
       'about.h2HowTo': 'How to write a new note',
       'about.howToP': 'Built-in notes live under assets/js/posts/ and are registered with window.POSTS.push({ ... }), each in its own file for easy review. Logged-in users can also write "cloud posts" directly through the on-page editor — they go live for everyone automatically.',
       'about.h2Content': 'About the content',
-      'about.contentP': 'All notes come from real-world problem-solving and course review, spanning four majors: Engineering, English, Math and Programming. Conclusions are meant to be verifiable — if a note disagrees with your own practice, trust the code and the observed behavior. AI is an assistant, not the judge.',
+      'about.contentP': 'All notes come from real-world problem-solving and course review, spanning five majors: Engineering, English, Math, Politics and Programming. Conclusions are meant to be verifiable — if a note disagrees with your own practice, trust the code and the observed behavior. AI is an assistant, not the judge.',
       'about.quote': 'The best time to write docs is right after you fill the pit you fell into.',
       'about.docTitle': 'About · Module Notes',
 
@@ -1841,6 +1847,7 @@
       'onb.qGongke': 'What are the steps of power flow calculation?',
       'onb.qYingyu': 'How do I split the main clause of a long English sentence?',
       'onb.qShuxue': 'When should I use Taylor series vs equivalent infinitesimals?',
+      'onb.qZhengzhi': 'How should I organize the five politics textbooks around the exam syllabus?',
       'onb.qBiancheng': 'In the event loop, do microtasks or macrotasks run first?',
       'onb.qDefault': 'Which notes should I read first?',
 
@@ -2072,6 +2079,7 @@
       'quiz.bankName.math2': 'Math II',
       'quiz.bankName.eng1': 'English I',
       'quiz.bankName.eng2': 'English II',
+      'quiz.bankName.politics': 'Politics',
       'quiz.viewResult': 'View result →',
       'quiz.next': 'Next →',
       'quiz.skip': 'Skip',

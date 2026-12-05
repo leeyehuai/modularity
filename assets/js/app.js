@@ -11,7 +11,7 @@
     return window.FNI18N ? window.FNI18N.t(key, params) : key;
   }
   /* 门类（major）存储用中文原值，展示时按当前语言映射成英文 */
-  var MAJOR_KEY = { '工科': 'major.gongke', '英语': 'major.yingyu', '数学': 'major.shuxue', '编程语言': 'major.bianchengyuyan' };
+  var MAJOR_KEY = { '工科': 'major.gongke', '英语': 'major.yingyu', '数学': 'major.shuxue', '政治': 'major.zhengzhi', '编程语言': 'major.bianchengyuyan' };
   function majorLabel(m) {
     var k = MAJOR_KEY[m];
     return k ? t(k) : m;
@@ -26,7 +26,7 @@
   var CAT_KEY = {
     'CSS': 'cat.css', 'JavaScript': 'cat.javascript', '网络': 'cat.http',
     'TypeScript': 'cat.typescript', '性能': 'cat.perf', '工程化': 'cat.devops',
-    '考研英语': 'cat.kaoyan-english', '考研数学': 'cat.kaoyan-math',
+    '考研英语': 'cat.kaoyan-english', '考研数学': 'cat.kaoyan-math', '考研政治': 'cat.kaoyan-politics',
     '高等数学': 'cat.gaodengshuxue', '电力电子': 'cat.dianli-dianzi',
     '电力系统': 'cat.dianli-xitong', '原创': 'cat.yuanchuang'
   };
@@ -109,13 +109,13 @@
   }
 
   var state = { tag: '全部', q: '', major: '', showAll: false };
-  /* 门类（一级分类）：工科 / 英语 / 数学 / 编程语言。
+  /* 门类（一级分类）：工科 / 英语 / 数学 / 政治 / 编程语言。
      文章按 post.major 归入对应门类；未标注 major 的文章按其 category 兜底归类。 */
-  var MAJORS = ['工科', '英语', '数学', '编程语言'];
+  var MAJORS = ['工科', '英语', '数学', '政治', '编程语言'];
   /* 门类 slug 双向映射（URL 用 slug，显示用中文名） */
-  var MAJOR_SLUG  = { '工科': 'gongke', '英语': 'yingyu', '数学': 'shuxue', '编程语言': 'bianchenggyuyan' };
-  var SLUG_MAJOR  = { gongke: '工科', yingyu: '英语', shuxue: '数学', bianchenggyuyan: '编程语言' };
-  var MAJOR_ICON  = { '工科': 'zap', '英语': 'languages', '数学': 'sigma', '编程语言': 'code' };
+  var MAJOR_SLUG  = { '工科': 'gongke', '英语': 'yingyu', '数学': 'shuxue', '政治': 'zhengzhi', '编程语言': 'bianchenggyuyan' };
+  var SLUG_MAJOR  = { gongke: '工科', yingyu: '英语', shuxue: '数学', zhengzhi: '政治', bianchenggyuyan: '编程语言' };
+  var MAJOR_ICON  = { '工科': 'zap', '英语': 'languages', '数学': 'sigma', '政治': 'landmark', '编程语言': 'code' };
   var MAJOR_COVER = {
     '工科':        'assets/images/covers/cat-engineering.jpg',
     '英语':        'assets/images/covers/cat-english.jpg',
@@ -129,6 +129,7 @@
     if (c === '电力电子' || c === '电力系统' || c === '电气工程') return '工科';
     if (c === '英语' || c === 'English') return '英语';
     if (c === '数学') return '数学';
+    if (c === '考研政治' || c === '政治') return '政治';
     return '编程语言';
   }
   var tocLinks = [];
@@ -451,7 +452,7 @@
   /* ---------------- sidebar ---------------- */
   /* 门类 → Lucide 图标映射 */
   var MAJOR_ICON = {
-    '工科': 'zap', '英语': 'languages', '数学': 'sigma', '编程语言': 'code'
+    '工科': 'zap', '英语': 'languages', '数学': 'sigma', '政治': 'landmark', '编程语言': 'code'
   };
   var NAV_ICONS = { home: 'home', quiz: 'clipboard-list', vocab: 'graduation-cap', feed: 'sparkles', resources: 'folder-open', feedback: 'mail', about: 'info', guide: 'compass' };
 
@@ -505,7 +506,7 @@
   window.addEventListener('hashchange', markTodayStudied);
 
   function renderSidebar(activeSlug) {
-    /* 按门类（major）分组：工科 / 英语 / 数学 / 编程语言 */
+    /* 按门类（major）分组：工科 / 英语 / 数学 / 政治 / 编程语言 */
     var groups = {};
     MAJORS.forEach(function (m) { groups[m] = []; });
     POSTS.forEach(function (p) {
@@ -1345,6 +1346,7 @@
     '工科':          { icon: 'zap',       grad: 'linear-gradient(135deg, #2F5AF5 0%, #0D3BD8 60%, #001F8A 100%)', accent: '#2F5AF5' },
     '英语':          { icon: 'languages', grad: 'linear-gradient(135deg, #00A97E 0%, #007A5A 60%, #004D3B 100%)', accent: '#00A97E' },
     '数学':          { icon: 'sigma',     grad: 'linear-gradient(135deg, #00A97E 0%, #007A5A 60%, #004D3B 100%)', accent: '#00A97E' },
+    '政治':          { icon: 'landmark',  grad: 'linear-gradient(135deg, #C2410C 0%, #7F1D1D 100%)', accent: '#C2410C' },
     '编程语言':       { icon: 'code',      grad: 'linear-gradient(135deg, #8B5CF6 0%, #6D28D9 60%, #4C1D95 100%)', accent: '#8B5CF6' }
   };
   function artMajorBlock(major, category) {
@@ -1417,7 +1419,7 @@
         : '');
 
     html += '<nav class="pager">';
-    var majorSlugMap = { '工科': 'gongke', '英语': 'yingyu', '数学': 'shuxue', '编程语言': 'bianchenggyuyan' };
+    var majorSlugMap = { '工科': 'gongke', '英语': 'yingyu', '数学': 'shuxue', '政治': 'zhengzhi', '编程语言': 'bianchenggyuyan' };
     html += prev
       ? '<a href="#/post/' + esc(prev.slug) + '" data-major="' + (majorSlugMap[majorOf(prev)] || '') + '"><span class="dir">' + t('art.prev') + '</span><span class="ttl">' + esc(postTitle(prev)) + '</span></a>'
       : '<a href="#/"><span class="dir">' + t('art.back') + '</span><span class="ttl">' + t('art.homeDir') + '</span></a>';
@@ -2240,7 +2242,7 @@
     renderSidebar('__guide');
     var quick = [
       { href: '#/notes', icon: 'book-open', title: '查笔记', desc: '按门类浏览全部笔记' },
-      { href: '#/quiz', icon: 'clipboard-list', title: '刷题', desc: '8 个科目、800+ 道题' },
+      { href: '#/quiz', icon: 'clipboard-list', title: '刷题', desc: '9 个科目、900+ 道题' },
       { href: '#/feed', icon: 'sparkles', title: '学习圈', desc: '记录今天学了什么' },
       { href: '#/resources', icon: 'folder-open', title: '资料共享', desc: '课件、代码与链接' }
     ];
@@ -2276,7 +2278,7 @@
       '<h2 id="guide-start">30 秒上手</h2>' +
       '<ol class="guide-steps">' +
       '<li><b>注册或登录</b>：点右上角「登录 / 注册」进入独立登录页。游客可以浏览，但发文、刷题统计和云端同步需要登录。</li>' +
-      '<li><b>选兴趣</b>：首次登录会弹出三步引导，先勾选你关心的门类（工科 / 英语 / 数学 / 编程语言），之后推荐会按兴趣走。</li>' +
+      '<li><b>选兴趣</b>：首次登录会弹出三步引导，先勾选你关心的门类（工科 / 英语 / 数学 / 政治 / 编程语言），之后推荐会按兴趣走。</li>' +
       '<li><b>收藏一篇</b>：引导第 2 步会推荐 3 篇笔记，点「收藏」即可；以后在「个人中心 → 我收藏的」随时回看。</li>' +
       '<li><b>问一个问题</b>：引导第 3 步点任意问题，AI 会打开并直接回答；跳过引导也能在右下角机器人随时提问。</li>' +
       '</ol>' +
@@ -2314,7 +2316,7 @@
 
       '<h2 id="guide-quiz">题库与错题复习</h2>' +
       '<ol class="guide-steps">' +
-      '<li><b>选科目</b>：电路、电机学、传感器与测试技术、电力电子技术、考研数学一 / 二、考研英语一 / 二，共 800+ 题。</li>' +
+      '<li><b>选科目</b>：电路、电机学、传感器与测试技术、电力电子技术、考研数学一 / 二、考研英语一 / 二、考研政治，共 900+ 题。</li>' +
       '<li><b>开始测评</b>：选章节开练，答题即时反馈；中途退出没关系，下次会提示从断点继续。</li>' +
       '<li><b>交卷</b>：查看正确率与逐题解析，错题自动进入错题本。</li>' +
       '<li><b>今日复习</b>：按 1 / 2 / 4 / 7 / 15 天的遗忘曲线安排到期错题；连续复习会累计打卡。</li>' +
@@ -4117,6 +4119,7 @@
       if (picked.indexOf('工科') !== -1) out.push(t('onb.qGongke'));
       if (picked.indexOf('英语') !== -1) out.push(t('onb.qYingyu'));
       if (picked.indexOf('数学') !== -1) out.push(t('onb.qShuxue'));
+      if (picked.indexOf('政治') !== -1) out.push(t('onb.qZhengzhi'));
       if (picked.indexOf('编程语言') !== -1) out.push(t('onb.qBiancheng'));
       if (!out.length) out.push(t('onb.qDefault'));
       return out.slice(0, 3);

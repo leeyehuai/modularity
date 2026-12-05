@@ -43,7 +43,7 @@
 
   var CAT_KEY = {
     '网络': 'cat.http', '性能': 'cat.perf', '工程化': 'cat.devops',
-    '考研英语': 'cat.kaoyan-english', '考研数学': 'cat.kaoyan-math',
+    '考研英语': 'cat.kaoyan-english', '考研数学': 'cat.kaoyan-math', '考研政治': 'cat.kaoyan-politics',
     '高等数学': 'cat.gaodengshuxue', '电力电子': 'cat.dianli-dianzi',
     '电力系统': 'cat.dianli-xitong', '原创': 'cat.yuanchuang'
   };

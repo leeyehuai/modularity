@@ -1086,7 +1086,7 @@
     render(mode === 'register' ? 'register' : 'login');
   }
 
-  var MAJOR_KEY = { '工科': 'major.gongke', '英语': 'major.yingyu', '数学': 'major.shuxue', '编程语言': 'major.bianchengyuyan' };
+  var MAJOR_KEY = { '工科': 'major.gongke', '英语': 'major.yingyu', '数学': 'major.shuxue', '政治': 'major.zhengzhi', '编程语言': 'major.bianchengyuyan' };
   function majorLabel(m) {
     var k = MAJOR_KEY[m];
     return k ? t(k) : m;
@@ -1116,7 +1116,7 @@
       '      <input class="ed-input" id="edName" readonly value="' + esc(profile ? profile.name : '') + '"></div>' +
       '    <div><label class="ed-label">' + t('ed.major') + '</label>' +
       '      <select class="ed-input" id="edMajor">' +
-      ['工科','英语','数学','编程语言'].map(function (m) {
+      ['工科','英语','数学','政治','编程语言'].map(function (m) {
         return '<option value="' + m + '">' + majorLabel(m) + '</option>';
       }).join('') +
       '      </select></div>' +

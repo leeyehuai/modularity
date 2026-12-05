@@ -29,6 +29,7 @@
   --major-gongke: #EAF0FF;
   --major-yingyu: #E6F7F1;
   --major-shuxue: #E6F7F1;
+  --major-zhengzhi: #FDECEC;
   --major-bianchenggyuyan: #F0EBFF;
 
   /* ---- 字体 ---- */
@@ -91,6 +92,7 @@ html[data-theme="dark"] {
   --major-gongke: #1B2A4A;
   --major-yingyu: #0F2A22;
   --major-shuxue: #0F2A22;
+  --major-zhengzhi: #3A1D24;
   --major-bianchenggyuyan: #231A36;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.5);
@@ -1083,6 +1085,11 @@ html[data-theme="dark"] .cat-overlay {
 .art-major-shuxue .am-ic { background: rgba(255,255,255,.18); border-color: rgba(255,255,255,.3); }
 .art-major-shuxue .am-ic i, .art-major-shuxue .am-ic svg { color: #fff; }
 
+/* 政治（赭红）：白字 */
+.art-major-zhengzhi { color: #fff; }
+.art-major-zhengzhi .am-title { font-family: "Georgia", "STSong", serif; letter-spacing: .02em; text-shadow: 0 2px 14px rgba(0,0,0,.4); }
+.art-major-zhengzhi .am-sub { text-shadow: 0 1px 6px rgba(0,0,0,.3); }
+
 /* 编程语言（紫罗兰）：白字 */
 .art-major-bianchenggyuyan { color: #fff; }
 .art-major-bianchenggyuyan .am-title { font-family: var(--mono); font-weight: 700; letter-spacing: -.03em; text-shadow: 0 2px 14px rgba(0,0,0,.4); }
@@ -1185,12 +1192,15 @@ html[data-theme="dark"] .cat-overlay {
 .major-chip-yingyu i { color: #00A97E; }
 .major-chip-shuxue { border-color: rgba(0,169,126,.25); background: linear-gradient(135deg, #E6F5EF, var(--bg-soft)); }
 .major-chip-shuxue i { color: #00A97E; }
+.major-chip-zhengzhi { border-color: rgba(194,65,12,.25); background: linear-gradient(135deg, #FDECEC, var(--bg-soft)); }
+.major-chip-zhengzhi i { color: #C2410C; }
 .major-chip-bianchengyuyan { border-color: rgba(139,92,246,.25); background: linear-gradient(135deg, #F0EAFC, var(--bg-soft)); }
 .major-chip-bianchengyuyan i { color: #8B5CF6; }
 
 [data-theme="dark"] .major-chip-gongke { background: linear-gradient(135deg, rgba(47,90,245,.15), var(--bg-soft)); }
 [data-theme="dark"] .major-chip-yingyu { background: linear-gradient(135deg, rgba(0,169,126,.15), var(--bg-soft)); }
 [data-theme="dark"] .major-chip-shuxue { background: linear-gradient(135deg, rgba(0,169,126,.15), var(--bg-soft)); }
+[data-theme="dark"] .major-chip-zhengzhi { background: linear-gradient(135deg, rgba(194,65,12,.18), var(--bg-soft)); }
 [data-theme="dark"] .major-chip-bianchengyuyan { background: linear-gradient(135deg, rgba(139,92,246,.15), var(--bg-soft)); }
 .prose :not(pre) > code {
   font-family: var(--mono);
@@ -4037,6 +4047,7 @@ summary.major-toggle::-webkit-details-marker { display: none; }
 .cat-tile.cat-tile-工科:hover   { background: var(--major-gongke);   border-color: var(--accent-2); }
 .cat-tile.cat-tile-英语:hover   { background: var(--major-yingyu);   border-color: var(--success); }
 .cat-tile.cat-tile-数学:hover   { background: var(--major-shuxue);   border-color: var(--warning); }
+.cat-tile.cat-tile-政治:hover   { background: var(--major-zhengzhi); border-color: #C2410C; }
 .cat-tile.cat-tile-编程语言:hover { background: var(--major-bianchenggyuyan); border-color: var(--accent-2); }
 .cat-tile.on { border-color: var(--accent); background: var(--accent-soft); }
 .cat-ic-wrap {
@@ -4050,10 +4061,12 @@ summary.major-toggle::-webkit-details-marker { display: none; }
 .cat-tile.cat-tile-工科   .cat-ic-wrap { background: var(--major-gongke); }
 .cat-tile.cat-tile-英语   .cat-ic-wrap { background: var(--major-yingyu); }
 .cat-tile.cat-tile-数学   .cat-ic-wrap { background: var(--major-shuxue); }
+.cat-tile.cat-tile-政治   .cat-ic-wrap { background: var(--major-zhengzhi); }
 .cat-tile.cat-tile-编程语言 .cat-ic-wrap { background: var(--major-bianchenggyuyan); }
 .cat-ic-wrap i, .cat-ic-wrap svg { width: 20px; height: 20px; color: var(--accent); }
 .cat-tile.cat-tile-英语   .cat-ic-wrap i, .cat-tile.cat-tile-英语   .cat-ic-wrap svg { color: var(--success); }
 .cat-tile.cat-tile-数学   .cat-ic-wrap i, .cat-tile.cat-tile-数学   .cat-ic-wrap svg { color: var(--warning); }
+.cat-tile.cat-tile-政治   .cat-ic-wrap i, .cat-tile.cat-tile-政治   .cat-ic-wrap svg { color: #C2410C; }
 .cat-body { flex: 1; min-width: 0; }
 .cat-body b { display: block; font-size: 15px; font-weight: 600; color: var(--text); }
 .cat-body span { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
@@ -5000,6 +5013,7 @@ html[data-theme="dark"] .tok-sel { color: #ff7b72; }
 .pager a[data-major="gongke"]::before { background: #2F5AF5; }
 .pager a[data-major="yingyu"]::before { background: #00A97E; }
 .pager a[data-major="shuxue"]::before { background: #F5A524; }
+.pager a[data-major="zhengzhi"]::before { background: #C2410C; }
 .pager a[data-major="bianchenggyuyan"]::before { background: #8A4FFF; }
 
 /* ---------- 专注阅读模式下的「退出专注」顶部悬浮条 ---------- */

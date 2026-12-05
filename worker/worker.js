@@ -32,6 +32,43 @@ const GITHUB_API = 'https://api.github.com';
  * 与 assets/js/quiz-data.js 中的题目一一对应；新增题目时两边同步维护。
  * ===================================================================== */
 const QUIZ_ANSWERS = {
+  /* 考研政治：与 assets/js/quiz-banks/politics.js 的 100 题同步 */
+  'politics-s1': ['A'],   'politics-s2': ['B'],   'politics-s3': ['C'],
+  'politics-s4': ['A'],   'politics-s5': ['C'],   'politics-s6': ['A'],
+  'politics-s7': ['B'],   'politics-s8': ['A'],   'politics-s9': ['A'],
+  'politics-s10': ['B'],  'politics-s11': ['C'],  'politics-s12': ['B'],
+  'politics-s13': ['B'],  'politics-s14': ['C'],
+  'politics-m1': ['A', 'B', 'C'],   'politics-m2': ['A', 'B', 'C'],
+  'politics-m3': ['A', 'B', 'C'],   'politics-m4': ['A', 'B', 'C'],
+  'politics-j1': ['T'],   'politics-j2': ['F'],   'politics-j3': ['F'],   'politics-j4': ['F'],
+  'politics-s15': ['A'],  'politics-s16': ['C'],  'politics-s17': ['D'],
+  'politics-s18': ['B'],  'politics-s19': ['B'],  'politics-s20': ['A'],
+  'politics-s21': ['A'],  'politics-s22': ['A'],  'politics-s23': ['B'],
+  'politics-m5': ['A', 'B', 'C'],   'politics-m6': ['A', 'B', 'C'],   'politics-m7': ['A', 'B', 'C'],
+  'politics-j5': ['F'],   'politics-j6': ['T'],   'politics-j7': ['T'],
+  'politics-s24': ['B'],  'politics-s25': ['B'],  'politics-s26': ['A'],
+  'politics-s27': ['B'],  'politics-s28': ['A'],  'politics-s29': ['A'],
+  'politics-s30': ['A'],  'politics-s31': ['B'],
+  'politics-m8': ['A', 'B', 'C'],   'politics-m9': ['A', 'B', 'C'],   'politics-m10': ['A', 'B', 'C'],
+  'politics-j8': ['F'],   'politics-j9': ['T'],
+  'politics-s32': ['B'],  'politics-s33': ['A'],  'politics-s34': ['A'],
+  'politics-s35': ['B'],  'politics-s36': ['A'],  'politics-s37': ['B'],
+  'politics-s38': ['B'],  'politics-s39': ['A'],  'politics-s40': ['C'],
+  'politics-s41': ['B'],  'politics-s42': ['A'],  'politics-s43': ['B'],
+  'politics-s44': ['C'],  'politics-s45': ['B'],
+  'politics-m11': ['A', 'B'],   'politics-m12': ['A', 'B', 'C'],
+  'politics-m13': ['A', 'B', 'C'],   'politics-m14': ['A', 'B', 'C'],
+  'politics-j10': ['F'],  'politics-j11': ['T'],  'politics-j12': ['T'],  'politics-j13': ['T'],
+  'politics-s46': ['A'],  'politics-s47': ['A'],  'politics-s48': ['A'],
+  'politics-s49': ['A'],  'politics-s50': ['C'],  'politics-s51': ['A'],
+  'politics-s52': ['B'],  'politics-s53': ['A'],  'politics-s54': ['C'],
+  'politics-m15': ['A', 'B', 'C'],  'politics-m16': ['A', 'B', 'C'],  'politics-m17': ['A', 'B', 'C'],
+  'politics-j14': ['T'],  'politics-j15': ['F'],  'politics-j16': ['T'],
+  'politics-s55': ['B'],  'politics-s56': ['A'],  'politics-s57': ['A'],
+  'politics-s58': ['A'],  'politics-s59': ['A'],  'politics-s60': ['A'],
+  'politics-m18': ['A', 'B', 'C'],  'politics-m19': ['A', 'B', 'C'],  'politics-m20': ['A', 'B', 'C'],
+  'politics-j17': ['F'],  'politics-j18': ['F'],  'politics-j19': ['F'],  'politics-j20': ['T'],
+
   /* 电路 */
   'circuit-s1': ['C'],   'circuit-s2': ['B'],   'circuit-s3': ['A'],   
   'circuit-m1': ['A', 'B', 'C'],   'circuit-j1': ['T'],   'circuit-j2': ['F'],   
@@ -562,16 +599,23 @@ const LIMITS = {
  * 新增科目/分类只需在此处加一条记录，前端自动读取显示，
  * 无需改 i18n 的 cat.xxx/major.xxx 映射。
  *
- * majors  → 门类（四大类：工科/英语/数学/编程语言）
+ * majors  → 门类（五大类：工科/英语/数学/政治/编程语言）
  *          新增门类加一条 major，前端自动显示新的顶层分组
  * categories → 具体分类（笔记归类）
  * quizBanks → 题库科目元数据（前端 quiz-data.js 的结构化数据源）
  * ===================================================================== */
 const CONFIG = {
   version: 2,
-  updatedAt: '2026-12-03',
+  updatedAt: '2026-12-05',
 
   majors: [
+    {
+      id: 'zhengzhi',
+      name: '政治',
+      nameEn: 'Politics',
+      icon: '🏛️',
+      color: '#C2410C'
+    },
     {
       id: 'gongke',
       name: '工科',
@@ -603,6 +647,7 @@ const CONFIG = {
   ],
 
   categories: [
+    { id: 'kaoyan-politics', major: 'zhengzhi', zh: '考研政治', en: 'Postgraduate Politics' },
     { id: 'y-dianli-dianzi', major: 'gongke', zh: '电力电子',   en: 'Power Electronics' },
     { id: 'y-dianli-xitong', major: 'gongke', zh: '电力系统',   en: 'Power System' },
     { id: 'y-dianji-xue',    major: 'gongke', zh: '电机学',     en: 'Machinery' },
@@ -697,6 +742,15 @@ const CONFIG = {
       desc: '英语（二）真题难度与题型',
       chapters: ['完形填空', '阅读理解', '翻译', '写作'],
       major: 'yingyu'
+    },
+    {
+      id: 'politics',
+      name: '考研政治',
+      nameEn: 'Politics',
+      icon: '政',
+      desc: '依据2027考研政治大纲，覆盖六部分核心考点',
+      chapters: ['马克思主义基本原理', '毛泽东思想和中国特色社会主义理论体系概论', '习近平新时代中国特色社会主义思想概论', '中国近现代史纲要', '思想道德与法治', '形势与政策以及当代世界经济与政治'],
+      major: 'zhengzhi'
     }
   ],
 
@@ -1090,7 +1144,12 @@ const FEEDS_BUILTIN_POSTS = [
   { slug: 'calculus-final-review',       title: '高等数学期末复习提纲',                              date: '2026-10-20', desc: '高数期末高频考点与典型题。' },
   { slug: 'kaoyan-math1-gaodengshuxue', title: '考研数学一 · 高等数学',                            date: '2026-10-18', desc: '考研数一高数部分笔记。' },
   { slug: 'kaoyan-math1-xiandaidaishu', title: '考研数学一 · 线性代数',                            date: '2026-10-15', desc: '考研数一矩阵论与线性空间。' },
-  { slug: 'kaoyan-math1-gailv-tongji',   title: '考研数学一 · 概率统计',                            date: '2026-10-12', desc: '考研数一概率与数理统计。' }
+  { slug: 'kaoyan-math1-gailv-tongji',   title: '考研数学一 · 概率统计',                            date: '2026-10-12', desc: '考研数一概率与数理统计。' },
+  { slug: 'kaoyan-politics-makesizhuyi-yuanli', title: '2027考研政治复习大纲 · 马克思主义基本原理', date: '2026-12-05', desc: '按大纲八章梳理马克思主义基本原理核心考点与易错点。' },
+  { slug: 'kaoyan-politics-maogai', title: '2027考研政治复习大纲 · 毛泽东思想和中国特色社会主义理论体系概论', date: '2026-12-05', desc: '按大纲九章梳理毛概理论成果、历史地位与易错点。' },
+  { slug: 'kaoyan-politics-xigai', title: '2027考研政治复习大纲 · 习近平新时代中国特色社会主义思想概论', date: '2026-12-05', desc: '按大纲十八部分梳理习概核心论断与实践要求。' },
+  { slug: 'kaoyan-politics-shigang', title: '2027考研政治复习大纲 · 中国近现代史纲要', date: '2026-12-05', desc: '按大纲十章串联近现代史背景、事件、意义与教训。' },
+  { slug: 'kaoyan-politics-sixiu', title: '2027考研政治复习大纲 · 思想道德与法治', date: '2026-12-05', desc: '按大纲七部分梳理思修与法治核心概念和实践要求。' }
 ];
 
 function feedsEsc(s) {
