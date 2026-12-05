@@ -73,6 +73,8 @@
     minimized: false,   // 工具栏是否最小化
     drawing: false,    // 是否正在绘制
     activePointerId: null, // 当前手绘捕获的触摸 / 鼠标指针
+    activePointerType: null, // 当前笔画类型，用于手掌过滤与触控笔优先
+    lastPenAt: 0,      // 触控笔最近抬起时间，抬起后短暂屏蔽手掌触控
     currentPath: null,  // 当前正在绘制的 SVG path
     currentPoints: [], // 当前路径的点
     tempNoteOpen: false
@@ -487,6 +489,32 @@
     if (isFreehandTool(state.activeTool)) e.preventDefault();
   }
 
+  /* 指腹通常小于 55 CSS px；大面积接触按手掌处理，不生成或延长笔画 */
+  function isPalmTouch(e) {
+    if (!e || e.pointerType !== 'touch') return false;
+    return Math.max(Number(e.width) || 1, Number(e.height) || 1) >= 55;
+  }
+
+  function discardCurrentPath() {
+    if (state.currentPath) state.currentPath.remove();
+    state.currentPath = null;
+    state.currentPoints = [];
+  }
+
+  /* 触屏短于 6px 的轻颤不保存，避免落笔、抬笔时产生零碎残线 */
+  function isTinyTouchStroke() {
+    var points = state.currentPoints;
+    if (points.length < 2) return true;
+    var minX = points[0][0], maxX = minX, minY = points[0][1], maxY = minY;
+    for (var i = 1; i < points.length; i++) {
+      minX = Math.min(minX, points[i][0]);
+      maxX = Math.max(maxX, points[i][0]);
+      minY = Math.min(minY, points[i][1]);
+      maxY = Math.max(maxY, points[i][1]);
+    }
+    return Math.max(maxX - minX, maxY - minY) < 6;
+  }
+
   function onPointerDown(e) {
     var tool = state.activeTool;
     if (!tool) return;
@@ -512,12 +540,24 @@
     var penDef = findPen(tool);
     var hlDef = findHighlighter(tool);
     var strokeDef = penDef || hlDef;
-    if (!strokeDef || state.drawing || e.isPrimary === false) return;
+    if (!strokeDef) return;
+    /* 当前笔画未结束时，其他手指只阻止默认手势，不参与绘制 */
+    if (state.drawing) {
+      if (e.pointerId !== state.activePointerId && e.cancelable) e.preventDefault();
+      return;
+    }
+    if (e.isPrimary === false || isPalmTouch(e) ||
+        (e.pointerType === 'touch' && Date.now() - state.lastPenAt < 350)) {
+      if (e.cancelable) e.preventDefault();
+      return;
+    }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
     e.preventDefault();
     state.drawing = true;
     state.activePointerId = e.pointerId;
+    state.activePointerType = e.pointerType || 'mouse';
+    if (state.activePointerType === 'pen') state.lastPenAt = Date.now();
     state.currentPoints = [];
 
     /* 锁定同一根手指；即使划出正文，移动和抬起事件仍持续交给当前画布 */
@@ -553,36 +593,45 @@
   function onPointerMove(e) {
     if (!state.drawing || !state.currentPath || e.pointerId !== state.activePointerId) return;
     e.preventDefault();
+    /* 绘制中接触面突然变大通常是手掌压上屏幕，该采样点不进入路径 */
+    if (isPalmTouch(e)) return;
     /* 快速滑动时补齐浏览器合并到同一帧中的全部触点，避免线条断裂 */
     var samples = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
     if (!samples || !samples.length) samples = [e];
-    samples.forEach(appendCurrentPoint);
+    samples.forEach(function (sample) { if (!isPalmTouch(sample)) appendCurrentPoint(sample); });
     appendCurrentPoint(e);
   }
 
   function onPointerUp(e) {
     if (!state.drawing || e.pointerId !== state.activePointerId) return;
     if (e.cancelable) e.preventDefault();
-    if (e.type === 'pointerup') appendCurrentPoint(e);
+    if (e.type === 'pointerup' && !isPalmTouch(e)) appendCurrentPoint(e);
     state.drawing = false;
 
     var pointerId = state.activePointerId;
+    var pointerType = state.activePointerType;
+    if (pointerType === 'pen') state.lastPenAt = Date.now();
     state.activePointerId = null;
+    state.activePointerType = null;
     try {
       if (state.prose.hasPointerCapture(pointerId)) state.prose.releasePointerCapture(pointerId);
     } catch (err) {}
+
+    /* 系统取消（如多指手势接管）时不保存半段残线 */
+    if (e.type === 'pointercancel') {
+      discardCurrentPath();
+      return;
+    }
 
     var tool = state.activeTool;
     var penDef = findPen(tool);
     var hlDef = findHighlighter(tool);
     var strokeDef = penDef || hlDef;
-    if (!strokeDef) { state.currentPath = null; return; }
+    if (!strokeDef) { discardCurrentPath(); return; }
 
-    /* 只有一个点的触碰视为误触，不保存 */
-    if (state.currentPoints.length < 2) {
-      if (state.currentPath) state.currentPath.remove();
-      state.currentPath = null;
-      state.currentPoints = [];
+    /* 单点触碰及触屏上的极短抖动均视为误触，不保存 */
+    if (state.currentPoints.length < 2 || (pointerType === 'touch' && isTinyTouchStroke())) {
+      discardCurrentPath();
       return;
     }
 
@@ -870,6 +919,8 @@
     state.activeTool = null;
     state.drawing = false;
     state.activePointerId = null;
+    state.activePointerType = null;
+    state.lastPenAt = 0;
     state.currentPath = null;
     state.currentPoints = [];
   }
