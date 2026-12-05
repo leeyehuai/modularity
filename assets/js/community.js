@@ -153,25 +153,6 @@
     usingRemote: false
   };
 
-  /* ---------------- 验证码（服务端签发，答案不下发） ----------------
-   * 从 Worker GET /api/captcha 拉 SVG 图 + X-Captcha-Id 响应头。
-   * 返回 { url, id }：url 直接塞进 <img src>，id 随注册/登录一起提交。 */
-  var captchaCache = { url: '', id: '' };
-  async function fetchCaptcha() {
-    if (!API_BASE) return null;
-    try {
-      var res = await fetch(API_BASE + '/api/captcha', { headers: {} });
-      var id = res.headers.get('X-Captcha-Id') || '';
-      var blob = await res.blob();
-      /* 旧的 objectURL 释放，防止内存堆积 */
-      if (captchaCache.url) URL.revokeObjectURL(captchaCache.url);
-      captchaCache = { url: URL.createObjectURL(blob), id: id };
-      return captchaCache;
-    } catch (e) {
-      return null;
-    }
-  }
-
   /* ---------------- 本地身份（降级 + 缓存） ---------------- */
   function getProfile() {
     if (state.name) return { name: state.name };
@@ -464,63 +445,40 @@
     }
   }
 
-  async function register(nickname, email, password, remember, captcha) {
-    var name = nickname || email.split('@')[0];
+  async function register(nickname, email, password, remember) {
+    var name = nickname || String(email || '').split('@')[0];
+    var accountKey = String(email || name).trim().toLowerCase();
 
-    /* 安全防御：用户已填验证码但 captchaId 为空，
-       此时若发请求必然被远端 400 拒绝，绝不能让它降级到本地注册放行 */
-    if (captcha && captcha.code && !captcha.id) {
-      throw new Error(t('c.errCaptchaNotReady'));
-    }
-
-    /* 核心修复：不再先 ping 探测，直接尝试发注册请求到 Worker。
-       只有请求真的网络失败（network-error / no-api）才降级到本地。 */
+    /* 直接请求 Worker；仅在真实网络故障时降级到本机账号。 */
     try {
       var body = { username: name, password: password };
-      /* 远端 Worker 强制验证码（captcha = { id, code }） */
-      if (captcha && captcha.id) {
-        body.captchaId = captcha.id;
-        body.captchaCode = captcha.code;
-      }
       var data = await api('/api/register', { method: 'POST', body: body });
-      /* 远端注册成功 → 顺手把本地账号表也写一份做离线兜底 */
-      try { await localRegister(email, password, name); } catch (e) {}
-      applySession(data.username, email, data.token, remember, data.role);
+      /* 远端注册成功 → 本地保留离线兜底账号。 */
+      try { await localRegister(accountKey, password, name); } catch (e) {}
+      applySession(data.username, accountKey, data.token, remember, data.role);
       return data;
     } catch (e) {
-      /* 只有「Worker 真的连不上」（no-api / network-error）才允许本地降级注册；
-         其余一切（昵称占用 / 验证码错 / 限流 / 业务拒绝）都抛给用户。 */
+      /* 昵称占用、限流等业务拒绝必须直接反馈，不能降级绕过。 */
       console.warn('[register] 远端调用失败，错误类型:', e && e.message, 'network标记:', e && e.network);
       if (!(e && (e.network || e.message === 'no-api'))) throw e;
-      /* 走到这里 = 远端真的不可达，允许本地降级 */
       console.warn('[register] 判定为网络错误，降级到本地注册');
     }
 
     /* 远端不可达：本地落库 */
-    await localRegister(email, password, name);
-    var hit = await localLogin(email, password);
+    await localRegister(accountKey, password, name);
+    var hit = await localLogin(accountKey, password);
     applySession(hit.nickname, hit.email, 'local-' + Date.now(), remember, 'user');
     return { username: state.name };
   }
 
-  async function login(account, password, remember, captcha) {
+  async function login(account, password, remember) {
     var acc = account.trim();
-
-    /* 安全防御：用户已填验证码但 captchaId 为空（图未加载好），
-       此时若发请求必然被远端 400 拒绝，绝不能让它降级到本地登录放行 */
-    if (captcha && captcha.code && !captcha.id) {
-      throw new Error(t('c.errCaptchaNotReady'));
-    }
 
     /* 核心修复：不再先 ping 探测（探测可能因浏览器插件/代理误报失败），
        直接尝试发登录请求到 Worker。
        只有请求真的网络失败（network-error / no-api）才降级到本地。 */
     try {
       var body = { username: acc, password: password };
-      if (captcha && captcha.id) {
-        body.captchaId = captcha.id;
-        body.captchaCode = captcha.code;
-      }
       var data = await api('/api/login', { method: 'POST', body: body });
       /* 远端登录成功 → 本地账号表同步一份（首次跨设备时可能本地没有） */
       try {
@@ -544,7 +502,7 @@
       return data;
     } catch (e) {
       /* 只有「Worker 真的连不上」（no-api / network-error）才允许降级到本地登录；
-         其余一切（验证码错 / 密码错 / 限流 / 业务拒绝）都抛给用户，绝不降级。 */
+         密码错误、限流及其他业务拒绝都直接反馈，绝不降级。 */
       console.warn('[login] 远端调用失败，错误类型:', e && e.message, 'network标记:', e && e.network);
       if (!(e && (e.network || e.message === 'no-api'))) throw e;
       /* 走到这里 = 远端真的不可达，允许本地降级 */
@@ -903,44 +861,17 @@
   /* ---------------- 编辑器弹窗（含登录/注册） ---------------- */
   var EMAIL_RE = /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/;
 
-  /* 验证码行模板：用 <img> 加载 Worker 签发的 SVG，答案不在前端出现 */
-  function captchaRowHtml() {
-    return '' +
-      '    <label class="ed-label">' + t('auth.captchaLabel') + ' <span class="ed-hint">' + t('auth.captchaHint') + '</span></label>' +
-      '    <div class="cap-row">' +
-      '      <input class="ed-input cap-input" id="auCap" inputmode="numeric" maxlength="4" placeholder="' + t('auth.captchaPlaceholder') + '" autocomplete="off">' +
-      '      <img class="cap-img" id="auCapImg" title="' + t('auth.captchaTitle') + '" alt="' + t('auth.captchaAlt') + '" style="width:100px;height:40px;border-radius:8px;cursor:pointer;background:rgba(111,135,245,.08)">' +
-      '    </div>';
-  }
-
   function openAuthModal(mode, onDone) {
     var mask = document.createElement('div');
     mask.className = 'ed-mask';
-    /* 当前验证码的签名 id（由 Worker 签发，随注册/登录一起提交） */
-    var captchaState = { id: '' };
-
-    /* 拉取验证码图并填充到 <img>，同时记下 captchaId */
-    async function refreshCaptcha() {
-      var img = mask.querySelector('#auCapImg');
-      var data = await fetchCaptcha();
-      if (data && img) {
-        img.src = data.url;
-        captchaState.id = data.id;
-      }
-    }
 
     function renderBody(innerMode, presetEmail) {
       if (innerMode === 'register') {
         return '' +
-          '    <label class="ed-label">' + t('auth.emailLabel') + '</label>' +
-          '    <input class="ed-input" id="auEmail" type="email" maxlength="64" placeholder="' + t('auth.emailPlaceholder') + '" autocomplete="email">' +
           '    <label class="ed-label">' + t('auth.nickLabel') + '</label>' +
-          '    <input class="ed-input" id="auNick" maxlength="24" placeholder="' + t('auth.nickPlaceholder') + '">' +
+          '    <input class="ed-input" id="auNick" maxlength="24" placeholder="' + t('auth.nickPlaceholder') + '" autocomplete="username">' +
           '    <label class="ed-label">' + t('auth.pwdLabel') + '</label>' +
           '    <input class="ed-input" id="auPwd" type="password" maxlength="64" placeholder="' + t('auth.pwdPlaceholder') + '" autocomplete="new-password">' +
-          '    <label class="ed-label">' + t('auth.pwd2Label') + '</label>' +
-          '    <input class="ed-input" id="auPwd2" type="password" maxlength="64" placeholder="' + t('auth.pwd2Placeholder') + '" autocomplete="new-password">' +
-          captchaRowHtml() +
           '    <label class="cap-check"><input type="checkbox" id="auRemember"> ' + t('auth.remember') + '</label>' +
           '    <div class="ed-save-state" id="auState"></div>';
       }
@@ -950,7 +881,6 @@
           '    <input class="ed-input" id="auAccount" maxlength="64" placeholder="' + t('auth.accountPlaceholder') + '" autocomplete="username" value="' + esc(presetEmail || '') + '">' +
           '    <label class="ed-label">' + t('auth.bindEmailLabel') + '</label>' +
           '    <input class="ed-input" id="auEmail" type="email" maxlength="64" placeholder="' + t('auth.bindEmailPlaceholder') + '" autocomplete="email">' +
-          captchaRowHtml() +
           '    <label class="ed-label">' + t('auth.newPwdLabel') + '</label>' +
           '    <input class="ed-input" id="auPwd" type="password" maxlength="64" placeholder="' + t('auth.pwdPlaceholder') + '" autocomplete="new-password">' +
           '    <label class="ed-label">' + t('auth.newPwd2Label') + '</label>' +
@@ -963,7 +893,6 @@
         '    <input class="ed-input" id="auAccount" maxlength="64" placeholder="' + t('auth.accountPlaceholder') + '" autocomplete="username" value="' + esc(presetEmail || '') + '">' +
         '    <label class="ed-label">' + t('auth.pwdLabel') + '</label>' +
         '    <input class="ed-input" id="auPwd" type="password" maxlength="64" placeholder="' + t('auth.pwdLoginPlaceholder') + '" autocomplete="current-password">' +
-        captchaRowHtml() +
         '    <label class="cap-check"><input type="checkbox" id="auRemember"' + (presetEmail ? ' checked' : '') + '> ' + t('auth.remember') + '</label>' +
         '    <div class="ed-save-state" id="auState"></div>' +
         '    <div class="auth-switch">' +
@@ -1000,7 +929,7 @@
       var backBtn = innerMode === 'login' ? $('#auCancel') : $('#auBackLogin');
       if (backBtn) backBtn.addEventListener('click', function () { render('login'); });
 
-      /* 登录页：跳转注册 / 忘记密码（切换模式时重新拉验证码图） */
+      /* 登录页：跳转注册 / 忘记密码 */
       if (innerMode === 'login') {
         var goReg = $('#auGoReg');
         if (goReg) goReg.addEventListener('click', function () { render('register'); });
@@ -1010,67 +939,44 @@
         $('#auOk').addEventListener('click', async function () {
           var account = $('#auAccount').value.trim();
           var pwd = $('#auPwd').value;
-          var cap = $('#auCap').value.trim();
           var stateI = $('#auState');
           if (!account) { stateI.textContent = t('auth.errAccount'); return; }
           if (!pwd) { stateI.textContent = t('auth.errPwd'); return; }
-          if (!cap) { stateI.textContent = t('auth.errCaptcha'); return; }
           stateI.textContent = t('auth.logging');
           try {
-            await login(account, pwd, $('#auRemember').checked, { id: captchaState.id, code: cap });
+            await login(account, pwd, $('#auRemember').checked);
             close();
             if (onDone) onDone(true);
           } catch (e) {
-            /* 验证码错/限流时自动刷新验证码图，方便用户重试 */
-            if (e && e.message && (e.message.indexOf('验证码') !== -1 || e.message.indexOf('频繁') !== -1)) {
-              refreshCaptcha();
-              $('#auCap').value = '';
-            }
             stateI.textContent = '⚠ ' + e.message;
           }
         });
       } else if (innerMode === 'register') {
-        var capImg = $('#auCapImg');
-        capImg.addEventListener('click', function () { refreshCaptcha(); });
         $('#auOk').addEventListener('click', async function () {
-          var email = $('#auEmail').value.trim();
           var nick = $('#auNick').value.trim();
           var pwd = $('#auPwd').value;
-          var pwd2 = $('#auPwd2').value;
-          var cap = $('#auCap').value.trim();
           var stateI = $('#auState');
-          if (!EMAIL_RE.test(email)) { stateI.textContent = t('auth.errEmail'); return; }
           if (nick.length < 2 || nick.length > 24) { stateI.textContent = t('auth.errNick'); return; }
           if (pwd.length < 6) { stateI.textContent = t('auth.errPwdShort'); return; }
-          if (pwd !== pwd2) { stateI.textContent = t('auth.errPwdMismatch'); return; }
-          if (!cap) { stateI.textContent = t('auth.errCaptcha'); return; }
           stateI.textContent = t('auth.registering');
           try {
-            await register(nick, email, pwd, $('#auRemember').checked, { id: captchaState.id, code: cap });
+            await register(nick, '', pwd, $('#auRemember').checked);
             close();
             if (onDone) onDone(true);
           } catch (e) {
-            if (e && e.message && (e.message.indexOf('验证码') !== -1 || e.message.indexOf('频繁') !== -1)) {
-              refreshCaptcha();
-              $('#auCap').value = '';
-            }
             stateI.textContent = '⚠ ' + e.message;
           }
         });
       } else {
         /* forgot */
-        var capImgF = $('#auCapImg');
-        capImgF.addEventListener('click', function () { refreshCaptcha(); });
         $('#auOk').addEventListener('click', async function () {
           var account = $('#auAccount').value.trim();
           var email = $('#auEmail').value.trim();
           var pwd = $('#auPwd').value;
           var pwd2 = $('#auPwd2').value;
-          var cap = $('#auCap').value.trim();
           var stateI = $('#auState');
           if (!account) { stateI.textContent = t('auth.errAccountFull'); return; }
           if (!EMAIL_RE.test(email)) { stateI.textContent = t('auth.errEmail'); return; }
-          if (cap !== captcha) { stateI.textContent = t('auth.captchaWrong'); return; }
           if (pwd.length < 6) { stateI.textContent = t('auth.errNewPwdShort'); return; }
           if (pwd !== pwd2) { stateI.textContent = t('auth.errPwdMismatch'); return; }
           stateI.textContent = t('auth.submitting');
@@ -1086,9 +992,6 @@
           }
         });
       }
-
-      /* 每次渲染完，拉一张新的服务端验证码图 */
-      refreshCaptcha();
     }
 
     function esc(s) {

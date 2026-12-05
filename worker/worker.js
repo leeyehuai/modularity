@@ -565,13 +565,12 @@ async function verifySession(token) {
 let SESSION_SECRET_PLACEHOLDER = '';
 
 /* =====================================================================
- * 防刷层：限流（IP 滑动窗口）+ 服务端验证码
+ * 防刷层：限流（IP 滑动窗口）
  * ---------------------------------------------------------------------
  * 为什么用内存而不是 KV：
  *   - Worker 是按数据中心就近执行的轻量进程，内存窗口在「单次
  *     暴力尝试」这个量级上已足够（同一台边缘节点的秒级请求会被
  *     精确拦截）；跨数据中心的分布式精确计数才需要 KV/DO。
- *   - 验证码用 HMAC 自签发，答案不下发到前端，无状态、零外部依赖。
  *   - 这样 wrangler deploy 即用，不需要去 Dashboard 建 KV namespace。
  * ===================================================================== */
 
@@ -581,8 +580,6 @@ const LIMITS = {
   authPerMin: 5,
   /* 发文等写接口：每分钟每 IP 最多 20 次 */
   writePerMin: 20,
-  /* 验证码获取：每小时每 IP 最多 30 次（防止刷验证码接口本身） */
-  captchaPerHour: 30,
   /* 评论：每分钟每 IP 最多 3 条；每天每 IP 最多 30 条（防灌水） */
   commentPerMin: 3,
   commentPerDay: 30,
@@ -1057,38 +1054,7 @@ async function kvDailyLimit(env, key, limit) {
   return { ok: true, retryAfter: 0, count: entry.count };
 }
 
-/* --------------------------- 服务端验证码 --------------------------- */
-
-/* 生成 4 位数字验证码。答案用 SESSION_SECRET 做 HMAC 签名，
- * 只把「签名后的 id」下发给前端；校验时重新算签名比对，
- * 攻击者拿不到明文答案，也无法伪造 id。 */
-async function issueCaptcha() {
-  const code = String(Math.floor(1000 + Math.random() * 9000));
-  /* id = 过期时间戳.答案（HMAC 签名防篡改） */
-  const expires = Math.floor(Date.now() / 1000) + 300; /* 5 分钟有效 */
-  const payload = `${expires}.${code}`;
-  const sig = await hmacSign(payload);
-  return { captchaId: `${payload}.${sig}`, code };
-}
-
-/* 校验 captchaId + 用户输入的答案。一次有效（用后即焚由调用方保证）。 */
-async function verifyCaptcha(captchaId, answer) {
-  if (!captchaId || !answer) return false;
-  const parts = String(captchaId).split('.');
-  if (parts.length !== 3) return false;
-  const [expiresStr, , sig] = parts;
-  const expires = Number(expiresStr);
-  if (!expires || Date.now() / 1000 > expires) return false; /* 过期 */
-  const expectedSig = await hmacSign(`${expiresStr}.${parts[1]}`);
-  /* 先验签名，再比答案 —— 用时间安全比较 */
-  if (expectedSig.length !== sig.length) return false;
-  let diff = 0;
-  for (let i = 0; i < sig.length; i++) diff |= sig.charCodeAt(i) ^ expectedSig.charCodeAt(i);
-  if (diff !== 0) return false;
-  /* 答案不区分大小写、去空格 */
-  return String(answer).trim() === parts[1];
-}
-
+/* --------------------------- 会话签名 --------------------------- */
 async function hmacSign(payload) {
   const enc = new TextEncoder();
   const secret = SESSION_SECRET_PLACEHOLDER || 'dev-secret';
@@ -1097,26 +1063,6 @@ async function hmacSign(payload) {
   /* url-safe base64 缩短 */
   return btoa(String.fromCharCode(...new Uint8Array(sig)))
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-/* 把验证码画成 SVG 图片（轻量、无外部依赖）。 */
-function captchaSvg(code) {
-  const chars = code.split('');
-  const colors = ['#5b6ee1', '#e15b6e', '#3ba776', '#c98a2b', '#7a5bd6'];
-  const y = 26;
-  const letters = chars.map((c, i) => {
-    const x = 14 + i * 22;
-    const rot = (Math.random() * 30 - 15).toFixed(1);
-    const color = colors[i % colors.length];
-    return `<text x="${x}" y="${y}" transform="rotate(${rot} ${x} ${y})" font-family="monospace" font-size="22" font-weight="700" fill="${color}">${c}</text>`;
-  }).join('');
-  /* 干扰线 */
-  const lines = Array.from({ length: 3 }, () => {
-    const x1 = Math.floor(Math.random() * 90), y1 = Math.floor(Math.random() * 36);
-    const x2 = Math.floor(Math.random() * 90), y2 = Math.floor(Math.random() * 36);
-    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="rgba(0,0,0,.15)" stroke-width="1"/>`;
-  }).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40"><rect width="100" height="40" fill="rgba(111,135,245,.08)" rx="6"/>${lines}${letters}</svg>`;
 }
 
 /* =====================================================================
@@ -1558,33 +1504,13 @@ export default {
         return json(CONFIG);
       }
 
-      /* ---- 验证码获取（公开接口，单独限流防刷） ---- */
-      if (path === '/api/captcha' && request.method === 'GET') {
-        const limit = rateLimit(`captcha:${ip}`, 3600 * 1000, LIMITS.captchaPerHour);
-        if (!limit.ok) return error(`获取验证码太频繁，请 ${limit.retryAfter} 秒后再试`, 429);
-        const { captchaId, code } = await issueCaptcha();
-        /* 返回 SVG 图片 + 把 captchaId 放在响应头，前端拿图时一并拿到 id */
-        return new Response(captchaSvg(code), {
-          headers: {
-            'Content-Type': 'image/svg+xml',
-            'X-Captcha-Id': captchaId,
-            ...corsHeaders(request),
-            'Access-Control-Expose-Headers': 'X-Captcha-Id',
-            'Cache-Control': 'no-store'
-          }
-        });
-      }
-
-      /* ---- 注册（限流 + 强制验证码） ---- */
+      /* ---- 注册（保留 IP 限流） ---- */
       if (path === '/api/register' && request.method === 'POST') {
         const limit = rateLimit(`auth:${ip}`, 60 * 1000, LIMITS.authPerMin);
         if (!limit.ok) return error(`操作太频繁，请 ${limit.retryAfter} 秒后再试`, 429);
 
         const body = await request.json();
-        const { username, password, captchaId, captchaCode } = body;
-        if (!(await verifyCaptcha(captchaId, captchaCode))) {
-          return error('验证码错误或已过期，请刷新后重试', 400);
-        }
+        const { username, password } = body;
         if (!username || !/^[\w\u4e00-\u9fa5]{2,24}$/.test(username)) {
           return error('昵称需为 2-24 位中英文/数字');
         }
@@ -1609,16 +1535,13 @@ export default {
         return json({ token: await signSession(username), username, role: isAdminUsername(env, username) ? 'admin' : 'user' });
       }
 
-      /* ---- 登录（限流 + 强制验证码，防暴力猜密码） ---- */
+      /* ---- 登录（保留 IP 限流，防暴力猜密码） ---- */
       if (path === '/api/login' && request.method === 'POST') {
         const limit = rateLimit(`auth:${ip}`, 60 * 1000, LIMITS.authPerMin);
         if (!limit.ok) return error(`操作太频繁，请 ${limit.retryAfter} 秒后再试`, 429);
 
         const body = await request.json();
-        const { username, password, captchaId, captchaCode } = body;
-        if (!(await verifyCaptcha(captchaId, captchaCode))) {
-          return error('验证码错误或已过期，请刷新后重试', 400);
-        }
+        const { username, password } = body;
         const users = await ghFetch(env, `/repos/${repo}/issues?state=all&labels=users&per_page=100`);
         const me = users.find(i => i.title === `user:${username}`);
         if (!me) return error('昵称或密码错误', 401);
