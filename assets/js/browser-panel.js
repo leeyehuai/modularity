@@ -11,7 +11,7 @@
   }
 
   var ENGINES = [
-    { key: 'google', name: 'Google', home: 'https://www.google.com/webhp?igu=1', search: function (q) { return 'https://www.google.com/search?igu=1&q=' + encodeURIComponent(q); } },
+    { key: 'edge', name: 'Edge', home: 'https://www.bing.com/', search: function (q) { return 'https://www.bing.com/search?q=' + encodeURIComponent(q); } },
     { key: 'sogou', nameKey: 'br.sogou', home: 'https://www.sogou.com/', search: function (q) { return 'https://www.sogou.com/web?query=' + encodeURIComponent(q); } }
   ];
 
