@@ -11,11 +11,13 @@
   }
 
   var ENGINES = [
-    { key: 'edge', name: 'Edge', home: 'https://www.bing.com/', search: function (q) { return 'https://www.bing.com/search?q=' + encodeURIComponent(q); } },
-    { key: 'sogou', nameKey: 'br.sogou', home: 'https://www.sogou.com/', search: function (q) { return 'https://www.sogou.com/web?query=' + encodeURIComponent(q); } }
+    { key: 'so360', nameKey: 'br.so360', home: 'https://www.so.com/', search: function (q) { return 'https://www.so.com/s?q=' + encodeURIComponent(q); } },
+    { key: 'sogou', nameKey: 'br.sogou', home: 'https://www.sogou.com/', search: function (q) { return 'https://www.sogou.com/web?query=' + encodeURIComponent(q); } },
+    { key: 'google', name: 'Google', home: 'https://www.google.com/webhp?igu=1', search: function (q) { return 'https://www.google.com/search?igu=1&q=' + encodeURIComponent(q); } }
   ];
 
-  var LS_ENGINE = 'fn-browser-engine';
+  /* 默认服务调整后使用新偏好键，避免继续继承旧的默认设置。 */
+  var LS_ENGINE = 'fn-browser-engine-v2';
   var popup = null;
 
   function getEngine() {

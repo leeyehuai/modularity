@@ -793,6 +793,7 @@
       'br.fail': '加载失败，请检查网络后重试。',
       'br.openExt': '在新窗口打开',
       'br.sogou': '搜狗',
+      'br.so360': '360 搜索',
 
       /* 翻译面板 */
       'tr.title': 'AI 在线翻译',
@@ -1928,6 +1929,7 @@
       'br.fail': 'Failed to load. Check your network and try again.',
       'br.openExt': 'Open in a new window',
       'br.sogou': 'Sogou',
+      'br.so360': '360 Search',
 
       /* Translator */
       'tr.title': 'AI Translator',
