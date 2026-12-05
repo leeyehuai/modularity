@@ -9,7 +9,7 @@ window.FNViews = (function () {
   'use strict';
   var LS_KEY = 'fn-views';
   var SESSION_KEY = 'fn-views-session';
-  var API_BASE = window.FN_API_BASE || 'https://notes-api.3229573185.workers.dev';
+  var API_BASE = window.FN_API_BASE || 'https://api.lidudu.ccwu.cc';
   var _cache = null;        // 当前内存中的完整计数
   var _remoteSynced = false; // 是否已完成一次 Worker 拉取
   var _syncTimer = null;

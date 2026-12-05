@@ -14,7 +14,7 @@
     return window.FNI18N ? window.FNI18N.t(key, params) : key;
   }
 
-  var API_BASE = 'https://notes-api.3229573185.workers.dev';
+  var API_BASE = 'https://api.lidudu.ccwu.cc';
 
   /* 语言表：code 给接口用，nameKey 给下拉菜单用 */
   var LANGS = [

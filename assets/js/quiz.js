@@ -296,7 +296,7 @@
   }
 
   /* Worker 判卷：失败时静默降级到本地判卷 */
-  var API_BASE = window.FN_API_BASE || 'https://notes-api.3229573185.workers.dev';
+  var API_BASE = window.FN_API_BASE || 'https://api.lidudu.ccwu.cc';
   function gradeViaWorker(payload) {
     var url = API_BASE.replace(/\/$/, '');
     if (!window.fetch) return Promise.resolve(null);
