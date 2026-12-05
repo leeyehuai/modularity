@@ -1731,6 +1731,70 @@ export default {
         return json({ ok: true, merged });
       }
 
+      /* ---- 通用用户状态（打卡 / 通知 / 回收站 / 点赞 / 批注 / 每关词数） ----
+         存为 kvState:{ "<key>": {v:<值>, t:<时间戳>} }
+         按 key 的时间戳做“新者胜”，保证多设备合并时谁后改谁生效。 */
+      const KV_BASE_KEYS = ['fn-progress-days', 'fn-notify', 'fn-trash', 'fn-feed-likes', 'fn-vocab-prefs', 'fn-vocab-familiar', 'fn-temp'];
+      function sanitizeKvState(obj) {
+        const out = {};
+        if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return out;
+        for (const key of Object.keys(obj)) {
+          const base = KV_BASE_KEYS.indexOf(key) !== -1;
+          const anno = key.indexOf('fn-anno:') === 0 && key.length <= 140;
+          if (!base && !anno) continue;
+          const item = obj[key];
+          if (!item || typeof item !== 'object') continue;
+          if (item.v === undefined || item.v === null) continue;
+          let serialized;
+          try { serialized = JSON.stringify(item.v); } catch (e) { continue; }
+          if (serialized.length > 9000) continue;
+          out[key] = { v: item.v, t: Math.max(0, Math.floor(Number(item.t) || 0)) };
+        }
+        return out;
+      }
+      function pruneKvState(state) {
+        const keys = Object.keys(state);
+        let total = JSON.stringify(state).length;
+        /* GitHub issue body 上限 65536 字符，这里给 kvState 留 25000 */
+        if (total <= 25000) return state;
+        keys.sort((a, b) => (state[a].t || 0) - (state[b].t || 0));
+        for (const k of keys) {
+          if (total <= 25000) break;
+          delete state[k];
+          total = JSON.stringify(state).length;
+        }
+        return state;
+      }
+
+      /* GET /api/me/kv-state —— 只返回当前登录用户自己的状态 */
+      if (path === '/api/me/kv-state' && request.method === 'GET') {
+        if (!currentUser) return error('需要登录', 401);
+        const r = await loadUserState(currentUser, 'kv-state-r');
+        if (r.err) return error(r.err, r.status);
+        const state = sanitizeKvState(extractLine(r.me.body, 'kvState') || {});
+        return json({ keys: state });
+      }
+      /* PUT /api/me/kv-state —— 按 key 时间戳合并，前端只推自己改过的键 */
+      if (path === '/api/me/kv-state' && request.method === 'PUT') {
+        if (!currentUser) return error('需要登录', 401);
+        const r = await loadUserState(currentUser, 'kv-state-w');
+        if (r.err) return error(r.err, r.status);
+        const raw = await request.json();
+        if (!raw || typeof raw !== 'object') return error('请求体必须是对象', 400);
+        if (JSON.stringify(raw).length > 80000) return error('同步数据过大', 413);
+        const incoming = sanitizeKvState(raw.keys || raw);
+        const merged = sanitizeKvState(extractLine(r.me.body, 'kvState') || {});
+        for (const k of Object.keys(incoming)) {
+          if (!merged[k] || incoming[k].t > merged[k].t) merged[k] = incoming[k];
+        }
+        pruneKvState(merged);
+        const newBody = upsertLine(r.me.body, 'kvState', merged);
+        await ghFetch(env, `/repos/${repo}/issues/${r.me.number}`, {
+          method: 'PATCH', body: JSON.stringify({ body: newBody.trim() })
+        });
+        return json({ ok: true, keys: merged });
+      }
+
       /* ---- 背单词闯关进度 ---- */
       const VOCAB_DECKS = ['cet4', 'cet6', 'kaoyan'];
       function sanitizeVocabState(obj) {

@@ -7,6 +7,7 @@
   'use strict';
 
   var SPLASH_KEY = 'fn-splash-shown';
+  var embedded = /[?&]embed=1/.test(location.search);
 
   function alreadyShown() {
     try { return sessionStorage.getItem(SPLASH_KEY) === '1'; }
@@ -18,6 +19,11 @@
   function removeSplashSilently() {
     var el = document.getElementById('splash');
     if (el && el.parentNode) el.parentNode.removeChild(el);
+  }
+
+  if (embedded) {
+    removeSplashSilently();
+    return;
   }
 
   if (alreadyShown() || /[?&]from=auth/.test(location.search) || /[?&]guest=1/.test(location.search)) {
@@ -47,11 +53,17 @@
     timers.forEach(function (id) { clearTimeout(id); });
     timers.length = 0;
     markShown();
-    splash.classList.add(skipped ? 'splash-skip-out' : 'splash-out');
+    if (skipped) {
+      if (splash.parentNode) splash.parentNode.removeChild(splash);
+      return;
+    }
+    splash.classList.add('splash-out');
     setTimeout(function () {
       if (splash.parentNode) splash.parentNode.removeChild(splash);
-    }, skipped ? 240 : 500);
+    }, 500);
   }
+
+  window.FNSplashDismiss = function () { dismiss(true); };
 
   /* 跳过按钮：不想看动画、或动画卡住时点击即可立刻进入 */
   var skipBtn = document.getElementById('splashSkip');

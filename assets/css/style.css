@@ -2874,6 +2874,111 @@ html[data-theme="dark"] .atp-input {
   #brBack, #brForward, #brReload, #brNew, #brClose { order: 1; }
 }
 
+/* ============ 双模式分屏 ============ */
+html[data-embed="1"] #splitBtn,
+#splitBtn[hidden] { display: none !important; }
+#splitBtn[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+
+.split-root {
+  position: fixed; inset: 0; z-index: 5000;
+  display: flex; flex-direction: column;
+  min-width: 0; min-height: 0;
+  background: var(--bg); color: var(--text);
+}
+.split-topbar {
+  height: 52px; flex: 0 0 52px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-elev);
+}
+.split-topbar strong { font-size: 14px; letter-spacing: .02em; }
+.split-exit {
+  height: 32px; padding: 0 13px;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: var(--bg-soft); color: var(--text-2);
+  font: inherit; font-size: 13px; line-height: 1; cursor: pointer;
+}
+.split-exit:hover { color: var(--accent); border-color: var(--accent); }
+.split-workspace {
+  flex: 1; min-width: 0; min-height: 0;
+  display: flex; align-items: stretch; overflow: hidden;
+}
+.split-panel {
+  min-width: 0; min-height: 0;
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--bg);
+}
+.split-panel-bar {
+  min-height: 46px; flex: 0 0 auto;
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-soft);
+}
+.split-mode { display: flex; flex: 0 0 auto; gap: 3px; }
+.split-mode button,
+.split-nav-btn,
+.split-panel-close {
+  height: 30px; border: 1px solid var(--line); border-radius: 7px;
+  background: var(--bg-elev); color: var(--text-2);
+  font: inherit; font-size: 12px; line-height: 1; cursor: pointer;
+}
+.split-mode button { min-width: 42px; padding: 0 9px; }
+.split-mode button.on { color: #fff; background: var(--accent); border-color: var(--accent); }
+.split-mode button:not(.on):hover,
+.split-nav-btn:hover,
+.split-panel-close:hover { color: var(--accent); border-color: var(--accent); }
+.split-site-controls { display: flex; flex: 0 0 auto; gap: 3px; }
+.split-site-controls[hidden] { display: none; }
+.split-nav-btn { width: 30px; padding: 0; font-size: 16px; }
+.split-panel-title {
+  flex: 1; min-width: 0; overflow: hidden;
+  color: var(--muted); font-size: 12px;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.split-panel-close { width: 30px; flex: 0 0 30px; padding: 0; font-size: 19px; }
+.split-panel-close:hover { color: var(--danger); border-color: var(--danger); }
+.split-panel-body { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.split-site-frame {
+  display: block; width: 100%; height: 100%; border: 0;
+  background: var(--bg);
+}
+.split-divider {
+  position: relative; flex: 0 0 8px; align-self: stretch;
+  padding: 0; border: 0; background: var(--bg-soft);
+  cursor: col-resize; touch-action: none; outline: none;
+}
+.split-divider::after {
+  content: ''; position: absolute; inset: 0 3px;
+  background: var(--line); transition: background .15s;
+}
+.split-divider:hover::after,
+.split-divider:focus-visible::after,
+.split-dragging .split-divider::after { background: var(--accent); }
+.split-divider:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
+.split-divider[hidden] { display: none; }
+.split-workspace.single .split-panel { flex: 1 1 auto !important; }
+.split-dragging { cursor: col-resize; user-select: none; }
+.split-dragging iframe { pointer-events: none; }
+
+.split-panel-body .br-embedded {
+  width: 100%; height: 100%; box-shadow: none;
+}
+.split-panel-body .br-bar { padding: 6px; gap: 4px; }
+.split-panel-body .br-form { min-width: 160px; }
+.split-panel-body .br-eng { padding: 0 9px; }
+.split-panel-body .br-stage { min-height: 0; }
+
+@media (max-width: 1279px) {
+  .split-panel-title { display: none; }
+  .split-panel-body .br-engines { order: 2; }
+  .split-panel-body .br-form { order: 3; flex-basis: 100%; min-width: 0; }
+}
+@media (max-width: 1023px) {
+  #splitBtn { display: none !important; }
+}
+
 /* ============ AI 翻译弹窗 ============ */
 .tr-modal { width: min(620px, 100%); }
 .tr-lang-row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }

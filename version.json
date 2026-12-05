@@ -1,9 +1,9 @@
 {
-  "version": "v0.0.221-ca99903",
-  "shortHash": "ca99903",
-  "buildAt": "2026-12-04T13:40:52.439Z",
+  "version": "v0.0.222-24c5ff7",
+  "shortHash": "24c5ff7",
+  "buildAt": "2026-12-04T13:54:29.484Z",
   "files": {
-    "index.html": 13760,
+    "index.html": 15699,
     "auth.html": 14232,
     "admin.html": 1877,
     "assets/css/style.css": 189860,

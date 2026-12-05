@@ -17,6 +17,43 @@
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"Blog","name":"模块学习 MODULARITY","url":"https://leeyehuai.github.io/modularity/","description":"电气考研（电力系统/电力电子）、考研英语、考研数学、前端工程（CSS/JS/TS）与嵌入式开发的深度笔记、真题解析与AI辅助学习。"}
 </script>
+<script>
+/* 封面应急控制必须在所有外部资源之前注册，避免慢网时按钮可见却无法点击。 */
+(function () {
+  var embedded = /[?&]embed=1/.test(location.search);
+  if (embedded) {
+    document.documentElement.setAttribute('data-embed', '1');
+    document.documentElement.setAttribute('data-skip-splash', '1');
+  } else {
+    try {
+      var fromAuth = /[?&]from=auth/.test(location.search);
+      var guest = /[?&]guest=1/.test(location.search);
+      if (sessionStorage.getItem('fn-splash-shown') === '1' || fromAuth || guest) {
+        document.documentElement.setAttribute('data-skip-splash', '1');
+        document.documentElement.setAttribute('data-soft-enter', '1');
+        sessionStorage.setItem('fn-splash-shown', '1');
+      }
+    } catch (e) {}
+  }
+
+  document.addEventListener('click', function (event) {
+    var target = event.target;
+    var skip = target && target.closest ? target.closest('#splashSkip') : null;
+    if (!skip) return;
+    event.preventDefault();
+    if (window.FNSplashDismiss) {
+      window.FNSplashDismiss();
+      return;
+    }
+    document.documentElement.setAttribute('data-skip-splash', '1');
+    if (!embedded) {
+      try { sessionStorage.setItem('fn-splash-shown', '1'); } catch (e) {}
+    }
+    var splash = document.getElementById('splash');
+    if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
+  }, true);
+})();
+</script>
 <link rel="stylesheet" href="assets/css/style.css?v=v0_0_221-ca99903">
 <link rel="stylesheet" href="assets/css/splash.css?v=v0_0_221-ca99903">
 <!-- highlight.js：代码语法高亮增强（自研 highlight.js 仍作为兜底） -->
@@ -25,23 +62,6 @@
 <!-- KaTeX：数学公式渲染 -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"
   integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
-<script>
-/* 封面只在浏览器会话内播一次：
-   - sessionStorage 有 fn-splash-shown 标 → 已播过，CSS 直接隐藏封面
-   - ?from=auth（登录成功跳回）→ 已播过，直接进主界面
-   - ?guest=1（只读模式）→ 已播过，直接进主界面 */
-(function () {
-  try {
-    var fromAuth = /[?&]from=auth/.test(location.search);
-    var guest = /[?&]guest=1/.test(location.search);
-    if (sessionStorage.getItem('fn-splash-shown') === '1' || fromAuth || guest) {
-      document.documentElement.setAttribute('data-skip-splash', '1');
-      document.documentElement.setAttribute('data-soft-enter', '1');
-      sessionStorage.setItem('fn-splash-shown', '1');
-    }
-  } catch (e) {}
-})();
-</script>
 </head>
 <body>
 <!-- 启动封面：SVG/CSS 方块拼合动画（秒开，≈2KB） -->
@@ -94,6 +114,9 @@
       </button>
       <button class="icon-btn" id="browserBtn" aria-label="内置浏览器搜索" data-i18n-aria="topbar.browser" data-i18n-title="topbar.browserTitle" title="网页内打开浏览器搜索">
         <i data-lucide="globe"></i>
+      </button>
+      <button class="icon-btn" id="splitBtn" type="button" aria-label="双屏分屏" data-i18n-aria="split.toggle" data-i18n-title="split.toggleTitle" title="开启双屏分屏" aria-pressed="false">
+        <i data-lucide="columns-2"></i>
       </button>
       <button class="icon-btn" id="transBtn" aria-label="AI 在线翻译" data-i18n-aria="topbar.translator" data-i18n-title="topbar.translatorTitle" title="中英法俄日韩互译">
         <i data-lucide="languages"></i>
@@ -198,6 +221,7 @@
 <script src="assets/js/feed.js?v=v0_0_221-ca99903"></script>
 <script src="assets/js/resources.js?v=v0_0_221-ca99903"></script>
 <script src="assets/js/app.js?v=v0_0_221-ca99903"></script>
+<script src="assets/js/split-view.js?v=v0_0_221-ca99903"></script>
 <script src="assets/js/splash.js?v=v0_0_221-ca99903"></script>
 <script>/* Lucide：全站统一替换 <i data-lucide=""> 为 SVG 图标 */
   if (window.lucide) lucide.createIcons();
