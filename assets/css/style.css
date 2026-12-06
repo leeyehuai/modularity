@@ -5823,6 +5823,36 @@ a.vlevel:hover { border-color: var(--accent); color: var(--accent); text-decorat
   margin-top: 14px; border: 1px solid var(--line-soft); border-radius: 14px;
   overflow: hidden; background: var(--bg-elev);
 }
+.vo-az-index { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
+.vo-az-key {
+  min-width: 0; height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--bg-elev); color: var(--text-2); font-family: var(--mono); font-size: 12px;
+  cursor: pointer; transition: var(--trans-fast);
+}
+.vo-az-key:hover:not(:disabled), .vo-az-key.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.vo-az-key:disabled { opacity: .3; cursor: not-allowed; }
+.vo-az-list {
+  display: flex; flex-direction: column; gap: 10px; margin-top: 12px;
+  border: none; border-radius: 0; overflow: visible; background: transparent;
+}
+.vo-az-group {
+  border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden;
+  background: var(--bg-elev); scroll-margin-top: 90px;
+}
+.vo-az-toggle {
+  width: 100%; min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+  border: none; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.vo-az-toggle:hover { background: var(--bg-soft); }
+.vo-az-letter { min-width: 28px; font-family: var(--mono); font-size: 21px; font-weight: 700; color: var(--accent); }
+.vo-az-count { font-size: 12px; color: var(--muted); }
+.vo-az-action { margin-left: auto; font-size: 12px; color: var(--text-2); }
+.vo-az-toggle svg { width: 16px; height: 16px; color: var(--muted); }
+.vo-az-words { border-top: 1px solid var(--line-soft); }
+.vo-az-words[hidden] { display: none; }
+.vo-az-list > .vo-loading, .vo-az-list > .vo-empty {
+  border: 1px solid var(--line-soft); border-radius: 12px; background: var(--bg-elev);
+}
 .vo-row {
   display: flex; align-items: center; gap: 14px;
   padding: 12px 16px; border-bottom: 1px solid var(--line-soft);
@@ -5862,6 +5892,10 @@ a.vlevel:hover { border-color: var(--accent); color: var(--accent); text-decorat
 .vo-pager button:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 760px) {
   .vo-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vo-az-index { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+  .vo-az-key { height: 32px; }
+  .vo-az-toggle { min-height: 48px; padding: 9px 12px; gap: 9px; }
+  .vo-az-action { display: none; }
   .vo-search { flex-basis: 100%; order: -1; }
   .vo-row { flex-wrap: wrap; gap: 7px 10px; padding: 12px; }
   .vo-idx { display: none; }

@@ -515,7 +515,7 @@
     }).join('');
 
     view.innerHTML = '<div class="vocab-page">' +
-      '<a class="vocab-back" href="' + hashOf('') + '">← ' + t('vocab.backDecks') + '</a>' +
+      '<a class="vocab-back" aria-keyshortcuts="Escape" href="' + hashOf('') + '">← ' + t('vocab.backDecks') + '</a>' +
       '<header class="vocab-head vd-head">' +
       '<h1>' + esc(t(deck.nameKey)) + '</h1>' +
       '<p>' + esc(t(deck.descKey)) + ' · ' + t('vocab.wordCount', { n: deck.wordCount }) + '</p>' +
@@ -555,7 +555,7 @@
   }
 
   /* ---------------- 单词词库总览 ---------------- */
-  var OV_PAGE_SIZE = 100;
+  var OV_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
   var OV_STATUS = {
     all: 'vocab.filterAll',
     learned: 'vocab.statusLearned',
@@ -601,7 +601,8 @@
 
   function renderOverview(view, deckId) {
     var deck = findDeck(deckId) || DECKS[0];
-    var state = overviewState[deck.id] || (overviewState[deck.id] = { status: 'all', q: '', page: 1 });
+    var state = overviewState[deck.id] || (overviewState[deck.id] = { status: 'all', q: '', open: {} });
+    if (!state.open || typeof state.open !== 'object') state.open = {};
     var words = overviewCache[deck.id] || null;
     var famList = familiarList(deck.id);
     var famSet = {};
@@ -614,7 +615,7 @@
     }).join('');
 
     view.innerHTML = '<div class="vocab-page vo-page">' +
-      '<a class="vocab-back" href="' + hashOf('') + '">← ' + t('vocab.backDecks') + '</a>' +
+      '<a class="vocab-back" aria-keyshortcuts="Escape" href="' + hashOf('') + '">← ' + t('vocab.backDecks') + '</a>' +
       '<header class="vocab-head vo-head">' +
       '<h1><i data-lucide="layers"></i>' + t('vocab.overview') + '</h1>' +
       '<p>' + t('vocab.overviewDesc') + '</p>' +
@@ -627,7 +628,8 @@
       '</label>' +
       '<div class="vo-filters" id="voFilters"></div>' +
       '</div>' +
-      '<div class="vo-list" id="voList"></div>' +
+      '<div class="vo-az-index" id="voAzIndex" role="group" aria-label="' + esc(t('vocab.azIndexLabel')) + '"></div>' +
+      '<div class="vo-list vo-az-list" id="voList"></div>' +
       '<div class="vo-pager" id="voPager"></div>' +
       '</div>';
 
@@ -637,6 +639,7 @@
 
     var statsEl = view.querySelector('#voStats');
     var filtersEl = view.querySelector('#voFilters');
+    var azIndexEl = view.querySelector('#voAzIndex');
     var listEl = view.querySelector('#voList');
     var pagerEl = view.querySelector('#voPager');
 
@@ -675,6 +678,39 @@
       return out;
     }
 
+    function letterOf(word) {
+      var ch = String(word || '').trim().charAt(0).toUpperCase();
+      return /^[A-Z]$/.test(ch) ? ch : '#';
+    }
+    function grouped(rows) {
+      var map = {};
+      rows.forEach(function (row) {
+        var letter = letterOf(row.w.w);
+        (map[letter] || (map[letter] = [])).push(row);
+      });
+      return Object.keys(map).sort(function (a, b) {
+        if (a === '#') return 1;
+        if (b === '#') return -1;
+        return a.localeCompare(b);
+      }).map(function (letter) {
+        map[letter].sort(function (a, b) {
+          return String(a.w.w).toLowerCase().localeCompare(String(b.w.w).toLowerCase(), 'en');
+        });
+        return { letter: letter, rows: map[letter] };
+      });
+    }
+    function wordRow(row) {
+      return '<div class="vo-row">' +
+        '<span class="vo-idx">' + (row.i + 1) + '</span>' +
+        '<span class="vo-main">' +
+        '<span class="vo-word">' + esc(row.w.w) + '</span>' +
+        (row.w.p ? '<span class="vo-phon">/' + esc(row.w.p) + '/</span>' : '') +
+        '<span class="vo-meaning">' + esc(row.w.m) + '</span>' +
+        '</span>' +
+        '<span class="vo-badge ' + row.st + '">' + t(OV_STATUS[row.st]) + '</span>' +
+        '</div>';
+    }
+
     function paint() {
       var c = counts();
       statsEl.innerHTML = ['all', 'learned', 'familiar', 'new'].map(function (key) {
@@ -689,6 +725,7 @@
       }).join('');
 
       if (!words) {
+        azIndexEl.innerHTML = '';
         listEl.innerHTML = '<div class="vo-loading"><span class="vo-spinner"></span>' +
           '<p>' + t('vocab.loadingWords') + '</p><em id="voProg">0 / 0</em></div>';
         pagerEl.innerHTML = '';
@@ -696,40 +733,43 @@
       }
 
       var arr = filtered();
-      var pages = Math.max(1, Math.ceil(arr.length / OV_PAGE_SIZE));
-      if (state.page > pages) state.page = pages;
-      if (state.page < 1) state.page = 1;
+      var groups = grouped(arr);
+      var byLetter = {};
+      groups.forEach(function (g) { byLetter[g.letter] = g; });
+      var indexLetters = OV_LETTERS.concat(byLetter['#'] ? ['#'] : []);
+      azIndexEl.innerHTML = indexLetters.map(function (letter) {
+        var group = byLetter[letter];
+        var open = !!(group && state.open[letter]);
+        return '<button type="button" class="vo-az-key' + (open ? ' on' : '') + '" data-vo-letter="' + letter + '"' +
+          (group ? '' : ' disabled') + ' aria-expanded="' + open + '" aria-controls="vo-group-' + letter + '"' +
+          ' title="' + esc(t(open ? 'vocab.collapse' : 'vocab.expand')) + '">' + letter + '</button>';
+      }).join('');
 
-      if (!arr.length) {
+      if (!groups.length) {
         listEl.innerHTML = '<div class="vo-empty">' + t('vocab.noWords') + '</div>';
-        pagerEl.innerHTML = '';
+        pagerEl.innerHTML = '<span>' + t('vocab.totalCount', { n: 0 }) + '</span>';
         return;
       }
 
-      var start = (state.page - 1) * OV_PAGE_SIZE;
-      listEl.innerHTML = arr.slice(start, start + OV_PAGE_SIZE).map(function (row) {
-        return '<div class="vo-row">' +
-          '<span class="vo-idx">' + (row.i + 1) + '</span>' +
-          '<span class="vo-main">' +
-          '<span class="vo-word">' + esc(row.w.w) + '</span>' +
-          (row.w.p ? '<span class="vo-phon">/' + esc(row.w.p) + '/</span>' : '') +
-          '<span class="vo-meaning">' + esc(row.w.m) + '</span>' +
-          '</span>' +
-          '<span class="vo-badge ' + row.st + '">' + t(OV_STATUS[row.st]) + '</span>' +
-          '</div>';
+      listEl.innerHTML = groups.map(function (group) {
+        var letter = group.letter;
+        var open = !!state.open[letter];
+        return '<section class="vo-az-group" data-vo-section="' + letter + '">' +
+          '<button type="button" class="vo-az-toggle" data-vo-letter="' + letter + '" aria-expanded="' + open + '" aria-controls="vo-group-' + letter + '">' +
+          '<span class="vo-az-letter">' + letter + '</span>' +
+          '<span class="vo-az-count">' + t('vocab.wordCount', { n: group.rows.length }) + '</span>' +
+          '<span class="vo-az-action">' + t(open ? 'vocab.collapse' : 'vocab.expand') + '</span>' +
+          '<i data-lucide="' + (open ? 'chevron-up' : 'chevron-down') + '"></i></button>' +
+          '<div class="vo-az-words" id="vo-group-' + letter + '"' + (open ? '' : ' hidden') + '>' +
+          (open ? group.rows.map(wordRow).join('') : '') +
+          '</div></section>';
       }).join('');
-
-      pagerEl.innerHTML = '<span>' + t('vocab.pageOf', { n: state.page, m: pages }) +
-        ' · ' + t('vocab.totalCount', { n: arr.length }) + '</span>' +
-        '<span class="vo-pager-btns">' +
-        '<button type="button" data-vo-page="' + (state.page - 1) + '"' + (state.page <= 1 ? ' disabled' : '') + '>' + t('vocab.prevPage') + '</button>' +
-        '<button type="button" data-vo-page="' + (state.page + 1) + '"' + (state.page >= pages ? ' disabled' : '') + '>' + t('vocab.nextPage') + '</button>' +
-        '</span>';
+      pagerEl.innerHTML = '<span>' + t('vocab.totalCount', { n: arr.length }) + ' · ' + t('vocab.azHint') + '</span>';
+      renderIcons(view);
     }
 
     function setStatus(key) {
       state.status = key;
-      state.page = 1;
       paint();
     }
 
@@ -741,13 +781,20 @@
       var btn = e.target.closest('[data-vo-status]');
       if (btn) setStatus(btn.getAttribute('data-vo-status'));
     });
-    pagerEl.addEventListener('click', function (e) {
-      var btn = e.target.closest('[data-vo-page]');
+    function onLetterClick(e) {
+      var btn = e.target.closest('[data-vo-letter]');
       if (!btn || btn.disabled) return;
-      state.page = Math.max(1, parseInt(btn.getAttribute('data-vo-page'), 10) || 1);
+      var letter = btn.getAttribute('data-vo-letter');
+      state.open[letter] = !state.open[letter];
+      var opening = !!state.open[letter];
       paint();
-      if (window.scrollTo) window.scrollTo(0, 0);
-    });
+      if (opening) {
+        var section = listEl.querySelector('[data-vo-section="' + letter + '"]');
+        if (section && typeof section.scrollIntoView === 'function') section.scrollIntoView({ block: 'start' });
+      }
+    }
+    azIndexEl.addEventListener('click', onLetterClick);
+    listEl.addEventListener('click', onLetterClick);
 
     var search = view.querySelector('#voSearch');
     var timer = null;
@@ -755,7 +802,6 @@
       if (timer) clearTimeout(timer);
       timer = setTimeout(function () {
         state.q = search.value;
-        state.page = 1;
         paint();
       }, 160);
     });
@@ -1061,7 +1107,7 @@
     var pct = Math.round((quiz.idx + (quiz.revealed ? 1 : 0)) * 100 / totalQ);
 
     view.innerHTML = '<div class="vocab-page vq-page">' +
-      '<a class="vocab-back" href="' + hashOf('/' + quiz.deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
+      '<a class="vocab-back" aria-keyshortcuts="Escape" href="' + hashOf('/' + quiz.deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
       '<div class="vq-top">' +
       '<span class="vq-level">' + t('vocab.levelTitle', { n: quiz.level }) +
       (quiz.pass > 1 ? ' · ' + t('vocab.wrongRetry') : '') + '</span>' +
@@ -1184,7 +1230,7 @@
     }
 
     view.innerHTML = '<div class="vocab-page vq-page">' +
-      '<a class="vocab-back" href="' + hashOf('/' + quiz.deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
+      '<a class="vocab-back" aria-keyshortcuts="Escape" href="' + hashOf('/' + quiz.deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
       '<div class="vq-top">' +
       '<span class="vq-level">' + t('vocab.levelTitle', { n: quiz.level }) + ' · ' + t('vocab.spellShort') + '</span>' +
       '<span class="vq-count">' + t('vocab.spellProgress', { i: quiz.spellIdx + 1, n: total }) + '</span>' +
@@ -1256,7 +1302,7 @@
     if (quiz.spellWrong.length === 0) { renderResult(view); return; }
     var n = quiz.spellWrong.length;
     view.innerHTML = '<div class="vocab-page vq-page vq-result">' +
-      '<a class="vocab-back" href="' + hashOf('/' + quiz.deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
+      '<a class="vocab-back" aria-keyshortcuts="Escape" href="' + hashOf('/' + quiz.deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
       '<div class="vq-result-card vq-retry-card">' +
       '<div class="vq-retry-icon"><i data-lucide="spell-check"></i></div>' +
       '<h2>' + t('vocab.spellRetryTitle', { n: n }) + '</h2>' +
@@ -1281,7 +1327,7 @@
   function renderInterlude(view) {
     var n = quiz.passWrong.length;
     view.innerHTML = '<div class="vocab-page vq-page vq-result">' +
-      '<a class="vocab-back" href="' + hashOf('/' + quiz.deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
+      '<a class="vocab-back" aria-keyshortcuts="Escape" href="' + hashOf('/' + quiz.deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
       '<div class="vq-result-card vq-retry-card">' +
       '<div class="vq-retry-icon"><i data-lucide="rotate-ccw"></i></div>' +
       '<h2>' + t('vocab.retryTitle', { n: n }) + '</h2>' +
@@ -1322,7 +1368,7 @@
 
     var hasNext = level < total;
     view.innerHTML = '<div class="vocab-page vq-page vq-result">' +
-      '<a class="vocab-back" href="' + hashOf('/' + deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
+      '<a class="vocab-back" aria-keyshortcuts="Escape" href="' + hashOf('/' + deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
       '<div class="vq-result-card">' +
       '<div class="vq-result-stars">' + starText(stars) + '</div>' +
       '<h2>' + t('vocab.passed') + '</h2>' +
@@ -1363,7 +1409,7 @@
     var p = deckProgress(deck);
     var completed = Math.floor(p.mastered / size);
     if (level > completed + 1) {
-      view.innerHTML = '<div class="vocab-page"><a class="vocab-back" href="' + hashOf('/' + deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
+      view.innerHTML = '<div class="vocab-page"><a class="vocab-back" aria-keyshortcuts="Escape" href="' + hashOf('/' + deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
         '<div class="vocab-tip"><i data-lucide="lock"></i><span>' + t('vocab.lockedHint') + '</span></div></div>';
       renderIcons(view);
       return;
@@ -1390,7 +1436,7 @@
       renderQuestion(view);
     }).catch(function () {
       if (location.hash.replace(/^#/, '') !== hash) return;
-      view.innerHTML = '<div class="vocab-page"><a class="vocab-back" href="' + hashOf('/' + deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
+      view.innerHTML = '<div class="vocab-page"><a class="vocab-back" aria-keyshortcuts="Escape" href="' + hashOf('/' + deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
         '<div class="vocab-tip error"><i data-lucide="wifi-off"></i><span>' + t('vocab.loadFail') + '</span></div>' +
         '<div class="vd-actions"><button type="button" class="btn primary" id="vocabRetryLoad">' + t('vocab.retryLoad') + '</button></div></div>';
       renderIcons(view);
@@ -1432,6 +1478,18 @@
     if (!action) return;
     e.preventDefault();
     action.click();
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || e.repeat || e.isComposing || e.defaultPrevented) return;
+    if (!lastView || !document.body.contains(lastView) || !/^#\/vocab(\/|$)/.test(location.hash)) return;
+    var target = e.target;
+    if (target && typeof target.closest === 'function' && target.closest('[role="dialog"], [aria-modal="true"], .atd-mask')) return;
+    var back = lastView.querySelector('.vocab-back');
+    if (!back) return;
+    e.preventDefault();
+    stopWordAudio();
+    back.click();
   });
 
   window.addEventListener('pagehide', function () {
