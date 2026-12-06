@@ -157,6 +157,39 @@
     remotePosts: [],       /* 从 Worker 拉来的文章 */
     usingRemote: false
   };
+  var sessionVersion = 0;
+
+  function getSyncContext() {
+    return { username: state.name || '', token: state.token || '', version: sessionVersion };
+  }
+  function isSyncContext(ctx) {
+    return !!ctx && ctx.version === sessionVersion &&
+      ctx.username === (state.name || '') && ctx.token === (state.token || '');
+  }
+  function emitSessionChanged() {
+    try {
+      window.dispatchEvent(new CustomEvent('fn-session-changed', { detail: getSyncContext() }));
+    } catch (e) {}
+  }
+  function clearUserModules(previousName, removeLocal) {
+    ['FNQuiz', 'FNVocab', 'FNViews'].forEach(function (key) {
+      var mod = window[key];
+      if (mod && typeof mod.clearCache === 'function') {
+        try { mod.clearCache(previousName || '', !!removeLocal); } catch (e) {}
+      }
+    });
+    if (removeLocal && previousName) {
+      var keys = [
+        'fn-vocab-progress:u:' + String(previousName).toLowerCase(),
+        'fn-views:u:' + String(previousName).toLowerCase(),
+        'fn-quiz-wrong_' + previousName,
+        'fn-quiz-stats_' + previousName,
+        'fn-quiz-resume_' + previousName,
+        'fn-quiz-removed_' + previousName
+      ];
+      keys.forEach(function (key) { try { localStorage.removeItem(key); } catch (e) {} });
+    }
+  }
 
   /* ---------------- 本地身份（降级 + 缓存） ---------------- */
   function getProfile() {
@@ -173,6 +206,9 @@
     try { localStorage.setItem('fn-profile', JSON.stringify({ name: name, since: Date.now() })); } catch (e) {}
   }
   function logout() {
+    var previousName = state.name || '';
+    sessionVersion++;
+    clearUserModules(previousName, true);
     state.token = '';
     state.name = '';
     state.email = '';
@@ -183,10 +219,7 @@
     localStorage.removeItem('fn-profile');
     localStorage.removeItem(LS_REMEMBER);
     localStorage.removeItem(LS_AUTO);
-    /* 通知各模块清空用户内存缓存，防止退出后换账号数据串线 */
-    if (window.FNQuiz && typeof window.FNQuiz.clearCache === 'function') {
-      window.FNQuiz.clearCache();
-    }
+    emitSessionChanged();
   }
 
   function authHeaders() {
@@ -291,6 +324,7 @@
    *   - saveProfileData() 本地先存再异步 PUT 远端，保证 UI 即时反馈
    */
   var LS_AVATAR = 'fn-avatar-data';
+  var profileRevision = 0;
   function _profileDefault() {
     return { gender: '', targetSchool: '', targetMajor: '', targetYear: '', preference: '', avatarUrl: '', readProgress: '', interests: '' };
   }
@@ -322,19 +356,22 @@
     try { localStorage.setItem(LS_PROFILE, JSON.stringify(all)); } catch (e) {}
   }
 
+  function pullProfileData() {
+    if (!state.token || !API_BASE) return;
+    var ctx = getSyncContext();
+    var revision = profileRevision;
+    api('/api/me/profile').then(function (res) {
+      if (!isSyncContext(ctx) || revision !== profileRevision || !res || !res.profile) return;
+      _writeLocalProfile(res.profile);
+      try { window.dispatchEvent(new CustomEvent('fn-profile-updated', { detail: res.profile })); } catch (e) {}
+    }).catch(function () { /* 远端失败不影响本地展示 */ });
+  }
+  window.addEventListener('fn-user-sync-refresh', pullProfileData);
+
   /* 同步返回本地缓存，同时异步拉远端覆盖 —— UI 不会感知远端网络延迟 */
   function getProfileData() {
     var local = _readLocalProfile();
-    // 远端已登录时，后台拉一次覆盖本地（换设备登录自动同步）
-    if (state.token && API_BASE) {
-      api('/api/me/profile').then(function (res) {
-        if (res && res.profile) {
-          _writeLocalProfile(res.profile);
-          // 触发一次全局事件，让 UI 可以响应（比如头像刷新）
-          try { window.dispatchEvent(new CustomEvent('fn-profile-updated', { detail: res.profile })); } catch (e) {}
-        }
-      }).catch(function () { /* 远端失败不影响本地展示 */ });
-    }
+    pullProfileData();
     return local;
   }
 
@@ -342,8 +379,15 @@
   function saveProfileData(data) {
     var merged = Object.assign(_readLocalProfile(), data || {});
     _writeLocalProfile(merged);
+    profileRevision++;
     if (state.token && API_BASE) {
-      api('/api/me/profile', { method: 'PUT', body: merged }).catch(function () {
+      var ctx = getSyncContext();
+      var revision = profileRevision;
+      api('/api/me/profile', { method: 'PUT', body: merged }).then(function (res) {
+        if (!isSyncContext(ctx) || revision !== profileRevision || !res || !res.profile) return;
+        _writeLocalProfile(res.profile);
+        try { window.dispatchEvent(new CustomEvent('fn-profile-updated', { detail: res.profile })); } catch (e) {}
+      }).catch(function () {
         /* 远端暂不可达时静默，下次 save 会重试；极端情况数据只落本地但不丢 */
       });
     }
@@ -397,6 +441,9 @@
 
   /* 统一落库：登录/注册成功后调用 */
   function applySession(name, email, token, remember, role) {
+    var previousName = state.name || '';
+    sessionVersion++;
+    clearUserModules(previousName, !!previousName && previousName !== name);
     state.token = token;
     state.name = name;
     state.email = (email || '').toLowerCase();
@@ -415,12 +462,7 @@
     /* 登录/注册成功后，立即从 Worker 拉一次 profile + quiz-state + read-counts 覆盖本地缓存 ——
        换设备登录时，Worker 上已有 profile/错题本/统计/阅读数 数据，立刻同步下来 */
     if (API_BASE) {
-      api('/api/me/profile').then(function (res) {
-        if (res && res.profile) {
-          _writeLocalProfile(res.profile);
-          try { window.dispatchEvent(new CustomEvent('fn-profile-updated', { detail: res.profile })); } catch (e) {}
-        }
-      }).catch(function () { /* 远端暂不可达时静默 */ });
+      pullProfileData();
       if (window.FNQuiz && typeof window.FNQuiz.syncFromRemote === 'function') {
         window.FNQuiz.syncFromRemote();
       }
@@ -430,8 +472,8 @@
       if (window.FNViews && typeof window.FNViews.syncFromRemote === 'function') {
         window.FNViews.syncFromRemote();
       }
-      try { window.dispatchEvent(new CustomEvent('fn-session-changed')); } catch (e) {}
     }
+    emitSessionChanged();
   }
 
   /* 连通性探测：判断 Worker 是否可达。
@@ -1024,12 +1066,24 @@
     var k = MAJOR_KEY[m];
     return k ? t(k) : m;
   }
+  var NEW_MAJOR = '__new_major__';
+  function cleanMajorName(value) {
+    return String(value == null ? '' : value).replace(/[\u0000-\u001f\u007f]/g, '').trim().replace(/\s+/g, ' ').slice(0, 30);
+  }
+  function editorMajorNames() {
+    if (window.FNNotes && typeof window.FNNotes.majors === 'function') {
+      return window.FNNotes.majors().map(function (item) { return item.name; });
+    }
+    return ['工科', '英语', '数学', '政治', '编程语言'];
+  }
 
   function openEditor(opts) {
     opts = opts || {};
     var existing = opts.post || null;
     /* 游客也有稳定的本机作者身份，不再因 Worker 不可达而弹登录拦截。 */
     var profile = getProfile() || { name: '游客' };
+    var majorNames = editorMajorNames();
+    if (existing && existing.major && majorNames.indexOf(existing.major) === -1) majorNames.push(existing.major);
 
     var mask = document.createElement('div');
     mask.className = 'ed-mask';
@@ -1042,10 +1096,12 @@
       '      <input class="ed-input" id="edName" readonly value="' + esc(profile ? profile.name : '') + '"></div>' +
       '    <div><label class="ed-label">' + t('ed.major') + '</label>' +
       '      <select class="ed-input" id="edMajor">' +
-      ['工科','英语','数学','政治','编程语言'].map(function (m) {
-        return '<option value="' + m + '">' + majorLabel(m) + '</option>';
+      majorNames.map(function (m) {
+        return '<option value="' + esc(m) + '">' + esc(majorLabel(m)) + '</option>';
       }).join('') +
-      '      </select></div>' +
+      '        <option value="' + NEW_MAJOR + '">' + t('ed.newMajorOption') + '</option>' +
+      '      </select>' +
+      '      <input class="ed-input ed-major-new" id="edMajorNew" maxlength="30" placeholder="' + t('ed.newMajorPlaceholder') + '" hidden></div>' +
       '    <div><label class="ed-label">' + t('ed.subcat') + '</label>' +
       '      <input class="ed-input" id="edCat" maxlength="12" placeholder="' + t('ed.subcatPlaceholder') + '"></div></div>' +
       '    <label class="ed-label">' + t('ed.title') + '</label>' +
@@ -1087,14 +1143,37 @@
 
     var $ = function (s) { return mask.querySelector(s); };
     var nameI = $('#edName'), titleI = $('#edTitle'), titleEnI = $('#edTitleEn'), catI = $('#edCat'), majorI = $('#edMajor'),
-        bodyI = $('#edBody'), fileI = $('#edFile'), listBox = $('#edFileList'), stateI = $('#edState');
+        newMajorI = $('#edMajorNew'), bodyI = $('#edBody'), fileI = $('#edFile'), listBox = $('#edFileList'), stateI = $('#edState');
+
+    function ensureMajorOption(major) {
+      for (var i = 0; i < majorI.options.length; i++) {
+        if (majorI.options[i].value === major) return;
+        if (majorI.options[i].value === NEW_MAJOR) {
+          var opt = document.createElement('option');
+          opt.value = major;
+          opt.textContent = majorLabel(major);
+          majorI.insertBefore(opt, majorI.options[i]);
+          return;
+        }
+      }
+    }
+    function syncMajorInput(shouldFocus) {
+      var creating = majorI.value === NEW_MAJOR;
+      newMajorI.hidden = !creating;
+      if (creating && shouldFocus) newMajorI.focus();
+    }
+    function currentMajor() {
+      return cleanMajorName(majorI.value === NEW_MAJOR ? newMajorI.value : majorI.value);
+    }
+    majorI.addEventListener('change', function () { syncMajorInput(true); });
 
     var attachments = [];
     if (existing) {
       titleI.value = existing.title || '';
       if (titleEnI) titleEnI.value = existing.title_en || '';
       catI.value = existing.category || '';
-      if (existing.major && majorI.querySelector('option[value="' + existing.major + '"]')) {
+      if (existing.major) {
+        ensureMajorOption(existing.major);
         majorI.value = existing.major;
       }
       bodyI.value = existing.rawHtml != null ? existing.rawHtml : (existing.content || '');
@@ -1225,7 +1304,7 @@
     function autoSave() {
       var snap = {
         title: titleI.value, title_en: titleEnI ? titleEnI.value : '',
-        category: catI.value, major: majorI ? majorI.value : '',
+        category: catI.value, major: currentMajor(), majorCustom: majorI.value === NEW_MAJOR,
         body: bodyI.value, tags: selectedTags.slice(),
         author: nameI.value.trim() || '游客'
       };
@@ -1243,7 +1322,14 @@
           if (draft.title) titleI.value = draft.title;
           if (draft.title_en && titleEnI) titleEnI.value = draft.title_en;
           if (draft.category) catI.value = draft.category;
-          if (draft.major && majorI) majorI.value = draft.major;
+          if (draft.majorCustom) {
+            majorI.value = NEW_MAJOR;
+            newMajorI.value = draft.major || '';
+            syncMajorInput(false);
+          } else if (draft.major && majorI) {
+            ensureMajorOption(draft.major);
+            majorI.value = draft.major;
+          }
           if (draft.body) bodyI.value = draft.body;
           if (Array.isArray(draft.tags)) { selectedTags = draft.tags.slice(0, MAX_TAGS); renderTagInput(); }
         }
@@ -1256,7 +1342,7 @@
       autoSaveTimer = setTimeout(autoSave, 1500);
       stateI.textContent = t('ed.autoSaved');
     }
-    [titleI, titleEnI, catI, majorI, bodyI, tagField].forEach(function (el) {
+    [titleI, titleEnI, catI, majorI, newMajorI, bodyI, tagField].forEach(function (el) {
       if (el && el.addEventListener) el.addEventListener('input', scheduleSave);
     });
 
@@ -1319,6 +1405,12 @@
       var title = titleI.value.trim();
       var body = bodyI.value.trim();
       var cat = catI.value.trim();
+      var major = currentMajor();
+      if (majorI.value === NEW_MAJOR && (!major || major === NEW_MAJOR)) {
+        stateI.textContent = t('ed.majorRequired');
+        newMajorI.focus();
+        return;
+      }
       if (!title) { stateI.textContent = t('ed.titleRequired'); titleI.focus(); return; }
       if (!body) { stateI.textContent = t('ed.bodyRequired'); bodyI.focus(); return; }
       if (!cat) { stateI.textContent = t('ed.categoryRequired'); catI.focus(); return; }
@@ -1329,7 +1421,7 @@
       var titleEn = titleEnI ? titleEnI.value.trim() : '';
       if (titleEn) post.title_en = titleEn.slice(0, 120);
       else delete post.title_en;
-      post.major = majorI.value || '编程语言';
+      post.major = major || '编程语言';
       post.category = cat.slice(0, 12) || '原创';
       /* 标签：取用户选中的（最多 3 个）；若未选任何标签，则兜底用子分类 */
       post.tags = selectedTags.length ? selectedTags.slice(0, MAX_TAGS) : [post.category];
@@ -1684,6 +1776,8 @@
     setProfile: setProfile,
     logout: logout,
     isLoggedIn: function () { return !!(state.token && state.name); },
+    getSyncContext: getSyncContext,
+    isSyncContext: isSyncContext,
     currentName: function () { return state.name || '游客'; },
     currentEmail: function () { return state.email; },
     currentRole: function () { return state.role || 'user'; },

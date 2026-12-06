@@ -873,6 +873,36 @@ function sanitizeLite(html) {
   return s;
 }
 
+function cleanTaxonomy(value, maxLength) {
+  return String(value == null ? '' : value)
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .slice(0, maxLength || 30);
+}
+
+function reservedTaxonomy(value) {
+  return /^(?:post|users|feedback|resource)$/i.test(value) ||
+    /^(?:user|major|tag|res-cat):/i.test(value);
+}
+
+function articleTaxonomy(body) {
+  const major = cleanTaxonomy(body.major, 30);
+  const category = cleanTaxonomy(body.category, 30);
+  const rawTags = Array.isArray(body.tags) ? body.tags.slice(0, 3) : [];
+  const tags = rawTags.map(tag => cleanTaxonomy(tag, 30));
+  const suppliedMajor = body.major != null && String(body.major).trim() !== '';
+  const suppliedCategory = body.category != null && String(body.category).trim() !== '';
+  if ((suppliedMajor && (!major || reservedTaxonomy(major))) ||
+      (suppliedCategory && (!category || reservedTaxonomy(category))) ||
+      tags.some(tag => !tag || reservedTaxonomy(tag))) {
+    const err = new Error('分类或标签名称不合法');
+    err.status = 400;
+    throw err;
+  }
+  return { major, category, tags };
+}
+
 /* 统一调用大模型（OpenAI Chat Completions 兼容格式，DeepSeek/豆包 均兼容） */
 async function aiCall(env, systemPrompt, userPrompt) {
   const key = env.AI_API_KEY;
@@ -1612,8 +1642,7 @@ export default {
         for (const k in allowed) {
           const v = raw[k];
           if (v === undefined || v === null) continue;
-          const s = String(v).slice(0, allowed[k]);
-          if (s) cleaned[k] = s;
+          cleaned[k] = String(v).slice(0, allowed[k]);
         }
         // avatarUrl 额外校验：如果是 dataURL，限制到 200KB（base64 约 26 万字符）
         if (cleaned.avatarUrl) {
@@ -1627,20 +1656,16 @@ export default {
         const me = users.find(i => i.title === `user:${currentUser}`);
         if (!me) return error('账号不存在', 404);
 
-        // 在 user issue body 里替换 / 追加 profile 行，保留 salt: / hash: 行不动
-        let newBody = me.body || '';
-        const profileLine = 'profile:' + JSON.stringify(cleaned);
-        if (/(?:^|\n)profile:\{/.test(newBody)) {
-          newBody = newBody.replace(/(?:^|\n)profile:\{[\s\S]*?\}(?=\n|$)/, '\n' + profileLine);
-        } else {
-          newBody = newBody.replace(/\n?$/, '\n' + profileLine);
-        }
+        // 部分字段更新必须与云端旧资料合并，不能再替换整份 profile。
+        const existingProfile = extractLine(me.body, 'profile') || {};
+        const mergedProfile = Object.assign({}, existingProfile, cleaned);
+        let newBody = upsertLine(me.body || '', 'profile', mergedProfile);
 
-        const updated = await ghFetch(env, `/repos/${repo}/issues/${me.number}`, {
+        await ghFetch(env, `/repos/${repo}/issues/${me.number}`, {
           method: 'PATCH',
           body: JSON.stringify({ body: newBody.trim() })
         });
-        return json({ ok: true, profile: cleaned });
+        return json({ ok: true, profile: mergedProfile });
       }
 
       /* ------------- 用户通用状态存储 —— quizState / readCounts 等 -------------
@@ -1674,15 +1699,80 @@ export default {
         return { me };
       }
 
+      function quizClone(v) {
+        try { return JSON.parse(JSON.stringify(v || {})); } catch (e) { return {}; }
+      }
+      function normalizeQuizState(state) {
+        state = state && typeof state === 'object' && !Array.isArray(state) ? state : {};
+        const wrong = state.wrong && typeof state.wrong === 'object' && !Array.isArray(state.wrong) ? state.wrong : {};
+        const wrongRemoved = state.wrongRemoved && typeof state.wrongRemoved === 'object' && !Array.isArray(state.wrongRemoved) ? state.wrongRemoved : {};
+        const stats = state.stats && typeof state.stats === 'object' && !Array.isArray(state.stats) ? state.stats : {};
+        stats.done = Math.max(0, Number(stats.done) || 0);
+        stats.correct = Math.max(0, Number(stats.correct) || 0);
+        stats.banks = stats.banks && typeof stats.banks === 'object' && !Array.isArray(stats.banks) ? stats.banks : {};
+        stats.chapters = stats.chapters && typeof stats.chapters === 'object' && !Array.isArray(stats.chapters) ? stats.chapters : {};
+        stats.reviewDays = stats.reviewDays && typeof stats.reviewDays === 'object' && !Array.isArray(stats.reviewDays) ? stats.reviewDays : {};
+        const resume = state.resume && typeof state.resume === 'object' && !Array.isArray(state.resume) ? state.resume : null;
+        return { wrong, wrongRemoved, stats, resume };
+      }
+      function quizWrongTime(entry) {
+        const review = entry && entry.review || {};
+        return Math.max(Number(entry && entry.updatedAt) || 0, Number(review.lastAt) || 0, Number(entry && entry.at) || 0);
+      }
+      function mergeQuizNumberMap(a, b, fields) {
+        const out = quizClone(a);
+        for (const k of Object.keys(b || {})) {
+          out[k] = Object.assign({}, out[k] && typeof out[k] === 'object' ? out[k] : {}, b[k] || {});
+          for (const f of fields) out[k][f] = Math.max(Number(out[k][f]) || 0, Number(b[k] && b[k][f]) || 0);
+        }
+        return out;
+      }
+      function mergeQuizStats(a, b) {
+        a = a || {}; b = b || {};
+        const out = Object.assign(quizClone(a), quizClone(b));
+        out.done = Math.max(Number(a.done) || 0, Number(b.done) || 0);
+        out.correct = Math.max(Number(a.correct) || 0, Number(b.correct) || 0);
+        out.banks = mergeQuizNumberMap(a.banks, b.banks, ['done', 'correct']);
+        out.chapters = mergeQuizNumberMap(a.chapters, b.chapters, ['d', 'c', 'w']);
+        out.reviewDays = {};
+        for (const d of new Set([...Object.keys(a.reviewDays || {}), ...Object.keys(b.reviewDays || {})])) {
+          out.reviewDays[d] = Math.max(Number(a.reviewDays && a.reviewDays[d]) || 0, Number(b.reviewDays && b.reviewDays[d]) || 0);
+        }
+        return out;
+      }
+      function mergeQuizState(local, remote) {
+        const A = normalizeQuizState(quizClone(local));
+        const B = normalizeQuizState(quizClone(remote));
+        const removed = {};
+        for (const qid of new Set([...Object.keys(A.wrongRemoved), ...Object.keys(B.wrongRemoved)])) {
+          removed[qid] = Math.max(Number(A.wrongRemoved[qid]) || 0, Number(B.wrongRemoved[qid]) || 0);
+        }
+        const wrong = {};
+        for (const qid of new Set([...Object.keys(A.wrong), ...Object.keys(B.wrong)])) {
+          const a = A.wrong[qid], b = B.wrong[qid];
+          const picked = !a ? b : (!b ? a : (quizWrongTime(b) >= quizWrongTime(a) ? b : a));
+          if (!picked || ((Number(removed[qid]) || 0) > 0 && (Number(removed[qid]) || 0) >= quizWrongTime(picked))) continue;
+          wrong[qid] = quizClone(picked);
+        }
+        let resume = A.resume;
+        if (B.resume && (!resume || (Number(B.resume.at) || 0) >= (Number(resume.at) || 0))) resume = B.resume;
+        return normalizeQuizState({
+          wrong,
+          wrongRemoved: removed,
+          stats: mergeQuizStats(A.stats, B.stats),
+          resume: resume ? quizClone(resume) : null
+        });
+      }
+
       /* ---- GET /api/me/quiz-state —— 错题本 + 学习统计 ---- */
       if (path === '/api/me/quiz-state' && request.method === 'GET') {
         if (!currentUser) return error('需要登录', 401);
         const r = await loadUserState(currentUser, 'quiz-state-r');
         if (r.err) return error(r.err, r.status);
-        const state = extractLine(r.me.body, 'quizState') || { wrong: {}, stats: { done: 0, correct: 0, banks: {} } };
+        const state = normalizeQuizState(extractLine(r.me.body, 'quizState') || {});
         return json(state);
       }
-      /* ---- PUT /api/me/quiz-state —— 覆盖式更新（前端本地是权威副本，定期 sync） ---- */
+      /* ---- PUT /api/me/quiz-state —— 合并错题、统计和刷题位置 ---- */
       if (path === '/api/me/quiz-state' && request.method === 'PUT') {
         if (!currentUser) return error('需要登录', 401);
         const r = await loadUserState(currentUser, 'quiz-state-w');
@@ -1690,13 +1780,16 @@ export default {
         const raw = await request.json();
         if (!raw || typeof raw !== 'object') return error('请求体必须是对象', 400);
         // 做体积保护：错题本上限 500KB（防止把整个题库塞上来）
-        const serialized = JSON.stringify(raw);
-        if (serialized.length > 500000) return error('状态过大，请稍后重试', 413);
-        const newBody = upsertLine(r.me.body, 'quizState', raw);
+        if (JSON.stringify(raw).length > 500000) return error('状态过大，请稍后重试', 413);
+        const incoming = normalizeQuizState(raw);
+        const existing = normalizeQuizState(extractLine(r.me.body, 'quizState') || {});
+        const merged = mergeQuizState(existing, incoming);
+        if (JSON.stringify(merged).length > 500000) return error('合并后状态过大，请清理错题', 413);
+        const newBody = upsertLine(r.me.body, 'quizState', merged);
         await ghFetch(env, `/repos/${repo}/issues/${r.me.number}`, {
           method: 'PATCH', body: JSON.stringify({ body: newBody.trim() })
         });
-        return json({ ok: true });
+        return json({ ok: true, merged });
       }
 
       /* ---- GET /api/me/read-counts —— 文章阅读计数 ---- */
@@ -1737,7 +1830,8 @@ export default {
         for (const key of Object.keys(obj)) {
           const base = KV_BASE_KEYS.indexOf(key) !== -1;
           const anno = key.indexOf('fn-anno:') === 0 && key.length <= 140;
-          if (!base && !anno) continue;
+          const vocabPref = /^fn-vocab-prefs:[A-Za-z0-9_-]{1,40}$/.test(key);
+          if (!base && !anno && !vocabPref) continue;
           const item = obj[key];
           if (!item || typeof item !== 'object') continue;
           if (item.v === undefined || item.v === null) continue;
@@ -1747,6 +1841,38 @@ export default {
           out[key] = { v: item.v, t: Math.max(0, Math.floor(Number(item.t) || 0)) };
         }
         return out;
+      }
+      function mergeKvValue(key, incoming, existing) {
+        if (!existing) return incoming;
+        const t = Math.max(incoming.t || 0, existing.t || 0);
+        if (key === 'fn-progress-days' && incoming.v && existing.v && typeof incoming.v === 'object' && typeof existing.v === 'object') {
+          const v = Object.assign({}, existing.v, incoming.v);
+          for (const day of new Set([...Object.keys(incoming.v), ...Object.keys(existing.v)])) {
+            if (typeof incoming.v[day] === 'number' && typeof existing.v[day] === 'number') {
+              v[day] = Math.max(incoming.v[day], existing.v[day]);
+            }
+          }
+          return { v, t };
+        }
+        if (key === 'fn-notify' && incoming.v && existing.v && typeof incoming.v === 'object' && typeof existing.v === 'object') {
+          const v = Object.assign({}, existing.v, incoming.v);
+          for (const id of Object.keys(existing.v)) {
+            if (!incoming.v[id] || typeof incoming.v[id] !== 'object' || typeof existing.v[id] !== 'object') continue;
+            v[id] = Object.assign({}, existing.v[id], incoming.v[id]);
+            if (incoming.v[id].read || existing.v[id].read) v[id].read = true;
+          }
+          return { v, t };
+        }
+        if ((key === 'fn-temp' || key.indexOf('fn-anno:') === 0) && Array.isArray(incoming.v) && Array.isArray(existing.v)) {
+          const notes = incoming.v.slice();
+          const ids = new Set(notes.filter(n => n && n.id).map(n => n.id));
+          for (const n of existing.v) if (n && n.id && !ids.has(n.id)) notes.push(n);
+          notes.sort((a, b) => (Number(b.updatedAt) || Number(b.createdAt) || Number(b.t) || 0) -
+            (Number(a.updatedAt) || Number(a.createdAt) || Number(a.t) || 0));
+          return { v: notes.slice(0, 200), t };
+        }
+        /* 点赞、熟悉词、回收站、每关词数允许撤销：整键时间戳新者胜。 */
+        return incoming.t > existing.t ? incoming : existing;
       }
       function pruneKvState(state) {
         const keys = Object.keys(state);
@@ -1780,9 +1906,13 @@ export default {
         if (JSON.stringify(raw).length > 80000) return error('同步数据过大', 413);
         const incoming = sanitizeKvState(raw.keys || raw);
         const merged = sanitizeKvState(extractLine(r.me.body, 'kvState') || {});
+        let hasSplitVocabPref = false;
         for (const k of Object.keys(incoming)) {
-          if (!merged[k] || incoming[k].t > merged[k].t) merged[k] = incoming[k];
+          if (/^fn-vocab-prefs:/.test(k)) hasSplitVocabPref = true;
+          merged[k] = mergeKvValue(k, incoming[k], merged[k]);
         }
+        /* 旧整对象完成拆分后移除，避免它再次覆盖独立 Deck 设置。 */
+        if (hasSplitVocabPref) delete merged['fn-vocab-prefs'];
         pruneKvState(merged);
         const newBody = upsertLine(r.me.body, 'kvState', merged);
         await ghFetch(env, `/repos/${repo}/issues/${r.me.number}`, {
@@ -2169,20 +2299,17 @@ export default {
         if (!currentUser) return error('请先登录', 401);
         const wlimit = rateLimit(`write:${ip}`, 60 * 1000, LIMITS.writePerMin);
         if (!wlimit.ok) return error(`发帖太频繁，请 ${wlimit.retryAfter} 秒后再试`, 429);
-        const { title, content, category, major, tags } = await request.json();
+        const body = await request.json();
+        const { title, content } = body;
+        const { category, major, tags } = articleTaxonomy(body);
         if (!title || !content) return error('标题和正文不能为空');
         /* 正文硬上限 + 后端兜底清洗（白名单思路），防止前端绕过直接调 API 注入 */
         const safeContent = sanitizeLite(String(content).slice(0, 50000));
         const safeTitle = String(title).slice(0, 120);
         const labels = ['post', `user:${currentUser}`];
-        /* 门类：major:xxx（工科/英语/数学/编程语言） */
-        if (major) labels.push(`major:${String(major).slice(0, 30)}`);
-        /* 子分类标签 */
-        if (category) labels.push(String(category).slice(0, 30));
-        /* 用户标签：tag:xxx（最多 3 个，每个 ≤ 30 字符） */
-        if (Array.isArray(tags)) {
-          tags.slice(0, 3).forEach(t => labels.push(`tag:${String(t).slice(0, 30)}`));
-        }
+        if (major) labels.push(`major:${major}`);
+        if (category) labels.push(category);
+        tags.forEach(tag => labels.push(`tag:${tag}`));
         /* 关键：发文前把所有要挂的 label 在仓库里建出来，
            否则 GitHub 会静默忽略不存在的 label → issue 没 `post` → 别人搜不到 */
         await ensureLabels(env, repo, labels);
@@ -2203,15 +2330,15 @@ export default {
         if (!authorLabel || authorLabel.name !== `user:${currentUser}`) {
           return error('只能修改自己发布的文章', 403);
         }
-        const { title, content, category, major, tags } = await request.json();
+        const body = await request.json();
+        const { title, content } = body;
+        const { category, major, tags } = articleTaxonomy(body);
         const safeContent = sanitizeLite(String(content || issue.body || '').slice(0, 50000));
         /* 重建 labels：保留 post + user:xxx，替换 major:/tag:/category */
         const labels = ['post', `user:${currentUser}`];
-        if (major) labels.push(`major:${String(major).slice(0, 30)}`);
-        if (category) labels.push(String(category).slice(0, 30));
-        if (Array.isArray(tags)) {
-          tags.slice(0, 3).forEach(t => labels.push(`tag:${String(t).slice(0, 30)}`));
-        }
+        if (major) labels.push(`major:${major}`);
+        if (category) labels.push(category);
+        tags.forEach(tag => labels.push(`tag:${tag}`));
         /* 改文同样可能引入新 label（换门类/换标签），先确保存在 */
         await ensureLabels(env, repo, labels);
         await ghFetch(env, `/repos/${repo}/issues/${num}`, {

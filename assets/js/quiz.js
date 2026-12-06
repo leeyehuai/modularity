@@ -21,6 +21,7 @@
   var LS_WRONG_BASE  = 'fn-quiz-wrong';        // 错题本（按用户隔离）
   var LS_STATS_BASE  = 'fn-quiz-stats';         // 累计练习统计（按用户隔离）
   var LS_RESUME_BASE = 'fn-quiz-resume';        // 中断点（按用户隔离）
+  var LS_REMOVED_BASE = 'fn-quiz-removed';      // 错题删除时间（按用户隔离）
 
   /* 按当前用户隔离 localStorage key — 不同账号互不串数据 */
   function _userKey(base) {
@@ -56,102 +57,173 @@
    *   - save: 先写 localStorage，再异步 PUT 远端
    *   - 登录时自动触发一次 Worker → 本地同步（换设备无缝）
    */
-  var _stateCache = null;  // 当前内存中的完整 quizState
+  var _stateCache = null;
+  var _syncTimer = null;
+  var _pulling = null;
+  var _pushing = false;
+  var _pushingContext = null;
+  var _pushPending = false;
+  var _remoteSynced = false;
+  var _dirty = false;
   function _rv() { return window.FNQuizReview || null; }
   function _normalize(st) {
     var core = _rv();
     return core ? core.normalizeState(st) : st;
   }
+  function _merge(local, remote) {
+    var core = _rv();
+    return core && core.mergeState ? core.mergeState(local, remote) : _normalize(remote);
+  }
   function _readLocalState() {
-    try {
-      var w = JSON.parse(localStorage.getItem(LS_WRONG()) || '{}');
-      var s = JSON.parse(localStorage.getItem(LS_STATS()) || '{}');
-      if (typeof w !== 'object' || w === null) w = {};
-      if (!s || typeof s.done !== 'number') s = { done: 0, correct: 0, banks: {} };
-      if (!s.banks) s.banks = {};
-      return _normalize({ wrong: w, stats: s });
-    } catch (e) { return _normalize({ wrong: {}, stats: { done: 0, correct: 0, banks: {} } }); }
+    var w = {}, s = {}, removed = {}, resume = null;
+    try { w = JSON.parse(localStorage.getItem(LS_WRONG()) || '{}'); } catch (e) {}
+    try { s = JSON.parse(localStorage.getItem(LS_STATS()) || '{}'); } catch (e2) {}
+    try { removed = JSON.parse(localStorage.getItem(LS_REMOVED()) || '{}'); } catch (e3) {}
+    try { resume = JSON.parse(localStorage.getItem(LS_RESUME()) || 'null'); } catch (e4) {}
+    return _normalize({ wrong: w, wrongRemoved: removed, stats: s, resume: resume });
   }
   function _writeLocalState(st) {
     try { localStorage.setItem(LS_WRONG(), JSON.stringify(st.wrong || {})); } catch (e) {}
-    try { localStorage.setItem(LS_STATS(), JSON.stringify(st.stats || {})); } catch (e) {}
+    try { localStorage.setItem(LS_STATS(), JSON.stringify(st.stats || {})); } catch (e2) {}
+    try { localStorage.setItem(LS_REMOVED(), JSON.stringify(st.wrongRemoved || {})); } catch (e3) {}
+    try {
+      if (st.resume) localStorage.setItem(LS_RESUME(), JSON.stringify(st.resume));
+      else localStorage.removeItem(LS_RESUME());
+    } catch (e4) {}
+  }
+  function LS_REMOVED() { return _userKey(LS_REMOVED_BASE); }
+  function _context() {
+    var c = window.FNCommunity;
+    if (c && c.getSyncContext) return c.getSyncContext();
+    return { username: c && c.currentName ? c.currentName() : '', token: _getApiToken(), version: 0 };
+  }
+  function _validContext(ctx) {
+    var c = window.FNCommunity;
+    return !!ctx && !!ctx.token && (!c || !c.isSyncContext || c.isSyncContext(ctx));
   }
   function _getApiToken() {
-    try {
-      var state = window.FN_STATE || null;
-      if (state && state.token) return state.token;
-      return localStorage.getItem('fn-token') || '';
-    } catch (e) { return ''; }
+    try { return localStorage.getItem('fn-token') || ''; } catch (e) { return ''; }
   }
-  function _syncFromRemote() {
-    // 登录态才拉，静默失败不影响本地
-    var token = _getApiToken();
-    if (!token || !API_BASE) return;
-    fetch(API_BASE.replace(/\/$/, '') + '/api/me/quiz-state', {
-      headers: { 'Authorization': 'Bearer ' + token }
-    }).then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) {
-        if (d && (d.wrong || d.stats)) {
-          _stateCache = _normalize({ wrong: d.wrong || {}, stats: d.stats || { done: 0, correct: 0, banks: {} } });
-          _writeLocalState(_stateCache);
-        }
-      }).catch(function () {});
+  function _notifyUpdated() {
+    try { window.dispatchEvent(new CustomEvent('fn-quiz-updated')); } catch (e) {}
   }
-  function _syncToRemote(st) {
-    var token = _getApiToken();
-    if (!token || !API_BASE) return;
-    // 节流：每次保存不触发即时 PUT，攒 2 秒再统一发一次（session 结束/页面卸载再 flush 一次）
-    if (_syncTimer) clearTimeout(_syncTimer);
-    _syncTimer = setTimeout(function () {
+  function _applyRemote(remote) {
+    var local = _stateCache || _readLocalState();
+    var merged = _merge(local, remote || {});
+    var changed = JSON.stringify(merged) !== JSON.stringify(local);
+    _stateCache = merged;
+    if (changed) {
+      _writeLocalState(merged);
+      _notifyUpdated();
+    }
+    _dirty = JSON.stringify(merged) !== JSON.stringify(_normalize(remote || {}));
+    return merged;
+  }
+  function _syncFromRemote(force) {
+    var ctx = _context();
+    if (!_validContext(ctx) || !API_BASE || _pulling || (_remoteSynced && !force)) return Promise.resolve(false);
+    var task = fetch(API_BASE.replace(/\/$/, '') + '/api/me/quiz-state', {
+      headers: { 'Authorization': 'Bearer ' + ctx.token }
+    }).then(function (r) {
+      if (!r.ok) throw new Error('sync-failed');
+      return r.json();
+    }).then(function (d) {
+      if (!_validContext(ctx)) return false;
+      _applyRemote(d || {});
+      _remoteSynced = true;
+      if (_dirty) _queuePush(true);
+      return true;
+    }).catch(function () { return false; }).then(function (ok) {
+      if (_pulling === task) _pulling = null;
+      return ok;
+    });
+    _pulling = task;
+    return task;
+  }
+  function _queuePush(immediate) {
+    var ctx = _context();
+    if (!_validContext(ctx) || !API_BASE || !_dirty) return;
+    if (_syncTimer) { clearTimeout(_syncTimer); _syncTimer = null; }
+    function run() {
+      if (_pushing) { _pushPending = true; return; }
+      var runCtx = _context();
+      if (!_validContext(runCtx)) return;
+      var snapshot = _normalize(_stateCache || _readLocalState());
+      _pushing = true;
+      _pushingContext = runCtx;
       fetch(API_BASE.replace(/\/$/, '') + '/api/me/quiz-state', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-        body: JSON.stringify(st)
-      }).catch(function () {});
-      _syncTimer = null;
-    }, 2000);
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + runCtx.token },
+        body: JSON.stringify(snapshot),
+        keepalive: true
+      }).then(function (r) {
+        if (!r.ok) throw new Error('sync-failed');
+        return r.json();
+      }).then(function (d) {
+        if (!_validContext(runCtx) || _pushingContext !== runCtx) return;
+        if (d && d.merged) _applyRemote(d.merged);
+        else _dirty = JSON.stringify(_normalize(_stateCache || _readLocalState())) !== JSON.stringify(snapshot);
+        _pushing = false;
+        _pushingContext = null;
+        if (_pushPending || _dirty) {
+          _pushPending = false;
+          _queuePush(true);
+        }
+      }).catch(function () {
+        if (!_validContext(runCtx) || _pushingContext !== runCtx) return;
+        _dirty = true;
+        _pushing = false;
+        _pushingContext = null;
+      });
+    }
+    if (immediate) run();
+    else _syncTimer = setTimeout(function () { _syncTimer = null; run(); }, 2000);
   }
-  var _syncTimer = null;
+  function _syncToRemote(st, immediate) {
+    if (st && !_stateCache) _stateCache = st;
+    _dirty = true;
+    _queuePush(!!immediate);
+  }
 
-  /* 对外四个接口（签名不变，内部走 cache + 远端） */
   function loadWrong() {
-    if (!_stateCache) { _stateCache = _readLocalState(); _syncFromRemote(); }
+    if (!_stateCache) { _stateCache = _readLocalState(); _syncFromRemote(false); }
     return _stateCache.wrong || {};
   }
   function saveWrong(o) {
     if (!_stateCache) _stateCache = _readLocalState();
     _stateCache.wrong = o || {};
     _writeLocalState(_stateCache);
-    _syncToRemote(_stateCache);
+    _syncToRemote(_stateCache, false);
   }
   function clearWrong() {
     if (!_stateCache) _stateCache = _readLocalState();
+    var now = Date.now();
+    if (!_stateCache.wrongRemoved) _stateCache.wrongRemoved = {};
+    Object.keys(_stateCache.wrong || {}).forEach(function (qid) { _stateCache.wrongRemoved[qid] = now; });
     _stateCache.wrong = {};
     _writeLocalState(_stateCache);
-    _syncToRemote(_stateCache);
+    _syncToRemote(_stateCache, false);
   }
   function loadStats() {
-    if (!_stateCache) { _stateCache = _readLocalState(); _syncFromRemote(); }
-    var s = _stateCache.stats || { done: 0, correct: 0, banks: {} };
-    if (typeof s.done !== 'number') s = { done: 0, correct: 0, banks: {} };
-    if (!s.banks) s.banks = {};
-    return s;
+    if (!_stateCache) { _stateCache = _readLocalState(); _syncFromRemote(false); }
+    return _stateCache.stats || { done: 0, correct: 0, banks: {} };
   }
   function saveStats(o) {
     if (!_stateCache) _stateCache = _readLocalState();
     _stateCache.stats = o || {};
     _writeLocalState(_stateCache);
-    _syncToRemote(_stateCache);
+    _syncToRemote(_stateCache, false);
   }
 
-  /* 页面卸载时 flush 一次同步队列，避免攒了 2 秒还没发 */
-  if (!window.__quizBeforeUnloadHookInstalled) {
-    window.addEventListener('beforeunload', function () {
-      if (_syncTimer) { clearTimeout(_syncTimer); _syncTimer = null; }
-      if (_stateCache) _syncToRemote(_stateCache);
-    });
-    window.__quizBeforeUnloadHookInstalled = true;
-  }
+  window.addEventListener('beforeunload', function () { if (_stateCache) _syncToRemote(_stateCache, true); });
+  window.addEventListener('pagehide', function () { if (_stateCache) _syncToRemote(_stateCache, true); });
+  window.addEventListener('fn-user-sync-refresh', function () {
+    _syncFromRemote(true);
+  });
+  window.addEventListener('fn-quiz-updated', function () {
+    var view = document.getElementById('view');
+    if (view && !session && /^#\/quiz(?:\/|$)/.test(location.hash)) renderHome(view);
+  });
 
   function allQuestions() {
     var out = [];
@@ -310,7 +382,6 @@
   }
 
   /* ---------------- 状态 ---------------- */
-  var LS_RESUME_BASE = 'fn-quiz-resume';   /* 持久化中断点（按用户隔离） */
   var session = null;
   /* session = {
    *   bankId: 'circuit' | 'wrong' | 'all',
@@ -341,18 +412,25 @@
         doneQids: doneQids,
         at: Date.now()
       };
-      localStorage.setItem(LS_RESUME(), JSON.stringify(payload));
+      if (!_stateCache) _stateCache = _readLocalState();
+      _stateCache.resume = payload;
+      _writeLocalState(_stateCache);
+      _syncToRemote(_stateCache, false);
     } catch (e) {}
   }
   function clearPersistedSession() {
-    try { localStorage.removeItem(LS_RESUME()); } catch (e) {}
+    if (!_stateCache) _stateCache = _readLocalState();
+    if (!_stateCache.resume) return;
+    _stateCache.resume = { cleared: true, at: Date.now() };
+    _writeLocalState(_stateCache);
+    _syncToRemote(_stateCache, false);
   }
   function loadPersistedSession() {
     try {
-      var raw = localStorage.getItem(LS_RESUME());
-      if (!raw) return null;
-      var p = JSON.parse(raw);
-      if (!p || !p.bankId || typeof p.idx !== 'number') return null;
+      var p = _stateCache && _stateCache.resume !== undefined
+        ? _stateCache.resume
+        : JSON.parse(localStorage.getItem(LS_RESUME()) || 'null');
+      if (!p || p.cleared || !p.bankId || typeof p.idx !== 'number') return null;
       return p;
     } catch (e) { return null; }
   }
@@ -919,8 +997,11 @@
     var gradeTask = isCustom
       ? Promise.resolve(null)
       : gradeViaWorker({ items: [{ qid: q.id, picked: picked }] });
+    var gradeContext = _context();
 
     gradeTask.then(function (remote) {
+      var c = window.FNCommunity;
+      if (c && c.isSyncContext && !c.isSyncContext(gradeContext)) return;
       var correct;
       if (remote && remote.results && remote.results[0] && !remote.results[0].unknown) {
         correct = !!remote.results[0].correct;
@@ -963,8 +1044,13 @@
         var w = loadWrong();
         var entry = w[q.id];
         if (entry && window.FNQuizReview) {
-          window.FNQuizReview.bumpReview(entry, correct, Date.now());
-          if (entry.review && entry.review.graduated) delete w[q.id];
+          var reviewedAt = Date.now();
+          window.FNQuizReview.bumpReview(entry, correct, reviewedAt);
+          if (entry.review && entry.review.graduated) {
+            delete w[q.id];
+            if (!_stateCache.wrongRemoved) _stateCache.wrongRemoved = {};
+            _stateCache.wrongRemoved[q.id] = reviewedAt;
+          }
           saveWrong(w);
         }
       } else if (!correct) {
@@ -1004,8 +1090,11 @@
       source: source || 'quiz',
       at: Date.now()
     };
+    var removedAt = Number(_stateCache.wrongRemoved && _stateCache.wrongRemoved[q.id]) || 0;
+    if (removedAt) entry.at = Math.max(entry.at, removedAt + 1);
     if (window.FNQuizReview) window.FNQuizReview.scheduleReview(entry, Date.now());
     w[q.id] = entry;
+    if (_stateCache.wrongRemoved) delete _stateCache.wrongRemoved[q.id];
     saveWrong(w);
     return true;
   }
@@ -1036,7 +1125,12 @@
   }
   function removeWrong(qid) {
     var w = loadWrong();
-    if (w[qid]) { delete w[qid]; saveWrong(w); }
+    if (w[qid]) {
+      delete w[qid];
+      if (!_stateCache.wrongRemoved) _stateCache.wrongRemoved = {};
+      _stateCache.wrongRemoved[qid] = Date.now();
+      saveWrong(w);
+    }
   }
 
   /* =====================================================================
@@ -1125,17 +1219,28 @@
     reviewStreak: function () { return reviewInfo().streak; },
     /* 考点掌握热力图 HTML */
     heatmapHtml: function () { return heatmapHtml(); },
-    /* 登录/换设备后主动拉远端覆盖本地（换设备无缝） */
-    syncFromRemote: function () {
-      _stateCache = null;  // 清空缓存，下次 load 会先拉 Worker
-      _syncFromRemote();
+    /* 登录/换设备后合并远端，不丢弃本机尚未推送的状态 */
+    syncFromRemote: function (force) {
+      _remoteSynced = false;
+      if (!_stateCache) _stateCache = _readLocalState();
+      return _syncFromRemote(force !== false);
     },
-    /* 退出登录时调用 —— 立刻清空内存缓存，防止换账号数据串线 */
-    clearCache: function () {
+    /* 退出/切号：使旧请求失效，清计时器和本机账号缓存 */
+    clearCache: function (previousName, removeLocal) {
       _stateCache = null;
+      _remoteSynced = false;
+      _pulling = null;
+      _pushing = false;
+      _pushingContext = null;
+      _pushPending = false;
+      _dirty = false;
       if (_syncTimer) { clearTimeout(_syncTimer); _syncTimer = null; }
+      if (removeLocal && previousName) {
+        [LS_WRONG_BASE, LS_STATS_BASE, LS_RESUME_BASE, LS_REMOVED_BASE].forEach(function (base) {
+          try { localStorage.removeItem(base + '_' + previousName); } catch (e) {}
+        });
+      }
     },
-    /* 远端同步节流计时器（测试用 / 手动 flush） */
-    flushRemoteSync: function () { if (_stateCache) _syncToRemote(_stateCache); }
+    flushRemoteSync: function () { if (_stateCache) _syncToRemote(_stateCache, true); }
   };
 })();

@@ -2094,6 +2094,13 @@ pre code.hljs { display: block; overflow-x: auto; }
 .ed-x { border: 0; background: none; font-size: 22px; color: var(--muted); cursor: pointer; }
 .ed-body { padding: 18px 20px; display: grid; gap: 10px; max-height: 68vh; overflow: auto; }
 .ed-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ed-major-new { margin-top: 8px; }
+.ed-major-new[hidden] { display: none; }
+@media (max-width: 560px) {
+  .ed-row { grid-template-columns: 1fr; }
+  .ed-mask { padding: 2vh 10px; }
+  .ed-body { padding: 14px; max-height: 72vh; }
+}
 .ed-label { font-size: 12.5px; font-weight: 600; color: var(--text-2); }
 .ed-hint { font-weight: 400; color: var(--muted); }
 .ed-tag-input {
@@ -5917,6 +5924,10 @@ a.vlevel:hover { border-color: var(--accent); color: var(--accent); text-decorat
 .vq-audio-status { min-height: 18px; margin-top: 7px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 .vq-audio-status.playing { color: var(--accent); }
 .vq-audio-status.waiting, .vq-audio-status.error { color: var(--warning, var(--accent)); }
+.vq-start-audio { margin-top: 14px; display: flex; justify-content: center; }
+.vq-start-audio .btn { display: inline-flex; align-items: center; gap: 7px; }
+.vq-audio-continue { margin: 10px auto 0; padding: 6px 10px; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; text-decoration: underline; }
+.vq-audio-continue[hidden] { display: none; }
 @keyframes vq-audio-pulse { 50% { opacity: .55; transform: scale(.92); } }
 .vq-familiar {
   flex: none; padding: 5px 12px; border: 1px solid var(--line);
@@ -6031,6 +6042,9 @@ a.vlevel:hover { border-color: var(--accent); color: var(--accent); text-decorat
   .vq-spell-meaning { font-size: 18px; margin-top: 8px; }
   .vq-spell-input { font-size: 16px; padding: 12px 10px; letter-spacing: .03em; }
   .vq-familiar { padding: 4px 10px; font-size: 11.5px; }
+  .vq-audio { width: 44px; height: 44px; touch-action: manipulation; }
+  .vq-start-audio .btn { width: 100%; justify-content: center; min-height: 46px; }
+  .vq-audio-continue { min-height: 40px; }
   .vq-actions { margin-top: 14px; }
   .vq-actions .btn { width: 100%; justify-content: center; }
   .vq-memory { padding: 12px 12px; }

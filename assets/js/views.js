@@ -1,138 +1,214 @@
-/* 浏览计数表 —— 远端优先 / 本地降级
- * 与 quiz.js / community.js profile 同一套策略：
- *   - 本地先同步返回（UI 即时），后台异步与 Worker 合并
- *   - 登录时主动拉远端覆盖本地缓存
- *   - 节流 + beforeunload flush，避免频繁请求
- *   - Worker 端 merge 取 max，防止换设备丢阅读数历史
- */
+/* 阅读计数：按账号隔离，本地与远端取最大值，并应用服务端合并结果。 */
 window.FNViews = (function () {
   'use strict';
   var LS_KEY = 'fn-views';
+  var LS_USER_PREFIX = 'fn-views:u:';
   var SESSION_KEY = 'fn-views-session';
   var API_BASE = window.FN_API_BASE || 'https://notes-api.3229573185.workers.dev';
-  var _cache = null;        // 当前内存中的完整计数
-  var _remoteSynced = false; // 是否已完成一次 Worker 拉取
+  var _cache = null;
+  var _remoteSynced = false;
   var _syncTimer = null;
+  var _pulling = null;
+  var _pushing = false;
+  var _pushingContext = null;
+  var _pushPending = false;
+  var _dirty = false;
 
+  function _name() {
+    try {
+      var c = window.FNCommunity;
+      if (c && c.isLoggedIn && c.isLoggedIn() && c.currentName) {
+        var n = String(c.currentName() || '');
+        if (n && n !== '游客') return n;
+      }
+    } catch (e) {}
+    return '';
+  }
+  function _key() {
+    var name = _name();
+    return name ? LS_USER_PREFIX + name.toLowerCase() : LS_KEY;
+  }
+  var legacyMigrationAllowed = !!_name();
   function _readLocal() {
     try {
-      var obj = JSON.parse(localStorage.getItem(LS_KEY) || '{}');
-      return (obj && typeof obj === 'object') ? obj : {};
+      var key = _key();
+      if (key !== LS_KEY && legacyMigrationAllowed && !localStorage.getItem(key)) {
+        var legacy = localStorage.getItem(LS_KEY);
+        if (legacy) {
+          localStorage.setItem(key, legacy);
+          localStorage.removeItem(LS_KEY);
+        }
+      }
+      var obj = JSON.parse(localStorage.getItem(key) || '{}');
+      return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
     } catch (e) { return {}; }
   }
   function _writeLocal(obj) {
-    try { localStorage.setItem(LS_KEY, JSON.stringify(obj || {})); } catch (e) {}
+    try { localStorage.setItem(_key(), JSON.stringify(obj || {})); } catch (e) {}
   }
-  function _token() {
-    try { return localStorage.getItem('fn-token') || ''; } catch (e) { return ''; }
+  function _context() {
+    var c = window.FNCommunity;
+    return c && c.getSyncContext ? c.getSyncContext() : null;
+  }
+  function _valid(ctx) {
+    var c = window.FNCommunity;
+    return !!ctx && ctx.token && (!c.isSyncContext || c.isSyncContext(ctx));
+  }
+  function _counts(obj) {
+    var out = {};
+    Object.keys(obj || {}).forEach(function (k) {
+      var n = Math.max(0, Math.floor(Number(obj[k]) || 0));
+      if (n) out[k] = n;
+    });
+    return out;
+  }
+  function _mergeRemote(remote) {
+    var local = _counts(_cache || _readLocal());
+    var remoteSafe = _counts(remote);
+    var merged = {}, keys = Object.keys(local);
+    Object.keys(remoteSafe).forEach(function (k) { if (keys.indexOf(k) === -1) keys.push(k); });
+    keys.forEach(function (k) { merged[k] = Math.max(local[k] || 0, remoteSafe[k] || 0); });
+    var changed = JSON.stringify(merged) !== JSON.stringify(local);
+    _cache = merged;
+    if (changed) {
+      _writeLocal(merged);
+      try { window.dispatchEvent(new CustomEvent('fn-views-updated')); } catch (e) {}
+    }
+    _dirty = JSON.stringify(merged) !== JSON.stringify(remoteSafe);
+    return merged;
   }
 
-  /* 从 Worker 拉取，与本地 merge（取 max） */
-  function _syncFromRemote() {
-    var token = _token();
-    if (!token || !API_BASE || _remoteSynced) return;
-    fetch(API_BASE.replace(/\/$/, '') + '/api/me/read-counts', {
-      headers: { 'Authorization': 'Bearer ' + token }
-    }).then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) {
-        if (!d || typeof d !== 'object') return;
-        // 两边取 max（阅读数是单调递增的历史计数，不应该倒退）
-        var merged = {};
-        var keys = Object.keys(_cache || {});
-        Object.keys(d).forEach(function (k) { if (keys.indexOf(k) === -1) keys.push(k); });
-        keys.forEach(function (k) {
-          merged[k] = Math.max(Number(_cache[k]) || 0, Number(d[k]) || 0);
-        });
-        _cache = merged;
-        _writeLocal(_cache);
-        _remoteSynced = true;
-      }).catch(function () { /* Worker 不可达时静默 */ });
+  function _syncFromRemote(force) {
+    var ctx = _context();
+    if (!_valid(ctx) || !API_BASE || _pulling || (_remoteSynced && !force)) return Promise.resolve(false);
+    var task = fetch(API_BASE.replace(/\/$/, '') + '/api/me/read-counts', {
+      headers: { 'Authorization': 'Bearer ' + ctx.token }
+    }).then(function (r) {
+      if (!r.ok) throw new Error('sync-failed');
+      return r.json();
+    }).then(function (d) {
+      if (!_valid(ctx)) return false;
+      _mergeRemote(d || {});
+      _remoteSynced = true;
+      if (_dirty) _syncToRemote(true);
+      return true;
+    }).catch(function () { return false; }).then(function (ok) {
+      if (_pulling === task) _pulling = null;
+      return ok;
+    });
+    _pulling = task;
+    return task;
   }
 
-  /* 节流 PUT 远端（发送当前本地全量，后端再 merge max） */
-  function _syncToRemote() {
-    var token = _token();
-    if (!token || !API_BASE) return;
-    if (_syncTimer) clearTimeout(_syncTimer);
-    _syncTimer = setTimeout(function () {
+  function _syncToRemote(immediate) {
+    var ctx = _context();
+    if (!_valid(ctx) || !API_BASE) return;
+    if (_syncTimer) { clearTimeout(_syncTimer); _syncTimer = null; }
+    function run() {
+      if (_pushing) { _pushPending = true; return; }
+      var runCtx = _context();
+      if (!_valid(runCtx)) return;
+      var snapshot = _counts(_cache || _readLocal());
+      _pushing = true;
+      _pushingContext = runCtx;
       fetch(API_BASE.replace(/\/$/, '') + '/api/me/read-counts', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-        body: JSON.stringify(_cache || {})
-      }).catch(function () {});
-      _syncTimer = null;
-    }, 2500);
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + runCtx.token },
+        body: JSON.stringify(snapshot),
+        keepalive: true
+      }).then(function (r) {
+        if (!r.ok) throw new Error('sync-failed');
+        return r.json();
+      }).then(function (d) {
+        if (!_valid(runCtx) || _pushingContext !== runCtx) return;
+        if (d && d.merged) _mergeRemote(d.merged);
+        else _dirty = JSON.stringify(_counts(_cache || _readLocal())) !== JSON.stringify(snapshot);
+        _pushing = false;
+        _pushingContext = null;
+        if (_pushPending || _dirty) {
+          _pushPending = false;
+          _syncToRemote(true);
+        }
+      }).catch(function () {
+        if (!_valid(runCtx) || _pushingContext !== runCtx) return;
+        _dirty = true;
+        _pushing = false;
+        _pushingContext = null;
+      });
+    }
+    if (immediate) run();
+    else _syncTimer = setTimeout(function () { _syncTimer = null; run(); }, 2500);
   }
 
-  /* 页面卸载时 flush 队列 */
-  if (!window.__viewsBeforeUnloadHookInstalled) {
-    window.addEventListener('beforeunload', function () {
-      if (_syncTimer) { clearTimeout(_syncTimer); _syncTimer = null; }
-      if (_cache && Object.keys(_cache).length) _syncToRemote();
-    });
-    window.__viewsBeforeUnloadHookInstalled = true;
-  }
-
-  /* 登录成功后主动触发一次远端拉取（换设备无缝） */
-  if (!window.__viewsLoginHookInstalled) {
-    window.addEventListener('fn-session-changed', function () {
-      _remoteSynced = false;
-      _syncFromRemote();
-    });
-    window.__viewsLoginHookInstalled = true;
-  }
-
-  /* 保证 _cache 已初始化（首次调用时触发 Worker 拉取） */
   function _ensureInit() {
-    if (!_cache) { _cache = _readLocal(); _syncFromRemote(); }
+    if (!_cache) {
+      _cache = _readLocal();
+      _syncFromRemote(false);
+    }
   }
-
   function getViews(slug) {
     _ensureInit();
     var n = _cache[slug];
     return (typeof n === 'number' && isFinite(n) && n > 0) ? Math.floor(n) : 0;
   }
-
   function incrViews(slug) {
     if (!slug) return 0;
     _ensureInit();
-    /* 同一浏览器会话内，重复打开同一篇文章不重复计数（防刷） */
     try {
       var seen = JSON.parse(sessionStorage.getItem(SESSION_KEY) || '[]');
       if (Array.isArray(seen) && seen.indexOf(slug) !== -1) return getViews(slug);
       seen.push(slug);
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(seen));
     } catch (e) {}
-
     _cache[slug] = (_cache[slug] || 0) + 1;
+    _dirty = true;
     _writeLocal(_cache);
-    _syncToRemote();
+    _syncToRemote(false);
     return _cache[slug];
   }
-
-  /* 榜单：按阅读数降序，取前 n；阅读数相同时日期新者靠前 */
   function topPosts(list, n) {
-    return (list || [])
-      .slice()
-      .sort(function (a, b) {
-        var va = getViews(a.slug), vb = getViews(b.slug);
-        if (vb !== va) return vb - va;
-        return (b.date || '') < (a.date || '') ? 1 : -1;
-      })
-      .slice(0, n || 3);
+    return (list || []).slice().sort(function (a, b) {
+      var va = getViews(a.slug), vb = getViews(b.slug);
+      if (vb !== va) return vb - va;
+      return (b.date || '') < (a.date || '') ? 1 : -1;
+    }).slice(0, n || 3);
   }
-
-  /* 大数字格式化：1234 → 1.2k */
   function fmt(n) {
     n = Math.floor(n || 0);
     if (n >= 10000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
     return String(n);
   }
 
-  /* 暴露给 community.js 登录后调用（手动触发一次 Worker 拉取） */
-  function syncFromRemote() { _remoteSynced = false; _ensureInit(); _syncFromRemote(); }
-  function flushRemoteSync() { if (_cache) _syncToRemote(); }
+  window.addEventListener('beforeunload', function () { if (_cache) _syncToRemote(true); });
+  window.addEventListener('pagehide', function () { if (_cache) _syncToRemote(true); });
+  window.addEventListener('fn-user-sync-refresh', function () {
+    _syncFromRemote(true);
+  });
 
-  return { getViews: getViews, incrViews: incrViews, topPosts: topPosts, fmt: fmt,
-           syncFromRemote: syncFromRemote, flushRemoteSync: flushRemoteSync };
+  return {
+    getViews: getViews,
+    incrViews: incrViews,
+    topPosts: topPosts,
+    fmt: fmt,
+    syncFromRemote: function (force) {
+      _remoteSynced = false;
+      _ensureInit();
+      return _syncFromRemote(force !== false);
+    },
+    flushRemoteSync: function () { if (_cache) _syncToRemote(true); },
+    clearCache: function (previousName, removeLocal) {
+      legacyMigrationAllowed = false;
+      if (_syncTimer) { clearTimeout(_syncTimer); _syncTimer = null; }
+      _cache = null;
+      _remoteSynced = false;
+      _pulling = null;
+      _pushing = false;
+      _pushingContext = null;
+      _pushPending = false;
+      _dirty = false;
+      if (removeLocal && previousName) {
+        try { localStorage.removeItem(LS_USER_PREFIX + String(previousName).toLowerCase()); } catch (e) {}
+      }
+    }
+  };
 })();

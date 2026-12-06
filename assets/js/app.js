@@ -109,10 +109,8 @@
   }
 
   var state = { tag: '全部', q: '', major: '', showAll: false };
-  /* 门类（一级分类）：工科 / 英语 / 数学 / 政治 / 编程语言。
-     文章按 post.major 归入对应门类；未标注 major 的文章按其 category 兜底归类。 */
-  var MAJORS = ['工科', '英语', '数学', '政治', '编程语言'];
-  /* 门类 slug 双向映射（URL 用 slug，显示用中文名） */
+  /* 内置门类只提供展示元数据；自定义门类从文章中按首次出现顺序追加。 */
+  var BUILTIN_MAJORS = ['工科', '英语', '数学', '政治', '编程语言'];
   var MAJOR_SLUG  = { '工科': 'gongke', '英语': 'yingyu', '数学': 'shuxue', '政治': 'zhengzhi', '编程语言': 'bianchenggyuyan' };
   var SLUG_MAJOR  = { gongke: '工科', yingyu: '英语', shuxue: '数学', zhengzhi: '政治', bianchenggyuyan: '编程语言' };
   var MAJOR_ICON  = { '工科': 'zap', '英语': 'languages', '数学': 'sigma', '政治': 'landmark', '编程语言': 'code' };
@@ -122,15 +120,40 @@
     '数学':        'assets/images/covers/cat-math.jpg',
     '编程语言':     'assets/images/covers/cat-programming.jpg'
   };
+  function cleanMajor(value) {
+    return String(value == null ? '' : value).replace(/[\u0000-\u001f\u007f]/g, '').trim().replace(/\s+/g, ' ').slice(0, 30);
+  }
   function majorOf(p) {
-    if (p.major && MAJORS.indexOf(p.major) !== -1) return p.major;
-    /* 兜底：根据原 category 推断门类 */
+    var major = cleanMajor(p && p.major);
+    if (major) return major;
+    /* 仅为缺少 major 的旧文章按原 category 推断门类。 */
     var c = p.category || '';
     if (c === '电力电子' || c === '电力系统' || c === '电气工程') return '工科';
     if (c === '英语' || c === 'English') return '英语';
     if (c === '数学') return '数学';
     if (c === '考研政治' || c === '政治') return '政治';
     return '编程语言';
+  }
+  function majorNames() {
+    var names = BUILTIN_MAJORS.slice();
+    POSTS.forEach(function (p) {
+      var m = majorOf(p);
+      if (names.indexOf(m) === -1) names.push(m);
+    });
+    return names;
+  }
+  function majorSlug(major) { return MAJOR_SLUG[major] || encodeURIComponent(major); }
+  function majorIcon(major) { return MAJOR_ICON[major] || 'folder-open'; }
+  function majorCatalog() {
+    return majorNames().map(function (name) {
+      return {
+        name: name,
+        slug: majorSlug(name),
+        icon: majorIcon(name),
+        cover: MAJOR_COVER[name] || '',
+        builtin: BUILTIN_MAJORS.indexOf(name) !== -1
+      };
+    });
   }
   var tocLinks = [];
   var headings = [];
@@ -450,16 +473,12 @@
   }
 
   /* ---------------- sidebar ---------------- */
-  /* 门类 → Lucide 图标映射 */
-  var MAJOR_ICON = {
-    '工科': 'zap', '英语': 'languages', '数学': 'sigma', '政治': 'landmark', '编程语言': 'code'
-  };
   var NAV_ICONS = { home: 'home', quiz: 'clipboard-list', vocab: 'graduation-cap', feed: 'sparkles', resources: 'folder-open', feedback: 'mail', about: 'info', guide: 'compass' };
 
   /* 默认全展开（fresh start），让用户一眼看到所有笔记 */
   function defaultMajorOpen() {
     var o = {};
-    MAJORS.forEach(function (m) { o[m] = true; });
+    majorNames().forEach(function (m) { o[m] = true; });
     return o;
   }
 
@@ -506,9 +525,10 @@
   window.addEventListener('hashchange', markTodayStudied);
 
   function renderSidebar(activeSlug) {
-    /* 按门类（major）分组：工科 / 英语 / 数学 / 政治 / 编程语言 */
+    /* 按门类分组，自定义门类随文章自动出现。 */
+    var majors = majorNames();
     var groups = {};
-    MAJORS.forEach(function (m) { groups[m] = []; });
+    majors.forEach(function (m) { groups[m] = []; });
     POSTS.forEach(function (p) {
       var m = majorOf(p);
       if (!groups[m]) groups[m] = [];
@@ -535,11 +555,11 @@
     /* 折叠/展开：默认全展开，保留用户手动折叠 */
     var savedOpen = loadMajorOpen();
     var majorOpen = {};
-    MAJORS.forEach(function (m) {
+    majors.forEach(function (m) {
       majorOpen[m] = savedOpen[m] !== undefined ? !!savedOpen[m] : true;
     });
 
-    MAJORS.forEach(function (m) {
+    majors.forEach(function (m) {
       var list = groups[m] || [];
       if (!list.length) {
         html += '<div class="sidebar-group"><div class="sidebar-title">' + esc(majorLabel(m)) + '</div>' +
@@ -548,7 +568,7 @@
       }
       /* 当前在读文章所在门类强制展开 */
       var isOpen = !!majorOpen[m] || list.some(function (p) { return p.slug === activeSlug; });
-      var iconKey = MAJOR_ICON[m] || 'file-text';
+      var iconKey = majorIcon(m);
       html += '<div class="sidebar-group' + (isOpen ? ' open' : '') + '">' +
         '<details class="major-details"' + (isOpen ? ' open' : '') + '>' +
         '<summary class="sidebar-title major-toggle" data-major="' + esc(m) + '">' +
@@ -754,7 +774,7 @@
 
     var distinctMajors = {};
     POSTS.forEach(function (p) { distinctMajors[majorOf(p)] = true; });
-    var majorsCovered = Object.keys(distinctMajors).length || MAJORS.length;
+    var majorsCovered = Object.keys(distinctMajors).length || BUILTIN_MAJORS.length;
     var allTagList = allTags(null);
     var totalMinutes = POSTS.reduce(function (n, p) { return n + p.minutes; }, 0);
 
@@ -806,14 +826,17 @@
       '</div></section>';
 
     /* 分类入口宫格：每张 tile 加 16:9 封面插画 + 渐变叠层 */
-    var cats = MAJORS.slice();
+    var cats = majorNames();
     html += '<div class="cat-grid" id="cat-grid">' + cats.map(function (c, i) {
       var n = POSTS.filter(function (p) { return majorOf(p) === c; }).length;
-      var iconKey = MAJOR_ICON[c] || 'file-text';
+      var iconKey = majorIcon(c);
       var cover = MAJOR_COVER[c] || '';
-      var coverStyle = cover ? 'background-image:url(' + cover + ');background-size:cover;background-position:center;' : '';
-      var coverArt = c === '政治' ? '<i data-lucide="' + iconKey + '" class="cat-watermark" aria-hidden="true"></i>' : '';
-      return '<button class="cat-tile cat-tile-' + esc(c) + (state.major === c ? ' on' : '') + '" type="button" data-cattile="' + esc(c) + '">' +
+      var custom = BUILTIN_MAJORS.indexOf(c) === -1;
+      var coverStyle = cover
+        ? 'background-image:url(' + cover + ');background-size:cover;background-position:center;'
+        : 'background:linear-gradient(135deg,#0F766E 0%,#155E75 55%,#1E3A8A 100%);';
+      var coverArt = (custom || c === '政治') ? '<i data-lucide="' + iconKey + '" class="cat-watermark" aria-hidden="true"></i>' : '';
+      return '<button class="cat-tile cat-tile-' + esc(custom ? 'custom' : c) + (state.major === c ? ' on' : '') + '" type="button" data-cattile="' + esc(c) + '">' +
         '<div class="cat-cover" style="' + coverStyle + '">' + coverArt + '</div>' +
         '<div class="cat-overlay"></div>' +
         '<div class="cat-ic-wrap"><i data-lucide="' + iconKey + '"></i></div>' +
@@ -1012,8 +1035,7 @@
     el.view.querySelectorAll('[data-cattile]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var m = btn.getAttribute('data-cattile');
-        var slug = MAJOR_SLUG[m] || m;
-        location.hash = '#/major/' + slug;
+        location.hash = '#/major/' + majorSlug(m);
       });
     });
     /* 卡片点击跳转（原 <a> 已换成 <div>，统一用 JS 跳转） */
@@ -1057,6 +1079,7 @@
 
     /* 门类筛选（跨门类默认全部） */
     var filterMajor = sessionStorage.getItem('fn-notes-major') || '';
+    if (filterMajor && majorNames().indexOf(filterMajor) === -1) filterMajor = '';
 
     function applySort(list, key) {
       var l = list.slice();
@@ -1072,7 +1095,7 @@
     }
 
     /* 门类快速 chip */
-    var majorChips = [''].concat(MAJORS).map(function (m) {
+    var majorChips = [''].concat(majorNames()).map(function (m) {
       var on = filterMajor === m ? ' on' : '';
       var label = m ? majorLabel(m) : t('notes.majorAll', '全部');
       return '<button class="mtb-tag' + on + '" data-major="' + esc(m) + '">' + esc(label) + '</button>';
@@ -1351,11 +1374,11 @@
     '编程语言':       { icon: 'code',      grad: 'linear-gradient(135deg, #8B5CF6 0%, #6D28D9 60%, #4C1D95 100%)', accent: '#8B5CF6' }
   };
   function artMajorBlock(major, category) {
-    var cfg = ART_MAJOR_CFG[major] || ART_MAJOR_CFG['工科'];
+    var cfg = ART_MAJOR_CFG[major] || { icon: 'folder-open', grad: 'linear-gradient(135deg, #0F766E 0%, #155E75 55%, #1E3A8A 100%)', accent: '#0F766E' };
     var ml = majorLabel(major);
     var cl = catLabel(category);
-    var slug = MAJOR_SLUG[major] || major;
-    return '<a class="art-major art-major-' + slug + '" href="#/major/' + slug + '">' +
+    var slug = majorSlug(major);
+    return '<a class="art-major art-major-' + esc(slug) + '" href="#/major/' + esc(slug) + '">' +
       '<div class="am-bg" style="background:' + cfg.grad + '"></div>' +
       '<div class="am-grain"></div>' +
       '<div class="am-content">' +
@@ -1420,12 +1443,11 @@
         : '');
 
     html += '<nav class="pager">';
-    var majorSlugMap = { '工科': 'gongke', '英语': 'yingyu', '数学': 'shuxue', '政治': 'zhengzhi', '编程语言': 'bianchenggyuyan' };
     html += prev
-      ? '<a href="#/post/' + esc(prev.slug) + '" data-major="' + (majorSlugMap[majorOf(prev)] || '') + '"><span class="dir">' + t('art.prev') + '</span><span class="ttl">' + esc(postTitle(prev)) + '</span></a>'
+      ? '<a href="#/post/' + esc(prev.slug) + '" data-major="' + esc(majorSlug(majorOf(prev))) + '"><span class="dir">' + t('art.prev') + '</span><span class="ttl">' + esc(postTitle(prev)) + '</span></a>'
       : '<a href="#/"><span class="dir">' + t('art.back') + '</span><span class="ttl">' + t('art.homeDir') + '</span></a>';
     html += next
-      ? '<a class="next" href="#/post/' + esc(next.slug) + '" data-major="' + (majorSlugMap[majorOf(next)] || '') + '"><span class="dir">' + t('art.next') + '</span><span class="ttl">' + esc(postTitle(next)) + '</span></a>'
+      ? '<a class="next" href="#/post/' + esc(next.slug) + '" data-major="' + esc(majorSlug(majorOf(next))) + '"><span class="dir">' + t('art.next') + '</span><span class="ttl">' + esc(postTitle(next)) + '</span></a>'
       : '<a class="next" href="#/"><span class="dir">' + t('art.backDir') + '</span><span class="ttl">' + t('art.homeDir') + '</span></a>';
     html += '</nav>';
 
@@ -2066,7 +2088,7 @@
   /* ---------------- 门类独立列表页：#/major/:slug ---------------- */
   /* 点击首页分类卡片跳转到这里，显示该门类所有笔记 + 排序选项 */
   function renderMajor(slug) {
-    var major = SLUG_MAJOR[slug] || (MAJORS.indexOf(slug) !== -1 ? slug : '');
+    var major = SLUG_MAJOR[slug] || (majorNames().indexOf(slug) !== -1 ? slug : '');
     renderSidebar(null);
 
     /* 无效 slug → 回首页 */
@@ -2074,8 +2096,10 @@
 
     var all = POSTS.filter(function (p) { return majorOf(p) === major; });
     var cover = MAJOR_COVER[major] || '';
-    var coverStyle = cover ? 'background-image:url(' + cover + ');' : '';
-    var iconKey = MAJOR_ICON[major] || 'file-text';
+    var coverStyle = cover
+      ? 'background-image:url(' + cover + ');'
+      : 'background:linear-gradient(135deg,#0F766E 0%,#155E75 55%,#1E3A8A 100%);';
+    var iconKey = majorIcon(major);
 
     /* 排序状态（sessionStorage 按 slug 隔离，用户切换分类时保留各自选择） */
     var sortKey = 'fn-major-sort:' + slug;
@@ -3529,7 +3553,7 @@
       }
       bodyBox.innerHTML = '<div class="my-list">' + list.map(function (p, i) {
         var date = p.date || (p.updatedAt ? new Date(p.updatedAt).toLocaleDateString('zh-CN') : '');
-        var major = (MAJORS.indexOf(p.major) !== -1) ? majorLabel(p.major) : majorLabel('编程语言');
+        var major = majorLabel(majorOf(p));
         return '<div class="my-item" data-idx="' + i + '">' +
           '  <div class="my-main">' +
           '    <div class="my-title">' + esc(postTitle(p) || t('toast.untitled')) + '</div>' +
@@ -4091,6 +4115,8 @@
   /* 对外暴露笔记列表，供编辑器 / 评论 / 学习圈复用（脚本加载顺序在 app.js 之前，
      但调用都发生在用户交互之后，此时 window.FNNotes 已就绪） */
   window.FNNotes = {
+    majors: majorCatalog,
+    majorOf: majorOf,
     list: function () {
       return POSTS.map(function (p) { return { slug: p.slug, title: postTitle(p) }; });
     },
@@ -4119,7 +4145,7 @@
   function loadInterests(name) {
     try {
       var arr = JSON.parse(localStorage.getItem(onbStorageKey(name, 'interests')) || '[]');
-      return Array.isArray(arr) ? arr.filter(function (m) { return MAJORS.indexOf(m) !== -1; }) : [];
+      return Array.isArray(arr) ? arr.filter(function (m) { return majorNames().indexOf(m) !== -1; }) : [];
     } catch (e) { return []; }
   }
   function saveInterests(name, list) {
@@ -4183,10 +4209,10 @@
       for (var i = 1; i <= 3; i++) dots += '<span class="onb-dot' + (i === step ? ' on' : '') + '"></span>';
       var body;
       if (step === 1) {
-        body = '<div class="onb-chips">' + MAJORS.map(function (m) {
+        body = '<div class="onb-chips">' + majorNames().map(function (m) {
           var on = picked.indexOf(m) !== -1;
           return '<button type="button" class="onb-chip' + (on ? ' on' : '') + '" data-major="' + esc(m) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
-            '<i data-lucide="' + (MAJOR_ICON[m] || 'file-text') + '"></i><span>' + esc(majorLabel(m)) + '</span></button>';
+            '<i data-lucide="' + majorIcon(m) + '"></i><span>' + esc(majorLabel(m)) + '</span></button>';
         }).join('') + '</div>';
       } else if (step === 2) {
         var list = recos();

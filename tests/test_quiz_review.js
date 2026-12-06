@@ -118,5 +118,78 @@ t('chapterKey / variantCacheKey 稳定', function () {
   assert.strictEqual(core.variantCacheKey('abc'), 'fn-quiz-variant_abc');
 });
 
+t('mergeState 合并不同设备错题并采用较新的复习记录', function () {
+  const local = {
+    wrong: { q1: { stem: '本机新版', at: NOW, review: { stage: 2, nextAt: NOW + DAY, lastAt: NOW + 200, reps: 2 } } },
+    stats: { done: 2, correct: 1 }
+  };
+  const remote = {
+    wrong: {
+      q1: { stem: '云端旧版', at: NOW, review: { stage: 1, nextAt: NOW + DAY, lastAt: NOW + 100, reps: 1 } },
+      q2: { stem: '云端新增', at: NOW + 50 }
+    },
+    stats: { done: 3, correct: 2 }
+  };
+  const merged = core.mergeState(local, remote);
+  assert.strictEqual(merged.wrong.q1.stem, '本机新版');
+  assert.strictEqual(merged.wrong.q1.review.stage, 2);
+  assert.strictEqual(merged.wrong.q2.stem, '云端新增');
+  assert.strictEqual(merged.stats.done, 3);
+  assert.strictEqual(merged.stats.correct, 2);
+});
+
+t('mergeState 删除标记阻止旧设备复活错题，重新收录可恢复', function () {
+  const local = { wrong: {}, wrongRemoved: { q1: NOW + 500 }, stats: {} };
+  const remote = { wrong: { q1: { stem: '旧错题', at: NOW } }, stats: {} };
+  const merged = core.mergeState(local, remote);
+  assert.strictEqual(merged.wrong.q1, undefined);
+  assert.strictEqual(merged.wrongRemoved.q1, NOW + 500);
+  const readded = core.mergeState(merged, { wrong: { q1: { stem: '重新收录', at: NOW + 600 } }, stats: {} });
+  assert.strictEqual(readded.wrong.q1.stem, '重新收录');
+});
+
+t('mergeState 统计、章节和复习打卡均不退步', function () {
+  const day = core.dateKey(NOW);
+  const local = {
+    stats: {
+      done: 8, correct: 6,
+      banks: { circuit: { done: 8, correct: 6 } },
+      chapters: { 'circuit::第一章': { d: 8, c: 6, w: 2 } },
+      reviewDays: { [day]: 2 }
+    }
+  };
+  const remote = {
+    stats: {
+      done: 5, correct: 5,
+      banks: { circuit: { done: 5, correct: 5 }, math1: { done: 3, correct: 2 } },
+      chapters: { 'circuit::第一章': { d: 5, c: 5, w: 0 }, 'math1::高数': { d: 3, c: 2, w: 1 } },
+      reviewDays: { [day]: 4 }
+    }
+  };
+  const merged = core.mergeState(local, remote).stats;
+  assert.deepStrictEqual(merged.banks.circuit, { done: 8, correct: 6 });
+  assert.deepStrictEqual(merged.chapters['circuit::第一章'], { d: 8, c: 6, w: 2 });
+  assert.strictEqual(merged.banks.math1.done, 3);
+  assert.strictEqual(merged.reviewDays[day], 4);
+});
+
+t('mergeState 刷题位置按 at 取最新，清空位置也可同步', function () {
+  const a = { resume: { bankId: 'circuit', idx: 4, at: NOW + 100 }, stats: {} };
+  const b = { resume: { bankId: 'math1', idx: 7, at: NOW + 200 }, stats: {} };
+  assert.strictEqual(core.mergeState(a, b).resume.bankId, 'math1');
+  const cleared = { resume: { cleared: true, at: NOW + 300 }, stats: {} };
+  const merged = core.mergeState(b, cleared);
+  assert.strictEqual(merged.resume.cleared, true);
+  assert.strictEqual(merged.resume.at, NOW + 300);
+});
+
+t('mergeState 不修改任一端原始状态', function () {
+  const local = { wrong: { q1: { stem: 'A', at: NOW } }, stats: { done: 1, correct: 1 } };
+  const remote = { wrong: { q2: { stem: 'B', at: NOW } }, stats: { done: 2, correct: 1 } };
+  const before = JSON.stringify([local, remote]);
+  core.mergeState(local, remote);
+  assert.strictEqual(JSON.stringify([local, remote]), before);
+});
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

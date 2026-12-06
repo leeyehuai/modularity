@@ -190,19 +190,87 @@
   function normalizeState(state) {
     state = state || {};
     var wrong = state.wrong;
-    if (!wrong || typeof wrong !== 'object') wrong = {};
+    if (!wrong || typeof wrong !== 'object' || Array.isArray(wrong)) wrong = {};
     Object.keys(wrong).forEach(function (qid) {
       if (!wrong[qid] || typeof wrong[qid] !== 'object') delete wrong[qid];
       else scheduleReview(wrong[qid], Date.now());
     });
+    var wrongRemoved = state.wrongRemoved;
+    if (!wrongRemoved || typeof wrongRemoved !== 'object' || Array.isArray(wrongRemoved)) wrongRemoved = {};
+    Object.keys(wrongRemoved).forEach(function (qid) {
+      var at = Math.max(0, Number(wrongRemoved[qid]) || 0);
+      if (at) wrongRemoved[qid] = at; else delete wrongRemoved[qid];
+    });
     var stats = state.stats;
-    if (!stats || typeof stats !== 'object') stats = {};
+    if (!stats || typeof stats !== 'object' || Array.isArray(stats)) stats = {};
     if (typeof stats.done !== 'number') stats.done = 0;
     if (typeof stats.correct !== 'number') stats.correct = 0;
-    if (!stats.banks || typeof stats.banks !== 'object') stats.banks = {};
-    if (!stats.chapters || typeof stats.chapters !== 'object') stats.chapters = {};
-    if (!stats.reviewDays || typeof stats.reviewDays !== 'object') stats.reviewDays = {};
-    return { wrong: wrong, stats: stats };
+    if (!stats.banks || typeof stats.banks !== 'object' || Array.isArray(stats.banks)) stats.banks = {};
+    if (!stats.chapters || typeof stats.chapters !== 'object' || Array.isArray(stats.chapters)) stats.chapters = {};
+    if (!stats.reviewDays || typeof stats.reviewDays !== 'object' || Array.isArray(stats.reviewDays)) stats.reviewDays = {};
+    var resume = state.resume;
+    if (!resume || typeof resume !== 'object' || Array.isArray(resume)) resume = null;
+    return { wrong: wrong, wrongRemoved: wrongRemoved, stats: stats, resume: resume };
+  }
+
+  function cloneJson(v) {
+    try { return JSON.parse(JSON.stringify(v || {})); } catch (e) { return {}; }
+  }
+  function wrongTime(entry) {
+    entry = entry || {};
+    var review = entry.review || {};
+    return Math.max(Number(entry.updatedAt) || 0, Number(review.lastAt) || 0, Number(entry.at) || 0);
+  }
+  function mergeNumberMap(a, b, fields) {
+    var out = cloneJson(a);
+    Object.keys(b || {}).forEach(function (k) {
+      if (!out[k] || typeof out[k] !== 'object') out[k] = {};
+      fields.forEach(function (f) {
+        out[k][f] = Math.max(Number(out[k][f]) || 0, Number(b[k] && b[k][f]) || 0);
+      });
+    });
+    return out;
+  }
+  function mergeStats(a, b) {
+    a = a || {}; b = b || {};
+    var out = cloneJson(a);
+    Object.keys(b).forEach(function (k) { if (out[k] === undefined) out[k] = cloneJson(b[k]); });
+    out.done = Math.max(Number(a.done) || 0, Number(b.done) || 0);
+    out.correct = Math.max(Number(a.correct) || 0, Number(b.correct) || 0);
+    out.banks = mergeNumberMap(a.banks, b.banks, ['done', 'correct']);
+    out.chapters = mergeNumberMap(a.chapters, b.chapters, ['d', 'c', 'w']);
+    out.reviewDays = {};
+    Object.keys(a.reviewDays || {}).forEach(function (d) { out.reviewDays[d] = Number(a.reviewDays[d]) || 0; });
+    Object.keys(b.reviewDays || {}).forEach(function (d) {
+      out.reviewDays[d] = Math.max(Number(out.reviewDays[d]) || 0, Number(b.reviewDays[d]) || 0);
+    });
+    return out;
+  }
+
+  /* 多设备合并：错题按更新时间，删除按 tombstone，统计取不退步值，位置取最新。 */
+  function mergeState(local, remote) {
+    var A = normalizeState(cloneJson(local));
+    var B = normalizeState(cloneJson(remote));
+    var removed = {};
+    Object.keys(A.wrongRemoved).concat(Object.keys(B.wrongRemoved)).forEach(function (qid) {
+      removed[qid] = Math.max(Number(removed[qid]) || 0, Number(A.wrongRemoved[qid]) || 0, Number(B.wrongRemoved[qid]) || 0);
+    });
+    var wrong = {};
+    Object.keys(A.wrong).concat(Object.keys(B.wrong)).forEach(function (qid) {
+      if (wrong[qid]) return;
+      var a = A.wrong[qid], b = B.wrong[qid];
+      var picked = !a ? b : (!b ? a : (wrongTime(b) >= wrongTime(a) ? b : a));
+      if (!picked || ((Number(removed[qid]) || 0) > 0 && (Number(removed[qid]) || 0) >= wrongTime(picked))) return;
+      wrong[qid] = cloneJson(picked);
+    });
+    var resume = A.resume;
+    if (B.resume && (!resume || (Number(B.resume.at) || 0) >= (Number(resume.at) || 0))) resume = B.resume;
+    return normalizeState({
+      wrong: wrong,
+      wrongRemoved: removed,
+      stats: mergeStats(A.stats, B.stats),
+      resume: resume ? cloneJson(resume) : null
+    });
   }
 
   return {
@@ -218,6 +286,7 @@
     buildWrongQuestions: buildWrongQuestions,
     aggregateChapters: aggregateChapters,
     variantCacheKey: variantCacheKey,
-    normalizeState: normalizeState
+    normalizeState: normalizeState,
+    mergeState: mergeState
   };
 });

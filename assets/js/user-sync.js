@@ -1,45 +1,40 @@
 /* =====================================================================
  * 跨设备用户数据同步（使用痕迹）
- * ---------------------------------------------------------------------
- * 错题本 / 背单词 / 收藏点赞 / 阅读进度已有专用接口，但下面这些数据
- * 过去只存在本机 localStorage，换设备（电脑 → 手机）就“消失”：
- *   fn-progress-days      学习打卡（热力图 / 连续天数）
- *   fn-notify             通知中心已读状态
- *   fn-trash              回收站
- *   fn-feed-likes         学习圈点赞
- *   fn-vocab-prefs        每关词数选择
- *   fn-temp-<user>        摘录批注
- *   fn-anno-<slug>-<user> 文章批注
- *
- * 本模块把这些键打包同步到 Worker /api/me/kv-state：
- *   - 登录成功 / 页面加载 → 拉取远端，按“键级时间戳 + 结构合并”落地
- *   - 本地写入 → 1.5s 防抖推送
- *   - 退出后换账号登录 → 清空上一个账号在本机的同步痕迹再拉取
- * 只同步当前账号自己的数据，服务端按 token 归属存取。
+ * 只推本机修改过的逻辑键；会话切换后，旧请求不得再落地或继续推送。
+ * 主题、字号、语言等显示偏好不在这里同步。
  * ===================================================================== */
 (function () {
   'use strict';
 
   var API_BASE = 'https://notes-api.3229573185.workers.dev';
-  var TS_KEY = 'fn-sync-ts';       /* 每个逻辑键的最后修改时间 */
-  var USER_KEY = 'fn-sync-user';   /* 上一次同步的账号 */
-  var BASE_KEYS = ['fn-progress-days', 'fn-notify', 'fn-trash', 'fn-feed-likes', 'fn-vocab-prefs', 'fn-vocab-familiar'];
-  var PER_ITEM_LIMIT = 8000;       /* 单个键序列化上限（Worker 侧 9000） */
+  var TS_KEY = 'fn-sync-ts';
+  var USER_KEY = 'fn-sync-user';
+  var PREFS_KEY = 'fn-vocab-prefs';
+  var PREFS_PREFIX = 'fn-vocab-prefs:';
+  var BASE_KEYS = ['fn-progress-days', 'fn-notify', 'fn-trash', 'fn-feed-likes', 'fn-vocab-familiar'];
+  var PER_ITEM_LIMIT = 8000;
 
   var rawSet = Storage.prototype.setItem;
   var ts = {};
-  var ready = false;      /* 首次拉取完成前不推送，避免用旧数据覆盖云端 */
+  var dirty = {};
+  var ready = false;
   var pushing = false;
+  var pushPending = false;
+  var pushingContext = null;
+  var pulling = null;
   var pushTimer = null;
   var pullTimer = null;
+  var pollTimer = null;
+  var pollDelay = 180;
+  var guestDirty = false;
+  var initialUser = '';
 
   try { ts = JSON.parse(localStorage.getItem(TS_KEY) || '{}') || {}; } catch (e) { ts = {}; }
-  if (!ts || typeof ts !== 'object') ts = {};
+  if (!ts || typeof ts !== 'object' || Array.isArray(ts)) ts = {};
 
   function saveTs() {
     try { rawSet.call(localStorage, TS_KEY, JSON.stringify(ts)); } catch (e) {}
   }
-
   function token() {
     try { return localStorage.getItem('fn-token') || ''; } catch (e) { return ''; }
   }
@@ -52,17 +47,30 @@
     } catch (e) { return ''; }
   }
   function loggedIn() { return !!(token() && userName()); }
+  function getContext() {
+    var c = window.FNCommunity;
+    if (c && typeof c.getSyncContext === 'function') return c.getSyncContext();
+    return { username: userName(), token: token(), version: 0 };
+  }
+  function validContext(ctx) {
+    var c = window.FNCommunity;
+    if (c && typeof c.isSyncContext === 'function') return c.isSyncContext(ctx);
+    return !!ctx && ctx.username === userName() && ctx.token === token();
+  }
+  initialUser = userName();
 
-  /* ---------------- 逻辑键 ↔ 实际 localStorage 键 ---------------- */
+  function isPrefKey(lg) {
+    return typeof lg === 'string' && lg.indexOf(PREFS_PREFIX) === 0 &&
+      /^[A-Za-z0-9_-]{1,40}$/.test(lg.slice(PREFS_PREFIX.length));
+  }
   function logicalOf(raw, user) {
     if (!raw) return null;
-    if (BASE_KEYS.indexOf(raw) !== -1) return raw;
+    if (BASE_KEYS.indexOf(raw) !== -1 || raw === PREFS_KEY) return raw;
     var u = user || userName();
     if (!u) return null;
     if (raw === 'fn-temp-' + u) return 'fn-temp';
-    var prefix = 'fn-anno-';
-    if (raw.indexOf(prefix) === 0) {
-      var rest = raw.slice(prefix.length);
+    if (raw.indexOf('fn-anno-') === 0) {
+      var rest = raw.slice(8);
       var suffix = '-' + u;
       if (rest.length > suffix.length && rest.slice(-suffix.length) === suffix) {
         var slug = rest.slice(0, -suffix.length);
@@ -72,15 +80,58 @@
     return null;
   }
   function rawOf(lg) {
-    if (BASE_KEYS.indexOf(lg) !== -1) return lg;
+    if (BASE_KEYS.indexOf(lg) !== -1 || lg === PREFS_KEY || isPrefKey(lg)) {
+      return lg === PREFS_KEY || isPrefKey(lg) ? PREFS_KEY : lg;
+    }
     var u = userName();
     if (!u) return null;
     if (lg === 'fn-temp') return 'fn-temp-' + u;
     if (lg.indexOf('fn-anno:') === 0) return 'fn-anno-' + lg.slice(8) + '-' + u;
     return null;
   }
+  function knownLogicalKey(lg) {
+    return BASE_KEYS.indexOf(lg) !== -1 || lg === PREFS_KEY || lg === 'fn-temp' ||
+      isPrefKey(lg) || (lg.indexOf('fn-anno:') === 0 && lg.length <= 140);
+  }
 
-  /* ---------------- 体积裁剪：回收站去掉正文，只同步可恢复的元信息 ---------------- */
+  function readLogical(lg) {
+    var raw = rawOf(lg);
+    if (!raw) return { has: false, v: undefined, t: 0 };
+    var parsed;
+    try {
+      var s = localStorage.getItem(raw);
+      if (s === null) return { has: false, v: undefined, t: Number(ts[lg]) || 0 };
+      parsed = JSON.parse(s);
+    } catch (e) { return { has: false, v: undefined, t: Number(ts[lg]) || 0 }; }
+    if (isPrefKey(lg)) {
+      var deck = lg.slice(PREFS_PREFIX.length);
+      var has = parsed && typeof parsed === 'object' && !Array.isArray(parsed) &&
+        Object.prototype.hasOwnProperty.call(parsed, deck);
+      return { has: has, v: has ? parsed[deck] : undefined, t: Number(ts[lg]) || 0 };
+    }
+    return { has: true, v: parsed, t: Number(ts[lg]) || 0 };
+  }
+  function writeLogical(lg, value) {
+    var raw = rawOf(lg);
+    if (!raw) return false;
+    try {
+      if (isPrefKey(lg)) {
+        var all = {};
+        try { all = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {}; } catch (e2) {}
+        if (typeof all !== 'object' || Array.isArray(all)) all = {};
+        var deck = lg.slice(PREFS_PREFIX.length);
+        if (JSON.stringify(all[deck]) === JSON.stringify(value)) return false;
+        all[deck] = value;
+        rawSet.call(localStorage, PREFS_KEY, JSON.stringify(all));
+        return true;
+      }
+      var next = JSON.stringify(value);
+      if (localStorage.getItem(raw) === next) return false;
+      rawSet.call(localStorage, raw, next);
+      return true;
+    } catch (e) { return false; }
+  }
+
   function sanitizeValue(lg, v) {
     if (lg === 'fn-vocab-familiar' && v && typeof v === 'object' && !Array.isArray(v)) {
       var fam = {};
@@ -100,9 +151,7 @@
         };
       });
     }
-    if ((lg === 'fn-temp' || lg.indexOf('fn-anno:') === 0) && Array.isArray(v)) {
-      return v.slice(0, 200);
-    }
+    if ((lg === 'fn-temp' || lg.indexOf('fn-anno:') === 0) && Array.isArray(v)) return v.slice(0, 200);
     return v;
   }
   function fitValue(lg, v) {
@@ -120,46 +169,23 @@
     return undefined;
   }
 
-  /* ---------------- 结构合并（尽量不丢任何一端的痕迹） ---------------- */
+  /* 只有可安全做结构合并的键在这里处理；允许撤销的键必须整键新者胜。 */
   function mergeValue(lg, local, remote) {
-    if (local === undefined || local === null) return remote;
-    if (remote === undefined || remote === null) return local;
     if (lg === 'fn-progress-days') {
+      if (!local || typeof local !== 'object' || !remote || typeof remote !== 'object') return null;
       var days = {};
-      Object.keys(remote || {}).forEach(function (k) { days[k] = remote[k]; });
-      Object.keys(local || {}).forEach(function (k) {
+      Object.keys(remote).forEach(function (k) { days[k] = remote[k]; });
+      Object.keys(local).forEach(function (k) {
         if (days[k] === undefined) days[k] = local[k];
         else if (typeof days[k] === 'number' && typeof local[k] === 'number') days[k] = Math.max(days[k], local[k]);
       });
       return days;
     }
-    if (lg === 'fn-vocab-familiar') {
-      if (!local || typeof local !== 'object' || Array.isArray(local)) return remote;
-      if (!remote || typeof remote !== 'object' || Array.isArray(remote)) return local;
-      var fam = {};
-      Object.keys(local).forEach(function (d) {
-        fam[d] = Array.isArray(local[d]) ? local[d].slice() : [];
-      });
-      Object.keys(remote).forEach(function (d) {
-        if (!Array.isArray(fam[d])) fam[d] = [];
-        (Array.isArray(remote[d]) ? remote[d] : []).forEach(function (w) {
-          if (fam[d].indexOf(w) === -1) fam[d].push(w);
-        });
-      });
-      return fam;
-    }
-    if (lg === 'fn-feed-likes') {
-      var likes = {};
-      Object.keys(remote || {}).forEach(function (k) { likes[k] = remote[k]; });
-      Object.keys(local || {}).forEach(function (k) {
-        if (!likes[k] && local[k]) likes[k] = true;
-      });
-      return likes;
-    }
     if (lg === 'fn-notify') {
+      if (!local || typeof local !== 'object' || !remote || typeof remote !== 'object') return null;
       var notify = {};
-      Object.keys(remote || {}).forEach(function (k) { notify[k] = remote[k]; });
-      Object.keys(local || {}).forEach(function (k) {
+      Object.keys(remote).forEach(function (k) { notify[k] = remote[k]; });
+      Object.keys(local).forEach(function (k) {
         if (!notify[k]) { notify[k] = local[k]; return; }
         if (typeof notify[k] !== 'object' || typeof local[k] !== 'object') return;
         var merged = {};
@@ -169,17 +195,6 @@
         notify[k] = merged;
       });
       return notify;
-    }
-    if (lg === 'fn-trash') {
-      if (!Array.isArray(local) || !Array.isArray(remote)) return null;
-      var arr = [], seen = {};
-      local.concat(remote).forEach(function (p) {
-        if (!p || !p.slug || seen[p.slug]) return;
-        seen[p.slug] = 1;
-        arr.push(p);
-      });
-      arr.sort(function (a, b) { return (Number(b.deletedAt) || 0) - (Number(a.deletedAt) || 0); });
-      return arr.slice(0, 30);
     }
     if (lg === 'fn-temp' || lg.indexOf('fn-anno:') === 0) {
       if (!Array.isArray(local) || !Array.isArray(remote)) return null;
@@ -195,43 +210,139 @@
       });
       return notes.slice(0, 200);
     }
-    return null; /* 标量类（如每关词数）按时间戳新者胜 */
+    return null;
   }
 
-  /* ---------------- 本地写入监听 ---------------- */
-  function onLocalWrite(raw) {
-    if (!loggedIn()) return;
-    var lg = logicalOf(raw);
-    if (!lg) return;
-    ts[lg] = Date.now();
+  function markDirty(lg) {
+    if (!knownLogicalKey(lg) || lg === PREFS_KEY) return;
+    ts[lg] = Math.max(Date.now(), (Number(ts[lg]) || 0) + 1);
+    dirty[lg] = true;
+  }
+  function onLocalWrite(raw, value, previousValue) {
+    if (!loggedIn()) {
+      if (logicalOf(raw, '__guest__') || raw === PREFS_KEY) guestDirty = true;
+      return;
+    }
+    if (raw === PREFS_KEY) {
+      var prefs = {}, before = {};
+      try { prefs = JSON.parse(value) || {}; } catch (e) {}
+      try { before = JSON.parse(previousValue) || {}; } catch (e2) {}
+      if (typeof prefs !== 'object' || Array.isArray(prefs)) prefs = {};
+      if (typeof before !== 'object' || Array.isArray(before)) before = {};
+      var decks = {};
+      Object.keys(prefs).forEach(function (d) { decks[d] = true; });
+      Object.keys(before).forEach(function (d) { decks[d] = true; });
+      Object.keys(decks).forEach(function (deck) {
+        if (JSON.stringify(prefs[deck]) !== JSON.stringify(before[deck])) markDirty(PREFS_PREFIX + deck);
+      });
+    } else {
+      var lg = logicalOf(raw);
+      if (lg && lg !== PREFS_KEY) markDirty(lg);
+    }
     saveTs();
     if (ready) schedulePush();
   }
   Storage.prototype.setItem = function (key, value) {
+    var previousValue;
+    try { if (this === window.localStorage && key === PREFS_KEY) previousValue = localStorage.getItem(PREFS_KEY); } catch (e) {}
     var ret = rawSet.apply(this, arguments);
-    try { if (this === window.localStorage) onLocalWrite(key); } catch (e) {}
+    try { if (this === window.localStorage) onLocalWrite(key, value, previousValue); } catch (e2) {}
     return ret;
   };
 
-  /* ---------------- 收集本机数据 ---------------- */
-  function collect() {
-    var items = {}, now = Date.now();
+  function collectAll() {
+    var items = {};
     for (var i = 0; i < localStorage.length; i++) {
       var raw = localStorage.key(i);
+      var parsed;
+      try { parsed = JSON.parse(localStorage.getItem(raw)); } catch (e) { continue; }
+      if (raw === PREFS_KEY) {
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+        Object.keys(parsed).forEach(function (deck) {
+          var lg = PREFS_PREFIX + deck;
+          if (!isPrefKey(lg)) return;
+          var fittedPref = fitValue(lg, parsed[deck]);
+          if (fittedPref !== undefined) items[lg] = { v: fittedPref, t: Number(ts[lg]) || 0 };
+        });
+        continue;
+      }
       var lg = logicalOf(raw);
-      if (!lg) continue;
-      var v;
-      try { v = JSON.parse(localStorage.getItem(raw)); } catch (e) { continue; }
-      var fitted = fitValue(lg, v);
-      if (fitted === undefined) continue;
-      items[lg] = { v: fitted, t: ts[lg] || now };
+      if (!lg || lg === PREFS_KEY) continue;
+      var fitted = fitValue(lg, parsed);
+      if (fitted !== undefined) items[lg] = { v: fitted, t: Number(ts[lg]) || 0 };
     }
     return items;
   }
+  function collectDirty() {
+    var items = {}, now = Date.now();
+    Object.keys(dirty).forEach(function (lg) {
+      var cur = readLogical(lg);
+      if (!cur.has) return;
+      var fitted = fitValue(lg, cur.v);
+      if (fitted === undefined) return;
+      items[lg] = { v: fitted, t: Number(ts[lg]) || now };
+    });
+    return items;
+  }
+  function expandRemote(keys) {
+    var out = {};
+    Object.keys(keys || {}).forEach(function (lg) {
+      if (!knownLogicalKey(lg)) return;
+      var item = keys[lg];
+      if (!item || typeof item !== 'object' || item.v === undefined || item.v === null) return;
+      var time = Math.max(0, Number(item.t) || 0);
+      if (lg === PREFS_KEY && typeof item.v === 'object' && !Array.isArray(item.v)) {
+        Object.keys(item.v).forEach(function (deck) {
+          var split = PREFS_PREFIX + deck;
+          if (isPrefKey(split)) out[split] = { v: item.v[deck], t: time };
+        });
+        return;
+      }
+      out[lg] = { v: item.v, t: time };
+    });
+    return out;
+  }
 
-  /* ---------------- 推送（1.5s 防抖） ---------------- */
+  /* 把远端与当前本机状态合并；返回是否还需要把本机新增部分推回。 */
+  function applyRemote(remote) {
+    var local = collectAll();
+    var names = {}, changed = false, needsPush = false;
+    Object.keys(local).forEach(function (k) { names[k] = true; });
+    Object.keys(remote).forEach(function (k) { names[k] = true; });
+    Object.keys(names).forEach(function (lg) {
+      var L = local[lg], R = remote[lg];
+      var merged, mergedT;
+      if (L && R) {
+        merged = mergeValue(lg, L.v, R.v);
+        if (merged === null) merged = R.t >= L.t ? R.v : L.v;
+      } else {
+        merged = L ? L.v : R.v;
+      }
+      var mergedJson = JSON.stringify(merged);
+      var remoteJson = R ? JSON.stringify(R.v) : null;
+      var localJson = L ? JSON.stringify(L.v) : null;
+      if (mergedJson !== remoteJson) {
+        mergedT = Math.max(Date.now(), L ? L.t : 0, R ? R.t + 1 : 0);
+        dirty[lg] = true;
+        needsPush = true;
+      } else {
+        mergedT = R.t;
+        delete dirty[lg];
+      }
+      ts[lg] = mergedT;
+      if (!L || localJson !== mergedJson) {
+        if (writeLogical(lg, merged)) changed = true;
+      }
+    });
+    saveTs();
+    return { changed: changed, needsPush: needsPush };
+  }
+  function notifyUpdated() {
+    try { window.dispatchEvent(new CustomEvent('fn-userdata-updated')); } catch (e) {}
+  }
+
   function schedulePush() {
-    if (!loggedIn()) return;
+    if (!loggedIn() || !ready) return;
     if (pushTimer) clearTimeout(pushTimer);
     pushTimer = setTimeout(function () {
       pushTimer = null;
@@ -239,130 +350,178 @@
     }, 1500);
   }
   function push() {
-    if (!loggedIn() || pushing) return;
-    var items = collect();
-    if (!Object.keys(items).length) return;
+    if (!loggedIn() || !ready) return Promise.resolve(false);
+    if (pushing) { pushPending = true; return Promise.resolve(false); }
+    var items = collectDirty();
+    var sentKeys = Object.keys(items);
+    if (!sentKeys.length) return Promise.resolve(true);
+    var ctx = getContext();
     pushing = true;
-    fetch(API_BASE.replace(/\/$/, '') + '/api/me/kv-state', {
+    pushingContext = ctx;
+    return fetch(API_BASE.replace(/\/$/, '') + '/api/me/kv-state', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token() },
-      body: JSON.stringify({ keys: items })
-    }).then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) {
-        if (d && d.keys) {
-          Object.keys(d.keys).forEach(function (k) {
-            var t = Number(d.keys[k] && d.keys[k].t) || 0;
-            if (t > (ts[k] || 0)) ts[k] = t;
-          });
-          saveTs();
-        }
-      })
-      .catch(function () {})
-      .then(function () { pushing = false; });
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + ctx.token },
+      body: JSON.stringify({ keys: items }),
+      keepalive: true
+    }).then(function (r) {
+      if (!r.ok) throw new Error('sync-failed');
+      return r.json();
+    }).then(function (d) {
+      if (!validContext(ctx) || pushingContext !== ctx) return false;
+      sentKeys.forEach(function (lg) {
+        var cur = readLogical(lg);
+        if (cur.has && Number(ts[lg]) === Number(items[lg].t) &&
+            JSON.stringify(fitValue(lg, cur.v)) === JSON.stringify(items[lg].v)) delete dirty[lg];
+      });
+      if (d && d.keys) {
+        var result = applyRemote(expandRemote(d.keys));
+        if (result.changed) notifyUpdated();
+        if (result.needsPush) pushPending = true;
+      }
+      saveTs();
+      pushing = false;
+      pushingContext = null;
+      if (pushPending || Object.keys(dirty).length) {
+        pushPending = false;
+        schedulePush();
+      }
+      return true;
+    }).catch(function () {
+      if (validContext(ctx) && pushingContext === ctx) {
+        pushing = false;
+        pushingContext = null;
+      }
+      return false;
+    });
   }
   function flush() {
     if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
-    push();
+    return push();
   }
 
-  /* ---------------- 拉取 + 合并 ---------------- */
+  function clearTrackedLocal(user, guestOnly) {
+    var kill = [];
+    for (var i = 0; i < localStorage.length; i++) {
+      var raw = localStorage.key(i);
+      var lg = logicalOf(raw, user);
+      if (lg && (!guestOnly || BASE_KEYS.indexOf(raw) !== -1 || raw === PREFS_KEY)) kill.push(raw);
+    }
+    kill.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+  }
   function resetPrevUser() {
     var prev = '';
     try { prev = localStorage.getItem(USER_KEY) || ''; } catch (e) {}
     var cur = userName();
-    if (!prev || prev === cur) return;
-    var kill = [];
-    for (var i = 0; i < localStorage.length; i++) {
-      var raw = localStorage.key(i);
-      if (logicalOf(raw, prev)) kill.push(raw);
-    }
-    kill.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+    if (prev === cur) return;
+    if (prev) clearTrackedLocal(prev, false);
+    else if (cur && (cur !== initialUser || guestDirty)) clearTrackedLocal('', true);
     ts = {};
+    dirty = {};
+    guestDirty = false;
     saveTs();
+    try { rawSet.call(localStorage, USER_KEY, cur); } catch (e) {}
   }
 
   function pull() {
-    if (!loggedIn()) { ready = true; return; }
-    var cur = userName();
-    try {
-      resetPrevUser();
-      rawSet.call(localStorage, USER_KEY, cur);
-    } catch (e) {}
-
-    fetch(API_BASE.replace(/\/$/, '') + '/api/me/kv-state', {
-      headers: { 'Authorization': 'Bearer ' + token() }
-    }).then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) {
-        if (!d || !d.keys) { ready = true; return; }
-        var dirty = false;
-        Object.keys(d.keys).forEach(function (lg) {
-          var item = d.keys[lg];
-          if (!item || typeof item !== 'object') return;
-          var raw = rawOf(lg);
-          if (!raw) return;
-          var has = false, localV;
-          try {
-            var s = localStorage.getItem(raw);
-            if (s !== null) {
-              has = true;
-              try { localV = JSON.parse(s); } catch (e2) { localV = s; }
-            }
-          } catch (e) {}
-          var localTs = Number(ts[lg]) || 0;
-          var remoteT = Number(item.t) || 0;
-          var merged = has ? mergeValue(lg, localV, item.v) : item.v;
-          if (merged === null) merged = (remoteT >= localTs) ? item.v : localV;
-
-          var mergedJson = JSON.stringify(merged);
-          var localJson = has ? JSON.stringify(localV) : null;
-          if (!has || mergedJson !== localJson) {
-            try { rawSet.call(localStorage, raw, mergedJson); } catch (e) {}
-          }
-          /* 合并结果与云端不同 → 需要把本机新增部分推回云端 */
-          if (mergedJson !== JSON.stringify(item.v)) {
-            dirty = true;
-            ts[lg] = Math.max(Date.now(), remoteT + 1);
-          } else if (remoteT > localTs) {
-            ts[lg] = remoteT;
-          } else if (localTs > remoteT) {
-            dirty = true;
-          }
-        });
-        saveTs();
-        ready = true;
-        if (dirty) schedulePush();
-        try { window.dispatchEvent(new CustomEvent('fn-userdata-updated')); } catch (e) {}
-      })
-      .catch(function () { ready = true; });
+    if (!loggedIn()) { ready = false; return Promise.resolve(false); }
+    if (pulling) return pulling;
+    var ctx = getContext();
+    resetPrevUser();
+    var task = fetch(API_BASE.replace(/\/$/, '') + '/api/me/kv-state', {
+      headers: { 'Authorization': 'Bearer ' + ctx.token }
+    }).then(function (r) {
+      if (!r.ok) throw new Error('sync-failed');
+      return r.json();
+    }).then(function (d) {
+      if (!validContext(ctx)) return false;
+      var result = applyRemote(expandRemote(d && d.keys));
+      ready = true;
+      if (result.changed) notifyUpdated();
+      if (result.needsPush) schedulePush();
+      return true;
+    }).catch(function () { return false; }).then(function (ok) {
+      if (pulling === task) pulling = null;
+      return ok;
+    });
+    pulling = task;
+    return task;
   }
 
-  /* ---------------- 启动 ---------------- */
-  function boot() {
-    if (loggedIn()) pull();
-    window.addEventListener('fn-session-changed', function () {
-      if (pullTimer) clearTimeout(pullTimer);
-      pullTimer = setTimeout(pull, 300);
+  function broadcast(force) {
+    try { window.dispatchEvent(new CustomEvent('fn-user-sync-refresh', { detail: { force: !!force } })); } catch (e) {}
+  }
+  function jitterSeconds(sec) {
+    return Math.max(30, Math.min(600, sec + (Math.random() * 120 - 60))) * 1000;
+  }
+  function schedulePoll() {
+    if (pollTimer) clearTimeout(pollTimer);
+    pollTimer = null;
+    if (!loggedIn() || document.hidden) return;
+    var ctx = getContext();
+    pollTimer = setTimeout(function () {
+      pollTimer = null;
+      if (!validContext(ctx) || document.hidden) return;
+      broadcast(false);
+      pull().then(function (ok) {
+        if (!validContext(ctx)) return;
+        pollDelay = ok ? 180 : Math.min(600, pollDelay * 2);
+        schedulePoll();
+      });
+    }, jitterSeconds(pollDelay));
+  }
+  function refreshNow(force) {
+    if (!loggedIn()) return Promise.resolve(false);
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    broadcast(!!force);
+    return pull().then(function (ok) {
+      if (ok) pollDelay = 180;
+      schedulePoll();
+      return ok;
     });
-    /* 同浏览器多标签页写入时，标记时间并推送 */
+  }
+  function resetSession() {
+    if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
+    if (pullTimer) { clearTimeout(pullTimer); pullTimer = null; }
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    ready = false;
+    pushing = false;
+    pushPending = false;
+    pushingContext = null;
+    pulling = null;
+    dirty = {};
+    pollDelay = 180;
+  }
+
+  function boot() {
+    if (loggedIn()) refreshNow(false);
+    window.addEventListener('fn-session-changed', function () {
+      resetSession();
+      if (!loggedIn()) { resetPrevUser(); return; }
+      pullTimer = setTimeout(function () {
+        pullTimer = null;
+        refreshNow(true);
+      }, 0);
+    });
     window.addEventListener('storage', function (e) {
       if (!e || !e.key) return;
-      var lg = logicalOf(e.key);
-      if (!lg) return;
-      ts[lg] = Date.now();
-      saveTs();
-      if (ready) schedulePush();
+      if (e.key === PREFS_KEY) onLocalWrite(PREFS_KEY, e.newValue, e.oldValue);
+      else onLocalWrite(e.key, e.newValue, e.oldValue);
     });
     window.addEventListener('pagehide', flush);
+    window.addEventListener('pageshow', function () { refreshNow(false); });
+    window.addEventListener('online', function () { refreshNow(false); });
     document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'hidden') flush();
+      if (document.visibilityState === 'hidden') {
+        if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+        flush();
+      } else {
+        refreshNow(false);
+      }
     });
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot);
-  } else {
-    boot();
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
 
-  window.FNUserSync = { pull: pull, push: push, flush: flush };
+  window.FNUserSync = { pull: pull, push: push, flush: flush, refresh: refreshNow };
 })();

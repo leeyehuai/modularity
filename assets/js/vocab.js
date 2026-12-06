@@ -146,13 +146,14 @@
     var n = FN.currentName ? String(FN.currentName() || '') : '';
     return (n && n !== '游客') ? n : '';
   }
+  var legacyMigrationAllowed = !!loggedName();
   function progressKey() {
     var name = loggedName();
     return name ? (LS_USER_PREFIX + name.toLowerCase()) : LS_PROGRESS;
   }
   function migrateLegacyProgress() {
     var key = progressKey();
-    if (key === LS_PROGRESS) return;
+    if (key === LS_PROGRESS || !legacyMigrationAllowed) return;
     try {
       if (localStorage.getItem(key)) return;
       var legacy = localStorage.getItem(LS_PROGRESS);
@@ -201,6 +202,7 @@
     var all = loadProgress();
     all[deck.id] = normalizeDeckProgress(p, deck);
     saveAllProgress(all);
+    progressDirty = true;
     pushProgressSoon(false);
   }
 
@@ -208,13 +210,22 @@
   var lastPullAt = 0;
   var pulling = null;
   var pushing = false;
+  var pushingContext = null;
   var pushPending = false;
+  var progressDirty = false;
   var pushTimer = null;
 
   function canSync() {
     var FN = window.FNCommunity;
     return !!(FN && typeof FN.isLoggedIn === 'function' && FN.isLoggedIn() &&
       typeof FN.getVocabState === 'function' && typeof FN.saveVocabState === 'function');
+  }
+  function syncContext() {
+    return window.FNCommunity.getSyncContext ? window.FNCommunity.getSyncContext() : null;
+  }
+  function validContext(ctx) {
+    var FN = window.FNCommunity;
+    return !!ctx && (!FN.isSyncContext || FN.isSyncContext(ctx));
   }
 
   function sanitizeForSync(raw) {
@@ -256,22 +267,33 @@
     return out;
   }
 
+  function applyMerged(remote) {
+    var local = sanitizeForSync(loadProgress());
+    var remoteSafe = sanitizeForSync(remote);
+    var merged = mergeProgress(local, remoteSafe);
+    if (JSON.stringify(merged) !== JSON.stringify(local)) {
+      saveAllProgress(merged);
+      refreshCurrent();
+    }
+    progressDirty = JSON.stringify(merged) !== JSON.stringify(remoteSafe);
+    return merged;
+  }
+
   function pullProgress() {
-    if (!canSync()) return Promise.resolve();
+    if (!canSync()) return Promise.resolve(false);
     if (pulling) return pulling;
-    pulling = window.FNCommunity.getVocabState().then(function (remote) {
-      var local = sanitizeForSync(loadProgress());
-      var remoteSafe = sanitizeForSync(remote);
-      var merged = mergeProgress(local, remoteSafe);
-      if (JSON.stringify(merged) !== JSON.stringify(local)) {
-        saveAllProgress(merged);
-        refreshCurrent();
-      }
-      if (JSON.stringify(merged) !== JSON.stringify(remoteSafe)) pushProgressSoon(true);
-    }).catch(function () {
-      /* 离线时继续用本地 */
-    }).then(function () { pulling = null; });
-    return pulling;
+    var ctx = syncContext();
+    var task = window.FNCommunity.getVocabState().then(function (remote) {
+      if (!validContext(ctx)) return false;
+      applyMerged(remote);
+      if (progressDirty) pushProgressSoon(true);
+      return true;
+    }).catch(function () { return false; }).then(function (ok) {
+      if (pulling === task) pulling = null;
+      return ok;
+    });
+    pulling = task;
+    return task;
   }
 
   function pushProgressSoon(immediate) {
@@ -279,13 +301,28 @@
     if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
     function run() {
       if (pushing) { pushPending = true; return; }
+      var ctx = syncContext();
+      var snapshot = sanitizeForSync(loadProgress());
       pushing = true;
-      var state = sanitizeForSync(loadProgress());
-      window.FNCommunity.saveVocabState(state).catch(function () {
-        /* 静默失败，下次再同步 */
-      }).then(function () {
+      pushingContext = ctx;
+      window.FNCommunity.saveVocabState(snapshot).then(function (res) {
+        if (!validContext(ctx) || pushingContext !== ctx) return;
+        if (res && res.merged) {
+          applyMerged(res.merged);
+        } else {
+          progressDirty = JSON.stringify(sanitizeForSync(loadProgress())) !== JSON.stringify(snapshot);
+        }
         pushing = false;
-        if (pushPending) { pushPending = false; pushProgressSoon(true); }
+        pushingContext = null;
+        if (pushPending || progressDirty) {
+          pushPending = false;
+          pushProgressSoon(true);
+        }
+      }).catch(function () {
+        if (!validContext(ctx) || pushingContext !== ctx) return;
+        progressDirty = true;
+        pushing = false;
+        pushingContext = null;
       });
     }
     if (immediate) run(); else pushTimer = setTimeout(run, 600);
@@ -716,10 +753,46 @@
   /* ---------------- 单词语音：第一阶段先听完再选择 ---------------- */
   var speechToken = 0;
   var speechTimer = null;
+  var currentUtterance = null;
+  var cachedVoice = null;
+
+  function selectEnglishVoice() {
+    var synth = window.speechSynthesis;
+    if (!synth || typeof synth.getVoices !== 'function') return null;
+    var voices = [];
+    try { voices = synth.getVoices() || []; } catch (e) {}
+    var english = voices.filter(function (v) { return /^en(?:[-_]|$)/i.test(v.lang || ''); });
+    function find(local, exact) {
+      for (var i = 0; i < english.length; i++) {
+        var v = english[i];
+        if (local && !v.localService) continue;
+        if (exact && !/^en[-_]US$/i.test(v.lang || '')) continue;
+        return v;
+      }
+      return null;
+    }
+    cachedVoice = find(true, true) || find(false, true) || find(true, false) || english[0] || null;
+    return cachedVoice;
+  }
+  if (window.speechSynthesis) {
+    selectEnglishVoice();
+    var onVoicesChanged = function () { cachedVoice = null; selectEnglishVoice(); };
+    if (typeof window.speechSynthesis.addEventListener === 'function') {
+      window.speechSynthesis.addEventListener('voiceschanged', onVoicesChanged);
+    } else {
+      window.speechSynthesis.onvoiceschanged = onVoicesChanged;
+    }
+  }
 
   function stopWordAudio() {
     speechToken++;
     if (speechTimer) { clearTimeout(speechTimer); speechTimer = null; }
+    if (currentUtterance) {
+      currentUtterance.onstart = null;
+      currentUtterance.onend = null;
+      currentUtterance.onerror = null;
+      currentUtterance = null;
+    }
     try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
   }
 
@@ -736,6 +809,11 @@
     }
   }
 
+  function setAudioContinue(view, show) {
+    var btn = view.querySelector('#vqAudioContinue');
+    if (btn) btn.hidden = !show;
+  }
+
   function syncOptionLock(view, q) {
     view.querySelectorAll('.vq-opt').forEach(function (btn) {
       btn.disabled = !!(quiz.revealed || !q.audioPlayed);
@@ -743,64 +821,83 @@
     });
   }
 
-  function finishWordAudio(view, q, token, unavailable) {
+  function showAudioRetry(view, q, token, unavailable) {
+    if (token !== speechToken || !quiz || quiz.q !== q || q.audioPlayed) return;
+    if (speechTimer) { clearTimeout(speechTimer); speechTimer = null; }
+    setAudioStatus(view, unavailable ? 'vocab.audioUnavailable' : 'vocab.playWordFirst', 'waiting');
+    setAudioContinue(view, true);
+  }
+
+  function finishWordAudio(view, q, token) {
     if (token !== speechToken || !quiz || quiz.q !== q) return;
     if (speechTimer) { clearTimeout(speechTimer); speechTimer = null; }
+    currentUtterance = null;
     q.audioPlayed = true;
     syncOptionLock(view, q);
-    setAudioStatus(view, unavailable ? 'vocab.audioUnavailable' : 'vocab.listenDone', unavailable ? 'error' : 'done');
+    setAudioContinue(view, false);
+    setAudioStatus(view, 'vocab.listenDone', 'done');
+  }
+
+  function continueWithoutAudio(view, q) {
+    if (!quiz || quiz.q !== q) return;
+    stopWordAudio();
+    quiz.awaitingAudioStart = false;
+    q.audioPlayed = true;
+    q.audioSkipped = true;
+    var gate = view.querySelector('.vq-start-audio');
+    if (gate) gate.remove();
+    syncOptionLock(view, q);
+    setAudioContinue(view, false);
+    setAudioStatus(view, 'vocab.audioSkipped', 'done');
   }
 
   function playWord(view, q, manual) {
     stopWordAudio();
     var token = speechToken;
+    if (manual && quiz && quiz.q === q) {
+      quiz.awaitingAudioStart = false;
+      var gate = view.querySelector('.vq-start-audio');
+      if (gate) gate.remove();
+    }
     var synth = window.speechSynthesis;
     if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') {
-      finishWordAudio(view, q, token, true);
+      showAudioRetry(view, q, token, true);
       return;
     }
 
     setAudioStatus(view, 'vocab.playingWord', 'playing');
+    setAudioContinue(view, false);
     syncOptionLock(view, q);
     var utter = new window.SpeechSynthesisUtterance(q.item.w);
-    utter.lang = 'en-US';
+    var voice = cachedVoice || selectEnglishVoice();
+    if (voice) utter.voice = voice;
+    utter.lang = (voice && voice.lang) || 'en-US';
     utter.rate = 0.85;
     utter.pitch = 1;
-
-    function onStall() {
-      if (token !== speechToken || !quiz || quiz.q !== q || q.audioPlayed) return;
-      try { synth.cancel(); } catch (e) {}
-      /* 自动播放被浏览器拦截时保留锁定，点击扬声器可在用户手势内重试 */
-      if (!manual) {
-        setAudioStatus(view, 'vocab.playWordFirst', 'waiting');
-        return;
-      }
-      finishWordAudio(view, q, token, true);
-    }
+    currentUtterance = utter;
 
     utter.onstart = function () {
-      if (token !== speechToken) return;
+      if (token !== speechToken || currentUtterance !== utter) return;
+      setAudioStatus(view, 'vocab.playingWord', 'playing');
       if (speechTimer) clearTimeout(speechTimer);
-      speechTimer = setTimeout(onStall, 8000);
+      speechTimer = setTimeout(function () { showAudioRetry(view, q, token, false); }, 15000);
     };
-    utter.onend = function () { finishWordAudio(view, q, token, false); };
-    utter.onerror = function (e) {
-      if (token !== speechToken || !quiz || quiz.q !== q) return;
-      if (speechTimer) { clearTimeout(speechTimer); speechTimer = null; }
-      if (e && (e.error === 'canceled' || e.error === 'interrupted')) return;
-      if (!manual) {
-        setAudioStatus(view, 'vocab.playWordFirst', 'waiting');
-        return;
-      }
-      finishWordAudio(view, q, token, true);
+    utter.onend = function () {
+      if (currentUtterance !== utter) return;
+      finishWordAudio(view, q, token);
+    };
+    utter.onerror = function () {
+      if (currentUtterance !== utter) return;
+      showAudioRetry(view, q, token, true);
     };
 
     try {
+      /* resume + speak 均保留在 click 的同步调用栈内，兼容手机和平板自动播放策略。 */
+      if (typeof synth.resume === 'function') synth.resume();
       synth.speak(utter);
-      speechTimer = setTimeout(onStall, 2200);
+      speechTimer = setTimeout(function () { showAudioRetry(view, q, token, false); }, 10000);
     } catch (e) {
-      if (manual) finishWordAudio(view, q, token, true);
-      else setAudioStatus(view, 'vocab.playWordFirst', 'waiting');
+      showAudioRetry(view, q, token, true);
     }
   }
 
@@ -827,6 +924,7 @@
   function renderQuestion(view) {
     stopWordAudio();
     var q = quiz.q;
+    var waitingStart = !quiz.revealed && !q.audioPlayed && quiz.awaitingAudioStart;
     var item = q.item;
     var letters = ['A', 'B', 'C', 'D'];
     var optsHtml = q.opts.map(function (op, i) {
@@ -865,7 +963,7 @@
       '<div class="vq-card">' +
       '<div class="vq-wordline">' +
       '<span class="vq-word">' + esc(item.w) + '</span>' +
-      '<button type="button" class="vq-audio' + (!quiz.revealed && !q.audioPlayed ? ' playing' : '') + '" id="vqSpeak"' +
+      '<button type="button" class="vq-audio' + (!quiz.revealed && !q.audioPlayed && !waitingStart ? ' playing' : '') + '" id="vqSpeak"' +
       ' aria-label="' + esc(t(q.audioPlayed ? 'vocab.replayWord' : 'vocab.playWord')) + '" title="' + esc(t(q.audioPlayed ? 'vocab.replayWord' : 'vocab.playWord')) + '">' +
       '<i data-lucide="volume-2"></i></button>' +
       '<button type="button" class="vq-familiar' + (isFamiliar(quiz.deck.id, item.w) ? ' on' : '') + '" id="vqFamiliar">' +
@@ -873,8 +971,10 @@
       '</div>' +
       (item.p ? '<div class="vq-phon">/' + esc(item.p) + '/</div>' : '') +
       '<div class="vq-ask">' + t('vocab.chooseMeaning') + '</div>' +
-      '<div class="vq-audio-status' + (!quiz.revealed && !q.audioPlayed ? ' playing' : '') + '" id="vqAudioStatus" role="status" aria-live="polite">' +
-      (!quiz.revealed && !q.audioPlayed ? t('vocab.playingWord') : '') + '</div>' +
+      '<div class="vq-audio-status' + (!quiz.revealed && !q.audioPlayed ? (waitingStart ? ' waiting' : ' playing') : '') + '" id="vqAudioStatus" role="status" aria-live="polite">' +
+      (!quiz.revealed && !q.audioPlayed ? t(waitingStart ? 'vocab.startAudioHint' : 'vocab.playingWord') : '') + '</div>' +
+      (waitingStart ? '<div class="vq-start-audio"><button type="button" class="btn primary" id="vqStartAudio"><i data-lucide="volume-2"></i>' + t('vocab.startAudio') + '</button></div>' : '') +
+      '<button type="button" class="vq-audio-continue" id="vqAudioContinue" hidden>' + t('vocab.continueNoAudio') + '</button>' +
       '</div>' +
       '<div class="vq-options">' + optsHtml + '</div>' +
       feedback +
@@ -888,7 +988,11 @@
 
     var speakBtn = view.querySelector('#vqSpeak');
     if (speakBtn) speakBtn.addEventListener('click', function () { playWord(view, q, true); });
-    if (!quiz.revealed && !q.audioPlayed) playWord(view, q, false);
+    var startAudioBtn = view.querySelector('#vqStartAudio');
+    if (startAudioBtn) startAudioBtn.addEventListener('click', function () { playWord(view, q, true); });
+    var continueAudioBtn = view.querySelector('#vqAudioContinue');
+    if (continueAudioBtn) continueAudioBtn.addEventListener('click', function () { continueWithoutAudio(view, q); });
+    if (!quiz.revealed && !q.audioPlayed && !quiz.awaitingAudioStart) playWord(view, q, false);
 
     /* 已熟悉：标记后立即跳过该词，不用再作答，直接进入下一词 */
     var famBtn = view.querySelector('#vqFamiliar');
@@ -1157,8 +1261,9 @@
 
     view.innerHTML = '<div class="vocab-page"><div class="vocab-loading">' + t('vocab.loading') + '</div></div>';
 
+    var loadContext = syncContext();
     loadLevelData(deck, level, size).then(function (data) {
-      if (location.hash.replace(/^#/, '') !== hash) return;
+      if (!validContext(loadContext) || location.hash.replace(/^#/, '') !== hash) return;
       if (!data.words.length) { location.hash = hashOf('/' + deck.id); return; }
       /* 已熟悉的单词不再出现在选择题里，避免重复作答 */
       var fam = familiarList(deck.id);
@@ -1168,7 +1273,7 @@
         words: data.words, pool: data.pool,
         pass: 1, queue: shuffle(queueWords), idx: 0,
         firstWrong: 0, totalWrong: 0, passWrong: [],
-        selected: -1, revealed: false
+        selected: -1, revealed: false, awaitingAudioStart: true
       };
       if (!quiz.queue.length) { endPass(view); return; }
       quiz.q = buildQuestion(quiz.queue[0], quiz.pool);
@@ -1186,6 +1291,7 @@
 
   /* ---------------- 入口 ---------------- */
   function mount(view, hash) {
+    stopWordAudio();
     lastView = view;
     maybePull();
     var rest = String(hash || '').replace(/^\/vocab\/?/, '');
@@ -1204,15 +1310,52 @@
   }
 
   window.addEventListener('pagehide', stopWordAudio);
-  window.addEventListener('hashchange', function () {
-    if (location.hash.indexOf('#/vocab') !== 0) stopWordAudio();
+  window.addEventListener('hashchange', stopWordAudio);
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      stopWordAudio();
+      return;
+    }
+    if (quiz && quiz.q && !quiz.revealed && !quiz.q.audioPlayed && lastView && document.body.contains(lastView)) {
+      setAudioStatus(lastView, 'vocab.playWordFirst', 'waiting');
+      setAudioContinue(lastView, true);
+    }
+  });
+
+  window.addEventListener('fn-user-sync-refresh', function (e) {
+    if (e && e.detail && e.detail.force) lastPullAt = 0;
+    maybePull();
+  });
+  window.addEventListener('fn-session-changed', function () {
+    legacyMigrationAllowed = false;
+    stopWordAudio();
+    quiz = null;
+    if (lastView && document.body.contains(lastView) && /^#\/vocab(\/|$)/.test(location.hash)) {
+      setTimeout(function () { mount(lastView, location.hash.replace(/^#/, '')); }, 0);
+    }
   });
 
   window.FNVocab = {
     mount: mount,
-    syncFromRemote: function () {
+    syncFromRemote: function (force) {
+      if (force === false) { maybePull(); return; }
       lastPullAt = 0;
       pullProgress();
+    },
+    clearCache: function (previousName, removeLocal) {
+      legacyMigrationAllowed = false;
+      stopWordAudio();
+      quiz = null;
+      lastPullAt = 0;
+      pulling = null;
+      pushing = false;
+      pushingContext = null;
+      pushPending = false;
+      progressDirty = false;
+      if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
+      if (removeLocal && previousName) {
+        try { localStorage.removeItem(LS_USER_PREFIX + String(previousName).toLowerCase()); } catch (e) {}
+      }
     }
   };
 })();
