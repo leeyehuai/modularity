@@ -1087,7 +1087,7 @@
       '<div class="vq-options">' + optsHtml + '</div>' +
       feedback +
       (quiz.revealed
-        ? '<div class="vq-actions"><button type="button" class="btn primary" id="vqNext">' +
+        ? '<div class="vq-actions"><button type="button" class="btn primary" id="vqNext" aria-keyshortcuts="Enter">' +
           t(last ? 'vocab.endPass' : 'vocab.next') + '</button></div>'
         : '') +
       '</div>';
@@ -1204,8 +1204,8 @@
       feedback +
       '<div class="vq-actions">' +
       (quiz.spellChecked
-        ? '<button type="button" class="btn primary" id="vqSpellNext">' + t(last ? 'vocab.spellFinish' : 'vocab.next') + '</button>'
-        : '<button type="button" class="btn primary" id="vqSpellCheck">' + t('vocab.check') + '</button>') +
+        ? '<button type="button" class="btn primary" id="vqSpellNext" aria-keyshortcuts="Enter">' + t(last ? 'vocab.spellFinish' : 'vocab.next') + '</button>'
+        : '<button type="button" class="btn primary" id="vqSpellCheck" aria-keyshortcuts="Enter">' + t('vocab.check') + '</button>') +
       '</div></div>';
 
     renderIcons(view);
@@ -1224,7 +1224,7 @@
     if (checkBtn) checkBtn.addEventListener('click', check);
     if (input && !quiz.spellChecked) {
       input.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); check(); }
+        if (e.key === 'Enter' && !e.repeat && !e.isComposing) { e.preventDefault(); check(); }
       });
       setTimeout(function () { try { input.focus(); } catch (e) {} }, 30);
     }
@@ -1419,6 +1419,20 @@
     if (deck) { renderDeck(view, deck, query); return; }
     renderHome(view);
   }
+
+  /* 回车快捷键：选择题揭晓后下一题；拼写第一次检查、第二次下一题。
+     输入框由自己的 keydown 处理，这里跳过，避免同一次回车冒泡后连续前进。 */
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || e.repeat || e.isComposing || !quiz || !lastView || !document.body.contains(lastView)) return;
+    var target = e.target || {};
+    var tag = String(target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable) return;
+    if ((tag === 'button' || tag === 'a') && ['vqNext', 'vqSpellCheck', 'vqSpellNext'].indexOf(target.id) === -1) return;
+    var action = lastView.querySelector('#vqSpellCheck, #vqSpellNext, #vqNext');
+    if (!action) return;
+    e.preventDefault();
+    action.click();
+  });
 
   window.addEventListener('pagehide', function () {
     stopWordAudio();
