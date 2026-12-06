@@ -1510,15 +1510,26 @@ export default {
         if (!limit.ok) return error(`操作太频繁，请 ${limit.retryAfter} 秒后再试`, 429);
 
         const body = await request.json();
-        const { username, password } = body;
-        if (!username || !/^[\w\u4e00-\u9fa5]{2,24}$/.test(username)) {
-          return error('昵称需为 2-24 位中英文/数字');
+        const rawUsername = String((body && body.username) || '').trim();
+        const password = String((body && body.password) || '');
+        const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawUsername);
+        /* 邮箱统一小写，避免同一邮箱大小写不同被当成两个账号 */
+        const username = isEmail ? rawUsername.toLowerCase() : rawUsername;
+        if (!username || username.length > 64) {
+          return error('请输入 2-24 位昵称或有效邮箱');
         }
-        if (!password || password.length < 6) return error('密码至少 6 位');
+        if (!isEmail && !/^[\w\u4e00-\u9fa5]{2,24}$/.test(username)) {
+          return error('请输入 2-24 位中英文/数字昵称，或有效邮箱');
+        }
+        /* GitHub label 名上限 50 字符，user:<email> 需留出 5 字符前缀 */
+        if (isEmail && username.length > 45) {
+          return error('邮箱过长，请使用 45 个字符以内的邮箱');
+        }
+        if (password.length < 6) return error('密码至少 6 位');
 
         /* 用一个特殊 Issue 当"用户表"：标题 = user:<name>，body = salt:hash */
         const users = await ghFetch(env, `/repos/${repo}/issues?state=all&labels=users&per_page=100`);
-        if (users.some(i => i.title === `user:${username}`)) return error('该昵称已被占用', 409);
+        if (users.some(i => i.title === `user:${username}`)) return error('该昵称或邮箱已被占用', 409);
 
         const salt = crypto.randomUUID();
         const hash = await hashPassword(password, salt);
@@ -1541,14 +1552,17 @@ export default {
         if (!limit.ok) return error(`操作太频繁，请 ${limit.retryAfter} 秒后再试`, 429);
 
         const body = await request.json();
-        const { username, password } = body;
+        const rawUsername = String((body && body.username) || '').trim();
+        /* 登录同样支持邮箱：邮箱统一小写后再查用户表 */
+        const username = rawUsername.indexOf('@') !== -1 ? rawUsername.toLowerCase() : rawUsername;
+        const password = String((body && body.password) || '');
         const users = await ghFetch(env, `/repos/${repo}/issues?state=all&labels=users&per_page=100`);
         const me = users.find(i => i.title === `user:${username}`);
-        if (!me) return error('昵称或密码错误', 401);
+        if (!me) return error('昵称/邮箱或密码错误', 401);
         const m = /salt:(.*)\nhash:(.*)/.exec(me.body || '');
         if (!m) return error('账号数据异常', 500);
         const hash = await hashPassword(password, m[1]);
-        if (hash !== m[2]) return error('昵称或密码错误', 401);
+        if (hash !== m[2]) return error('昵称/邮箱或密码错误', 401);
         return json({ token: await signSession(username), username, role: isAdminUsername(env, username) ? 'admin' : 'user' });
       }
 

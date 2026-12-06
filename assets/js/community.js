@@ -16,6 +16,11 @@
     return window.FNI18N ? window.FNI18N.t(key, params) : key;
   }
 
+  /* 注册/登录账号：昵称或邮箱都允许；邮箱不区分大小写 */
+  function isEmailAccount(s) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim());
+  }
+
   /* ★ 你的 Worker 地址 */
   var API_BASE = 'https://notes-api.3229573185.workers.dev';
 
@@ -446,8 +451,11 @@
   }
 
   async function register(nickname, email, password, remember) {
-    var name = nickname || String(email || '').split('@')[0];
-    var accountKey = String(email || name).trim().toLowerCase();
+    var emailInput = String(email || '').trim();
+    var nickInput = String(nickname || '').trim();
+    var usingEmail = isEmailAccount(emailInput);
+    var name = usingEmail ? emailInput.toLowerCase() : nickInput;
+    var accountKey = usingEmail ? name : (nickInput || name).toLowerCase();
 
     /* 直接请求 Worker；仅在真实网络故障时降级到本机账号。 */
     try {
@@ -473,21 +481,23 @@
 
   async function login(account, password, remember) {
     var acc = account.trim();
+    var usingEmail = isEmailAccount(acc);
+    var loginName = usingEmail ? acc.toLowerCase() : acc;
 
     /* 核心修复：不再先 ping 探测（探测可能因浏览器插件/代理误报失败），
        直接尝试发登录请求到 Worker。
        只有请求真的网络失败（network-error / no-api）才降级到本地。 */
     try {
-      var body = { username: acc, password: password };
+      var body = { username: loginName, password: password };
       var data = await api('/api/login', { method: 'POST', body: body });
       /* 远端登录成功 → 本地账号表同步一份（首次跨设备时可能本地没有） */
       try {
         var localHit = localAccounts().find(function (a) {
-          return a.email === acc.toLowerCase() || a.nickname.toLowerCase() === acc.toLowerCase();
+          return a.email === loginName.toLowerCase() || a.nickname.toLowerCase() === loginName.toLowerCase();
         });
         if (!localHit) {
           /* 本地没账号时，用远端返回的昵称补一份；密码哈希留待用户下次本地登录时校验 */
-          var emailKey = acc.indexOf('@') !== -1 ? acc.toLowerCase() : (acc + '@remote.local');
+          var emailKey = usingEmail ? loginName : (acc + '@remote.local');
           var arr = localAccounts();
           arr.push({
             email: emailKey,
@@ -498,7 +508,7 @@
           saveLocalAccounts(arr);
         }
       } catch (e) {}
-      applySession(data.username, acc, data.token, remember, data.role);
+      applySession(data.username, usingEmail ? loginName : acc, data.token, remember, data.role);
       return data;
     } catch (e) {
       /* 只有「Worker 真的连不上」（no-api / network-error）才允许降级到本地登录；
@@ -869,7 +879,7 @@
       if (innerMode === 'register') {
         return '' +
           '    <label class="ed-label">' + t('auth.nickLabel') + '</label>' +
-          '    <input class="ed-input" id="auNick" maxlength="24" placeholder="' + t('auth.nickPlaceholder') + '" autocomplete="username">' +
+          '    <input class="ed-input" id="auNick" maxlength="64" placeholder="' + t('auth.nickPlaceholder') + '" autocomplete="username">' +
           '    <label class="ed-label">' + t('auth.pwdLabel') + '</label>' +
           '    <input class="ed-input" id="auPwd" type="password" maxlength="64" placeholder="' + t('auth.pwdPlaceholder') + '" autocomplete="new-password">' +
           '    <label class="cap-check"><input type="checkbox" id="auRemember"> ' + t('auth.remember') + '</label>' +
@@ -953,14 +963,19 @@
         });
       } else if (innerMode === 'register') {
         $('#auOk').addEventListener('click', async function () {
-          var nick = $('#auNick').value.trim();
+          var account = $('#auNick').value.trim();
           var pwd = $('#auPwd').value;
           var stateI = $('#auState');
-          if (nick.length < 2 || nick.length > 24) { stateI.textContent = t('auth.errNick'); return; }
+          var isEmail = isEmailAccount(account);
+          if (account.indexOf('@') !== -1) {
+            if (!isEmail) { stateI.textContent = t('auth.errEmail'); return; }
+          } else if (account.length < 2 || account.length > 24) {
+            stateI.textContent = t('auth.errNick'); return;
+          }
           if (pwd.length < 6) { stateI.textContent = t('auth.errPwdShort'); return; }
           stateI.textContent = t('auth.registering');
           try {
-            await register(nick, '', pwd, $('#auRemember').checked);
+            await register(isEmail ? '' : account, isEmail ? account : '', pwd, $('#auRemember').checked);
             close();
             if (onDone) onDone(true);
           } catch (e) {

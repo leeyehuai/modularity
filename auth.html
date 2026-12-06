@@ -211,7 +211,7 @@
     if (innerMode === 'register') {
       return '' +
         '<label class="ed-label">' + t('auth.nickLabel') + '</label>' +
-        '<input class="ed-input" name="nick" maxlength="24" placeholder="' + t('auth.nickPlaceholder') + '" autocomplete="username">' +
+        '<input class="ed-input" name="nick" maxlength="64" placeholder="' + t('auth.nickPlaceholder') + '" autocomplete="username">' +
         '<label class="ed-label">' + t('auth.pwdLabel') + '</label>' +
         '<input class="ed-input" name="pwd" type="password" maxlength="64" placeholder="' + t('auth.pwdPlaceholder') + '" autocomplete="new-password">' +
         '<label class="cap-check"><input type="checkbox" name="remember"> ' + t('auth.remember') + '</label>';
@@ -252,12 +252,17 @@
     var fd = new FormData(e.target);
     try {
       if (mode === 'register') {
-        var nick = String(fd.get('nick') || '').trim();
+        var account = String(fd.get('nick') || '').trim();
         var pwd = String(fd.get('pwd') || '');
-        if (nick.length < 2 || nick.length > 24) { stateI.textContent = t('auth.errNick'); return; }
+        var isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(account);
+        if (account.indexOf('@') !== -1) {
+          if (!isEmail) { stateI.textContent = t('auth.errEmail'); return; }
+        } else if (account.length < 2 || account.length > 24) {
+          stateI.textContent = t('auth.errNick'); return;
+        }
         if (pwd.length < 6) { stateI.textContent = t('auth.errPwdShort'); return; }
         stateI.textContent = t('auth.registering');
-        await FNCommunity.register(nick, '', pwd, !!fd.get('remember'));
+        await FNCommunity.register(isEmail ? '' : account, isEmail ? account : '', pwd, !!fd.get('remember'));
       } else {
         var account = String(fd.get('account') || '').trim();
         var pwdL = String(fd.get('pwd') || '');
