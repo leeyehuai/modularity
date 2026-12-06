@@ -90,6 +90,9 @@
 
   /* ---------------- 分块加载词库 ---------------- */
   var chunkCache = {};
+  var overviewCache = {};
+  var overviewPromise = {};
+  var overviewState = {};
 
   function normalizeWord(x) {
     return { w: x[0], p: x[1] || '', m: x[2], hints: x[3] || [], examples: x[4] || [] };
@@ -382,6 +385,11 @@
       '</div>' +
       '</header>' +
       '<div class="vocab-decks">' + cards + '</div>' +
+      '<a class="vocab-overview-entry" href="' + hashOf('/overview') + '">' +
+      '<span class="voe-ic"><i data-lucide="layers"></i></span>' +
+      '<span class="voe-main"><b>' + t('vocab.overview') + '</b><em>' + t('vocab.overviewDesc') + '</em></span>' +
+      '<span class="voe-go">' + t('vocab.viewAllWords') + ' →</span>' +
+      '</a>' +
       '<div class="vocab-tip"><i data-lucide="info"></i><span>' + t('vocab.tip') + '</span></div>' +
       '</div>';
 
@@ -462,6 +470,230 @@
       renderDeck(view, deck, query);
       if (window.scrollTo) window.scrollTo(0, y);
     });
+  }
+
+  /* ---------------- 单词词库总览 ---------------- */
+  var OV_PAGE_SIZE = 100;
+  var OV_STATUS = {
+    all: 'vocab.filterAll',
+    learned: 'vocab.statusLearned',
+    familiar: 'vocab.statusFamiliar',
+    new: 'vocab.statusNew'
+  };
+
+  /* 按块加载一个词库的全部单词（并发 4 块），加载完成后缓存 */
+  function loadDeckWords(deck, onProgress) {
+    if (overviewCache[deck.id]) return Promise.resolve(overviewCache[deck.id]);
+    if (overviewPromise[deck.id]) return overviewPromise[deck.id];
+    var totalChunks = Number((META[deck.id] || {}).chunks) || Math.ceil(deck.wordCount / CHUNK_SIZE);
+    var parts = new Array(totalChunks);
+    var next = 0;
+    var done = 0;
+
+    function run() {
+      if (next >= totalChunks) return Promise.resolve();
+      var i = next++;
+      return loadChunk(deck, i + 1).then(function (words) {
+        parts[i] = words;
+        done++;
+        if (onProgress) onProgress(done, totalChunks);
+        return run();
+      });
+    }
+
+    var jobs = [];
+    for (var k = 0; k < 4; k++) jobs.push(run());
+    var p = Promise.all(jobs).then(function () {
+      var all = [];
+      parts.forEach(function (arr) { if (arr) all = all.concat(arr); });
+      overviewCache[deck.id] = all;
+      overviewPromise[deck.id] = null;
+      return all;
+    }).catch(function (e) {
+      overviewPromise[deck.id] = null;
+      throw e;
+    });
+    overviewPromise[deck.id] = p;
+    return p;
+  }
+
+  function renderOverview(view, deckId) {
+    var deck = findDeck(deckId) || DECKS[0];
+    var state = overviewState[deck.id] || (overviewState[deck.id] = { status: 'all', q: '', page: 1 });
+    var words = overviewCache[deck.id] || null;
+    var famList = familiarList(deck.id);
+    var famSet = {};
+    famList.forEach(function (w) { famSet[w] = 1; });
+    var mastered = deckProgress(deck).mastered;
+
+    var tabs = DECKS.map(function (d) {
+      return '<a class="vo-tab' + (d.id === deck.id ? ' on' : '') + '" href="' + hashOf('/overview/' + d.id) + '">' +
+        esc(t(d.nameKey)) + '<span>' + d.wordCount + '</span></a>';
+    }).join('');
+
+    view.innerHTML = '<div class="vocab-page vo-page">' +
+      '<a class="vocab-back" href="' + hashOf('') + '">← ' + t('vocab.backDecks') + '</a>' +
+      '<header class="vocab-head vo-head">' +
+      '<h1><i data-lucide="layers"></i>' + t('vocab.overview') + '</h1>' +
+      '<p>' + t('vocab.overviewDesc') + '</p>' +
+      '</header>' +
+      '<div class="vo-tabs">' + tabs + '</div>' +
+      '<div class="vo-stats" id="voStats"></div>' +
+      '<div class="vo-tools">' +
+      '<label class="vo-search"><i data-lucide="search"></i>' +
+      '<input id="voSearch" type="search" autocomplete="off" placeholder="' + esc(t('vocab.searchWord')) + '" value="' + esc(state.q) + '">' +
+      '</label>' +
+      '<div class="vo-filters" id="voFilters"></div>' +
+      '</div>' +
+      '<div class="vo-list" id="voList"></div>' +
+      '<div class="vo-pager" id="voPager"></div>' +
+      '</div>';
+
+    renderIcons(view);
+    document.title = t('vocab.overview') + ' · ' + t('vocab.title');
+    if (window.scrollTo) window.scrollTo(0, 0);
+
+    var statsEl = view.querySelector('#voStats');
+    var filtersEl = view.querySelector('#voFilters');
+    var listEl = view.querySelector('#voList');
+    var pagerEl = view.querySelector('#voPager');
+
+    function statusOf(w, i) {
+      if (famSet[w.w]) return 'familiar';
+      if (i < mastered) return 'learned';
+      return 'new';
+    }
+
+    function counts() {
+      var c = { all: words ? words.length : deck.wordCount, learned: 0, familiar: 0, 'new': 0 };
+      if (!words) {
+        var f = Math.min(famList.length, mastered);
+        c.familiar = f;
+        c.learned = Math.max(0, mastered - f);
+        c['new'] = Math.max(0, deck.wordCount - mastered);
+        return c;
+      }
+      words.forEach(function (w, i) {
+        var st = statusOf(w, i);
+        c[st]++;
+      });
+      return c;
+    }
+
+    function filtered() {
+      if (!words) return [];
+      var q = state.q.trim().toLowerCase();
+      var out = [];
+      words.forEach(function (w, i) {
+        var st = statusOf(w, i);
+        if (state.status !== 'all' && st !== state.status) return;
+        if (q && String(w.w).toLowerCase().indexOf(q) === -1 && String(w.m).toLowerCase().indexOf(q) === -1) return;
+        out.push({ w: w, i: i, st: st });
+      });
+      return out;
+    }
+
+    function paint() {
+      var c = counts();
+      statsEl.innerHTML = ['all', 'learned', 'familiar', 'new'].map(function (key) {
+        return '<button type="button" class="vo-stat' + (state.status === key ? ' on' : '') + '" data-vo-status="' + key + '">' +
+          '<em>' + (key === 'all' ? t('vocab.totalWords') : t(OV_STATUS[key])) + '</em>' +
+          '<b>' + c[key] + '</b></button>';
+      }).join('');
+
+      filtersEl.innerHTML = ['all', 'learned', 'familiar', 'new'].map(function (key) {
+        return '<button type="button" class="vo-chip' + (state.status === key ? ' on' : '') + '" data-vo-status="' + key + '">' +
+          t(OV_STATUS[key]) + ' · ' + c[key] + '</button>';
+      }).join('');
+
+      if (!words) {
+        listEl.innerHTML = '<div class="vo-loading"><span class="vo-spinner"></span>' +
+          '<p>' + t('vocab.loadingWords') + '</p><em id="voProg">0 / 0</em></div>';
+        pagerEl.innerHTML = '';
+        return;
+      }
+
+      var arr = filtered();
+      var pages = Math.max(1, Math.ceil(arr.length / OV_PAGE_SIZE));
+      if (state.page > pages) state.page = pages;
+      if (state.page < 1) state.page = 1;
+
+      if (!arr.length) {
+        listEl.innerHTML = '<div class="vo-empty">' + t('vocab.noWords') + '</div>';
+        pagerEl.innerHTML = '';
+        return;
+      }
+
+      var start = (state.page - 1) * OV_PAGE_SIZE;
+      listEl.innerHTML = arr.slice(start, start + OV_PAGE_SIZE).map(function (row) {
+        return '<div class="vo-row">' +
+          '<span class="vo-idx">' + (row.i + 1) + '</span>' +
+          '<span class="vo-main">' +
+          '<span class="vo-word">' + esc(row.w.w) + '</span>' +
+          (row.w.p ? '<span class="vo-phon">/' + esc(row.w.p) + '/</span>' : '') +
+          '<span class="vo-meaning">' + esc(row.w.m) + '</span>' +
+          '</span>' +
+          '<span class="vo-badge ' + row.st + '">' + t(OV_STATUS[row.st]) + '</span>' +
+          '</div>';
+      }).join('');
+
+      pagerEl.innerHTML = '<span>' + t('vocab.pageOf', { n: state.page, m: pages }) +
+        ' · ' + t('vocab.totalCount', { n: arr.length }) + '</span>' +
+        '<span class="vo-pager-btns">' +
+        '<button type="button" data-vo-page="' + (state.page - 1) + '"' + (state.page <= 1 ? ' disabled' : '') + '>' + t('vocab.prevPage') + '</button>' +
+        '<button type="button" data-vo-page="' + (state.page + 1) + '"' + (state.page >= pages ? ' disabled' : '') + '>' + t('vocab.nextPage') + '</button>' +
+        '</span>';
+    }
+
+    function setStatus(key) {
+      state.status = key;
+      state.page = 1;
+      paint();
+    }
+
+    statsEl.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-vo-status]');
+      if (btn) setStatus(btn.getAttribute('data-vo-status'));
+    });
+    filtersEl.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-vo-status]');
+      if (btn) setStatus(btn.getAttribute('data-vo-status'));
+    });
+    pagerEl.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-vo-page]');
+      if (!btn || btn.disabled) return;
+      state.page = Math.max(1, parseInt(btn.getAttribute('data-vo-page'), 10) || 1);
+      paint();
+      if (window.scrollTo) window.scrollTo(0, 0);
+    });
+
+    var search = view.querySelector('#voSearch');
+    var timer = null;
+    search.addEventListener('input', function () {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(function () {
+        state.q = search.value;
+        state.page = 1;
+        paint();
+      }, 160);
+    });
+
+    paint();
+
+    if (!words) {
+      loadDeckWords(deck, function (done, total) {
+        var el = view.querySelector('#voProg');
+        if (el) el.textContent = done + ' / ' + total;
+      }).then(function (all) {
+        words = all;
+        paint();
+      }).catch(function () {
+        listEl.innerHTML = '<div class="vo-empty">' + t('vocab.loadFail') +
+          '<div style="margin-top:12px"><button type="button" class="btn ghost sm" id="voRetry">' + t('vocab.retryLoad') + '</button></div></div>';
+        var retry = view.querySelector('#voRetry');
+        if (retry) retry.addEventListener('click', function () { renderOverview(view, deck.id); });
+      });
+    }
   }
 
   /* ---------------- 答题 ---------------- */
@@ -961,6 +1193,7 @@
     var qi = rest.indexOf('?');
     if (qi !== -1) { query = rest.slice(qi + 1); rest = rest.slice(0, qi); }
     var seg = rest ? rest.split('/') : [];
+    if (seg[0] === 'overview') { renderOverview(view, seg[1] || ''); return; }
     var deck = findDeck(seg[0] || '');
     var level = seg[1] ? parseInt(seg[1], 10) : 0;
 
