@@ -5645,6 +5645,12 @@ html.onb-open { overflow: hidden; }
    背单词闯关
    ========================================================================== */
 .vocab-page { max-width: 860px; margin: 0 auto; padding: 8px 0 40px; overflow-x: clip; }
+.vocab-sync-status { margin-top: 10px; font-size: 12px; line-height: 1.6; color: var(--text-2); }
+.vocab-sync-status.pending { color: #D99309; }
+.vocab-sync-status.success { color: #00A97E; }
+.vocab-sync-status.error { color: #E5484D; }
+.vocab-sync-status.guest { color: var(--text-2); }
+.vq-result-card .vocab-sync-status { margin-top: 12px; }
 .vocab-back {
   display: inline-flex; align-items: center; gap: 6px;
   margin-bottom: 12px; color: var(--muted); font-size: 13px;

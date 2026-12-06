@@ -23,6 +23,7 @@
   var LS_PROGRESS = 'fn-vocab-progress';
   var LS_PREFS = 'fn-vocab-prefs';
   var LS_FAMILIAR = 'fn-vocab-familiar';
+  var LS_PENDING_PREFIX = 'fn-vocab-sync-pending:u:';
   var META = window.__VOCAB_META || {};
 
   var DECKS = [
@@ -151,6 +152,22 @@
     var name = loggedName();
     return name ? (LS_USER_PREFIX + name.toLowerCase()) : LS_PROGRESS;
   }
+  function pendingKey() {
+    var name = loggedName();
+    return name ? LS_PENDING_PREFIX + name.toLowerCase() : '';
+  }
+  function readPendingProgress() {
+    try { var key = pendingKey(); return !!(key && localStorage.getItem(key) === '1'); } catch (e) { return false; }
+  }
+  function setProgressDirty(flag) {
+    progressDirty = !!flag;
+    var key = pendingKey();
+    if (!key) return;
+    try {
+      if (progressDirty) localStorage.setItem(key, '1');
+      else localStorage.removeItem(key);
+    } catch (e) {}
+  }
   function migrateLegacyProgress() {
     var key = progressKey();
     if (key === LS_PROGRESS || !legacyMigrationAllowed) return;
@@ -202,8 +219,10 @@
     var all = loadProgress();
     all[deck.id] = normalizeDeckProgress(p, deck);
     saveAllProgress(all);
-    progressDirty = true;
-    pushProgressSoon(false);
+    setProgressDirty(true);
+    setSyncState('pending');
+    /* 通关结果立即上传，且所有背词 PUT 均启用 keepalive，避免移动端切后台丢失。 */
+    pushProgressSoon(true);
   }
 
   /* ---------------- 云端同步（仅本人） ---------------- */
@@ -212,8 +231,9 @@
   var pushing = false;
   var pushingContext = null;
   var pushPending = false;
-  var progressDirty = false;
+  var progressDirty = readPendingProgress();
   var pushTimer = null;
+  var syncStatus = 'idle';
 
   function canSync() {
     var FN = window.FNCommunity;
@@ -226,6 +246,14 @@
   function validContext(ctx) {
     var FN = window.FNCommunity;
     return !!ctx && (!FN.isSyncContext || FN.isSyncContext(ctx));
+  }
+  function setSyncState(next) {
+    syncStatus = next || syncStatus;
+    var el = lastView && lastView.querySelector ? lastView.querySelector('#vocabSyncStatus') : null;
+    if (!el) return;
+    var state = canSync() ? syncStatus : 'guest';
+    el.className = 'vocab-sync-status ' + state;
+    el.textContent = t('vocab.sync' + state.charAt(0).toUpperCase() + state.slice(1));
   }
 
   function sanitizeForSync(raw) {
@@ -275,7 +303,7 @@
       saveAllProgress(merged);
       refreshCurrent();
     }
-    progressDirty = JSON.stringify(merged) !== JSON.stringify(remoteSafe);
+    setProgressDirty(JSON.stringify(merged) !== JSON.stringify(remoteSafe));
     return merged;
   }
 
@@ -283,12 +311,17 @@
     if (!canSync()) return Promise.resolve(false);
     if (pulling) return pulling;
     var ctx = syncContext();
+    if (!progressDirty) setSyncState('idle');
     var task = window.FNCommunity.getVocabState().then(function (remote) {
       if (!validContext(ctx)) return false;
       applyMerged(remote);
       if (progressDirty) pushProgressSoon(true);
+      else setSyncState('success');
       return true;
-    }).catch(function () { return false; }).then(function (ok) {
+    }).catch(function () {
+      if (validContext(ctx)) setSyncState('error');
+      return false;
+    }).then(function (ok) {
       if (pulling === task) pulling = null;
       return ok;
     });
@@ -305,27 +338,37 @@
       var snapshot = sanitizeForSync(loadProgress());
       pushing = true;
       pushingContext = ctx;
+      setSyncState('pending');
       window.FNCommunity.saveVocabState(snapshot).then(function (res) {
         if (!validContext(ctx) || pushingContext !== ctx) return;
         if (res && res.merged) {
           applyMerged(res.merged);
         } else {
-          progressDirty = JSON.stringify(sanitizeForSync(loadProgress())) !== JSON.stringify(snapshot);
+          setProgressDirty(JSON.stringify(sanitizeForSync(loadProgress())) !== JSON.stringify(snapshot));
         }
         pushing = false;
         pushingContext = null;
         if (pushPending || progressDirty) {
           pushPending = false;
           pushProgressSoon(true);
+        } else {
+          setSyncState('success');
         }
       }).catch(function () {
         if (!validContext(ctx) || pushingContext !== ctx) return;
-        progressDirty = true;
+        setProgressDirty(true);
         pushing = false;
         pushingContext = null;
+        setSyncState('error');
       });
     }
     if (immediate) run(); else pushTimer = setTimeout(run, 600);
+  }
+
+  function flushProgress() {
+    if (!canSync() || pushing) return;
+    if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
+    if (progressDirty) pushProgressSoon(true);
   }
 
   function maybePull() {
@@ -420,6 +463,7 @@
       '<b>' + totalMastered + ' / ' + totalWords + '</b>' +
       '<span>' + t('vocab.learned', { n: totalMastered }) + '</span>' +
       '</div>' +
+      '<div class="vocab-sync-status" id="vocabSyncStatus" role="status"></div>' +
       '</header>' +
       '<div class="vocab-decks">' + cards + '</div>' +
       '<a class="vocab-overview-entry" href="' + hashOf('/overview') + '">' +
@@ -431,6 +475,7 @@
       '</div>';
 
     renderIcons(view);
+    setSyncState(syncStatus);
     document.title = t('vocab.title') + ' · ' + t('topbar.brand');
     if (window.scrollTo) window.scrollTo(0, 0);
   }
@@ -1283,6 +1328,7 @@
       '<h2>' + t('vocab.passed') + '</h2>' +
       '<p>' + t('vocab.allCorrectDone', { n: quiz.words.length }) + '</p>' +
       '<div class="vq-star-tip">' + t('vocab.starTip') + '</div>' +
+      '<div class="vocab-sync-status" id="vocabSyncStatus" role="status"></div>' +
       '<div class="vq-result-actions">' +
       '<button type="button" class="btn ghost" id="vqRetryLevel">' + t('vocab.retry') + '</button>' +
       (hasNext
@@ -1293,6 +1339,7 @@
       '</div></div>';
 
     renderIcons(view);
+    setSyncState(syncStatus);
     var retry = view.querySelector('#vqRetryLevel');
     if (retry) retry.addEventListener('click', function () {
       var words = quiz.words.slice();
@@ -1356,6 +1403,7 @@
   function mount(view, hash) {
     stopWordAudio();
     lastView = view;
+    flushProgress();
     maybePull();
     var rest = String(hash || '').replace(/^\/vocab\/?/, '');
     var query = '';
@@ -1372,11 +1420,15 @@
     renderHome(view);
   }
 
-  window.addEventListener('pagehide', stopWordAudio);
+  window.addEventListener('pagehide', function () {
+    stopWordAudio();
+    flushProgress();
+  });
   window.addEventListener('hashchange', stopWordAudio);
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
       stopWordAudio();
+      flushProgress();
       return;
     }
     if (quiz && quiz.q && !quiz.revealed && !quiz.q.audioPlayed && lastView && document.body.contains(lastView)) {
@@ -1387,6 +1439,7 @@
 
   window.addEventListener('fn-user-sync-refresh', function (e) {
     if (e && e.detail && e.detail.force) lastPullAt = 0;
+    flushProgress();
     maybePull();
   });
   window.addEventListener('fn-session-changed', function () {
@@ -1407,6 +1460,7 @@
     },
     clearCache: function (previousName, removeLocal) {
       legacyMigrationAllowed = false;
+      flushProgress();
       stopWordAudio();
       quiz = null;
       lastPullAt = 0;
@@ -1415,10 +1469,13 @@
       pushingContext = null;
       pushPending = false;
       progressDirty = false;
+      syncStatus = 'idle';
       if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
       if (removeLocal && previousName) {
         try { localStorage.removeItem(LS_USER_PREFIX + String(previousName).toLowerCase()); } catch (e) {}
+        try { localStorage.removeItem(LS_PENDING_PREFIX + String(previousName).toLowerCase()); } catch (e2) {}
       }
+      progressDirty = readPendingProgress();
     }
   };
 })();

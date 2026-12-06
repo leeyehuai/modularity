@@ -181,6 +181,7 @@
     if (removeLocal && previousName) {
       var keys = [
         'fn-vocab-progress:u:' + String(previousName).toLowerCase(),
+        'fn-vocab-sync-pending:u:' + String(previousName).toLowerCase(),
         'fn-views:u:' + String(previousName).toLowerCase(),
         'fn-quiz-wrong_' + previousName,
         'fn-quiz-stats_' + previousName,
@@ -419,6 +420,7 @@
         headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders(), (options.headers || {})),
         method: options.method || 'GET',
         body: options.body ? JSON.stringify(options.body) : undefined,
+        keepalive: !!options.keepalive,
         signal: controller ? controller.signal : undefined
       });
     } catch (netErr) {
@@ -1830,7 +1832,7 @@
     fetchMyReactions: fetchMyReactions,
     /* 背单词闯关进度（只读写当前登录用户自己的存储） */
     getVocabState: function () { return api('/api/me/vocab-state'); },
-    saveVocabState: function (state) { return api('/api/me/vocab-state', { method: 'PUT', body: state }); },
+    saveVocabState: function (state) { return api('/api/me/vocab-state', { method: 'PUT', body: state, keepalive: true }); },
     /* 管理员后台 */
     fetchAdminMe: fetchAdminMe,
     fetchAdminComments: fetchAdminComments,
