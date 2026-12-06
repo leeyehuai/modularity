@@ -3381,6 +3381,8 @@
     if (!langBtn) return;
     var cur = window.FNI18N ? window.FNI18N.getLang() : 'zh-CN';
     langBtn.querySelector('.lang-current').textContent = cur === 'en' ? 'EN' : '中';
+    var mobileCur = document.getElementById('mobileLangCurrent');
+    if (mobileCur) mobileCur.textContent = cur === 'en' ? 'EN' : '中';
   }
   if (langBtn && window.FNI18N) {
     syncLangBtn();
@@ -3388,6 +3390,22 @@
       var cur = window.FNI18N.getLang();
       window.FNI18N.setLang(cur === 'en' ? 'zh-CN' : 'en');
     });
+  }
+
+  /* 移动端快捷工具条：主题 / 语言 / 分屏，复用顶栏按钮的逻辑 */
+  var mobileThemeBtn = document.getElementById('mobileThemeBtn');
+  if (mobileThemeBtn) mobileThemeBtn.addEventListener('click', function () { el.themeBtn.click(); });
+  var mobileLangBtn = document.getElementById('mobileLangBtn');
+  if (mobileLangBtn) mobileLangBtn.addEventListener('click', function () { if (langBtn) langBtn.click(); });
+  var mobileSplitBtn = document.getElementById('mobileSplitBtn');
+  var splitBtnEl = document.getElementById('splitBtn');
+  if (mobileSplitBtn && splitBtnEl) {
+    mobileSplitBtn.addEventListener('click', function () { splitBtnEl.click(); });
+    if (window.MutationObserver) {
+      new MutationObserver(function () {
+        mobileSplitBtn.classList.toggle('active', splitBtnEl.getAttribute('aria-pressed') === 'true');
+      }).observe(splitBtnEl, { attributes: true, attributeFilter: ['aria-pressed'] });
+    }
   }
   /* 语言切换后：重渲染当前视图 + 刷新主题/认证按钮，让弹窗外的动态文案立即生效 */
   window.addEventListener('fn-langchange', function () {

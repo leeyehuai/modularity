@@ -221,6 +221,9 @@ html[data-theme="dark"] .brand-mark img {
 
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 
+/* 移动端快捷工具条：主题 / 语言 / 分屏（≤720px 显示） */
+.mobile-tools { display: none; }
+
 .search {
   display: flex;
   align-items: center;
@@ -1849,12 +1852,36 @@ pre code.hljs { display: block; overflow-x: auto; }
 }
 
 /* 超小屏（400px 级）：压缩顶栏图标，保证写文章 / 翻译等入口不被挤出屏幕 */
+@media (max-width: 720px) {
+  .mobile-tools {
+    display: flex; gap: 8px;
+    max-width: 1440px; margin: 0 auto; padding: 0 16px 8px;
+  }
+  .mtool {
+    flex: 1; height: 34px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    border: 1px solid var(--line-soft); border-radius: 9px;
+    background: var(--bg-soft); color: var(--text-2);
+    font-size: 12.5px; font-weight: 600; cursor: pointer;
+    transition: color .18s, border-color .18s, background .18s;
+  }
+  .mtool svg, .mtool i { width: 15px; height: 15px; }
+  .mtool:active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  #mobileLangCurrent {
+    font-family: var(--mono); font-size: 11px; font-weight: 400;
+    padding: 1px 5px; border-radius: 5px;
+    background: var(--bg-elev); color: var(--muted);
+  }
+}
+
 @media (max-width: 400px) {
   .topbar-right { gap: 4px; }
   .topbar-right .icon-btn { width: 32px; height: 32px; }
   .topbar-right .topbar-write { width: 32px; height: 32px; }
   .topbar-right .topbar-write svg { width: 16px; height: 16px; }
   #authBtn.topbar-auth { padding: 0 8px; font-size: 12px; }
+  .mobile-tools { gap: 6px; padding: 0 12px 6px; }
+  .mtool { height: 32px; font-size: 12px; }
 }
 @media (max-width: 340px) {
   /* 极窄屏：隐藏 logo，只保留菜单和功能按钮 */
@@ -2888,6 +2915,7 @@ html[data-theme="dark"] .atp-input {
 
 /* ============ 双模式分屏 ============ */
 html[data-embed="1"] #splitBtn,
+html[data-embed="1"] #mobileSplitBtn,
 #splitBtn[hidden] { display: none !important; }
 #splitBtn[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
 
@@ -2971,6 +2999,10 @@ html[data-embed="1"] #splitBtn,
 .split-divider:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
 .split-divider[hidden] { display: none; }
 .split-workspace.single .split-panel { flex: 1 1 auto !important; }
+/* 手机竖屏：分屏改为上下排列，分隔条横向拖动 */
+.split-workspace.vertical { flex-direction: column; }
+.split-workspace.vertical .split-divider { flex: 0 0 10px; cursor: row-resize; }
+.split-workspace.vertical .split-divider::after { inset: 3px 0; }
 .split-dragging { cursor: col-resize; user-select: none; }
 .split-dragging iframe { pointer-events: none; }
 
@@ -2987,8 +3019,13 @@ html[data-embed="1"] #splitBtn,
   .split-panel-body .br-engines { order: 2; }
   .split-panel-body .br-form { order: 3; flex-basis: 100%; min-width: 0; }
 }
-@media (max-width: 1023px) {
+@media (max-width: 720px) {
   #splitBtn { display: none !important; }
+  .split-topbar { height: 46px; flex-basis: 46px; padding: 0 12px; }
+  .split-panel-bar { min-height: 42px; padding: 4px 6px; gap: 4px; }
+  .split-mode button { min-width: 36px; padding: 0 6px; }
+  .split-panel-title { font-size: 11px; }
+  .split-nav-btn, .split-panel-close { width: 28px; flex-basis: 28px; }
 }
 
 /* ============ AI 翻译弹窗 ============ */

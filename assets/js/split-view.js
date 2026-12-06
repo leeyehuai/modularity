@@ -4,8 +4,10 @@
 (function () {
   'use strict';
 
-  var MIN_VIEWPORT = 1024;
+  var MIN_VIEWPORT = 360;
   var MIN_PANEL = 320;
+  var MIN_PANEL_VERTICAL = 140;
+  var VERTICAL_BREAKPOINT = 720;
   var LS_RATIO = 'fn-split-ratio';
   var splitBtn = document.getElementById('splitBtn');
   var embedded = /[?&]embed=1/.test(location.search) || window !== window.top;
@@ -39,23 +41,34 @@
     try { localStorage.setItem(LS_RATIO, String(ratio)); } catch (e) {}
   }
 
-  function clampRatio(value, available) {
-    var min = Math.max(0.3, MIN_PANEL / available);
-    var max = Math.min(0.7, 1 - MIN_PANEL / available);
+  function isVertical() {
+    return window.innerWidth < VERTICAL_BREAKPOINT;
+  }
+
+  function clampRatio(value, available, vertical) {
+    var minPanel = vertical ? MIN_PANEL_VERTICAL : MIN_PANEL;
+    var min = Math.max(0.3, minPanel / available);
+    var max = Math.min(0.7, 1 - minPanel / available);
     if (min > max) return 0.5;
     return Math.min(max, Math.max(min, value));
   }
 
   function applyRatio() {
     if (!active || panels.length !== 2 || !workspace) return;
-    var dividerWidth = divider ? divider.offsetWidth || 8 : 0;
-    var available = Math.max(1, workspace.getBoundingClientRect().width - dividerWidth);
-    ratio = clampRatio(ratio, available);
-    var leftWidth = Math.round(available * ratio);
-    panels[0].el.style.flex = '0 0 ' + leftWidth + 'px';
+    var vertical = isVertical();
+    workspace.classList.toggle('vertical', vertical);
+    var dividerSize = divider ? (vertical ? divider.offsetHeight || 8 : divider.offsetWidth || 8) : 0;
+    var rect = workspace.getBoundingClientRect();
+    var available = Math.max(1, (vertical ? rect.height : rect.width) - dividerSize);
+    ratio = clampRatio(ratio, available, vertical);
+    var firstSize = Math.round(available * ratio);
+    panels[0].el.style.flex = '0 0 ' + firstSize + 'px';
     panels[1].el.style.flex = '1 1 0';
-    var min = Math.max(0.3, MIN_PANEL / available);
-    var max = Math.min(0.7, 1 - MIN_PANEL / available);
+    var minPanel = vertical ? MIN_PANEL_VERTICAL : MIN_PANEL;
+    var min = Math.max(0.3, minPanel / available);
+    var max = Math.min(0.7, 1 - minPanel / available);
+    divider.setAttribute('aria-orientation', vertical ? 'horizontal' : 'vertical');
+    divider.setAttribute('aria-label', t(vertical ? 'split.dividerHeight' : 'split.divider'));
     divider.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
     divider.setAttribute('aria-valuemin', String(Math.round(min * 100)));
     divider.setAttribute('aria-valuemax', String(Math.round(max * 100)));
@@ -353,9 +366,12 @@
 
   function moveDrag(event) {
     if (draggingId !== event.pointerId || panels.length !== 2) return;
+    var vertical = isVertical();
     var rect = workspace.getBoundingClientRect();
-    var available = Math.max(1, rect.width - (divider.offsetWidth || 8));
-    ratio = clampRatio((event.clientX - rect.left) / available, available);
+    var dividerSize = vertical ? (divider.offsetHeight || 8) : (divider.offsetWidth || 8);
+    var available = Math.max(1, (vertical ? rect.height : rect.width) - dividerSize);
+    var pos = vertical ? (event.clientY - rect.top) : (event.clientX - rect.left);
+    ratio = clampRatio(pos / available, available, vertical);
     applyRatio();
   }
 
@@ -376,9 +392,12 @@
 
   function resizeWithKeyboard(event) {
     if (panels.length !== 2) return;
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    var vertical = isVertical();
+    var keys = vertical ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
+    if (keys.indexOf(event.key) === -1) return;
     event.preventDefault();
-    ratio += event.key === 'ArrowLeft' ? -0.05 : 0.05;
+    var forward = event.key === keys[1];
+    ratio += forward ? 0.05 : -0.05;
     applyRatio();
     saveRatio();
   }
