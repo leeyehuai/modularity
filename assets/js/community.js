@@ -1673,6 +1673,8 @@
     currentEmail: function () { return state.email; },
     currentRole: function () { return state.role || 'user'; },
     isAdmin: function () { return state.role === 'admin'; },
+    /* 当前是否为本机离线降级账号（token 以 local- 开头，未与云端校验） */
+    isLocalSession: function () { return /^local-/.test(state.token || ''); },
     isRemote: function () { return state.usingRemote; },
     isAutoLogin: function () {
       return localStorage.getItem(LS_AUTO) === '1' && !!(state.token && state.name);

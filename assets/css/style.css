@@ -3474,6 +3474,7 @@ html[data-embed="1"] #splitBtn,
 }
 .admin-block-card h2 { margin: 0 0 12px; font-size: 20px; }
 .admin-block-card p { color: var(--text-2); font-size: 14px; margin: 0 0 20px; line-height: 1.7; }
+.admin-block-hint { font-family: var(--mono); font-size: 12px !important; opacity: .65; margin-top: -8px !important; word-break: break-all; }
 
 .admin-foot {
   text-align: center;

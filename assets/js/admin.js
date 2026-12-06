@@ -100,21 +100,35 @@
     feedbackList: []     /* /api/admin/feedback 返回 */
   };
 
-  /* ---------------- 拦截页（未登录 / 非管理员） ---------------- */
+  /* ---------------- 拦截页（未登录 / 非管理员 / 离线账号 / 连不上后端） ---------------- */
+  var BLOCK_META = {
+    'need-login':   { title: 'admin.needLoginTitle',  msg: 'admin.guestBlock',   action: 'login' },
+    'need-admin':   { title: 'admin.noPermTitle',     msg: 'admin.needAdmin',    action: 'login' },
+    'need-local':   { title: 'admin.localTitle',      msg: 'admin.localBlock',   action: 'login' },
+    'need-network': { title: 'admin.networkTitle',    msg: 'admin.networkBlock', action: 'retry' }
+  };
+
   function renderBlock(kind) {
-    var msg = kind === 'need-login'
-      ? t('admin.guestBlock')
-      : t('admin.needAdmin');
+    var meta = BLOCK_META[kind] || BLOCK_META['need-login'];
+    var hint = (kind === 'need-network' && FN && FN.apiBase)
+      ? '<p class="admin-block-hint">API: ' + esc(FN.apiBase()) + '</p>'
+      : '';
     bodyBox.innerHTML =
       '<div class="admin-block">' +
       '  <div class="admin-block-card">' +
-      '    <h2>⚠️ ' + esc(kind === 'need-login' ? t('admin.needLoginTitle') : t('admin.noPermTitle')) + '</h2>' +
-      '    <p>' + esc(msg) + '</p>' +
-      '    <button class="btn primary" id="goLoginBtn">' + esc(t('admin.goLogin')) + '</button>' +
+      '    <h2>⚠️ ' + esc(t(meta.title)) + '</h2>' +
+      '    <p>' + esc(t(meta.msg)) + '</p>' +
+      hint +
+      '    <button class="btn primary" id="blockActionBtn">' + esc(t(meta.action === 'retry' ? 'admin.retry' : 'admin.goLogin')) + '</button>' +
       '  </div>' +
       '</div>';
     footBox.hidden = true;
-    document.getElementById('goLoginBtn').addEventListener('click', function () {
+    document.getElementById('blockActionBtn').addEventListener('click', function () {
+      if (meta.action === 'retry') {
+        bodyBox.innerHTML = '<div class="admin-loading">' + esc(t('admin.loading')) + '</div>';
+        bootstrap();
+        return;
+      }
       window.location.href = 'auth.html';
     });
   }
@@ -687,11 +701,21 @@
       renderBlock('need-login');
       return;
     }
+    /* 本机离线账号（token 以 local- 开头）：云端管理员身份无从校验，单独提示 */
+    if (FN.isLocalSession && FN.isLocalSession()) {
+      renderBlock('need-local');
+      return;
+    }
     /* 拉当前用户身份（含 role 判断） */
     try {
       state.me = await FN.fetchAdminMe();
     } catch (e) {
-      /* 401 / 网络错误 → 视为需要登录 */
+      /* 网络不可达（无 VPN / 超时）→ 明确提示，而不是误报「需要登录」 */
+      if (e && e.network) {
+        renderBlock('need-network');
+        return;
+      }
+      /* 401 等其他错误 → 视为需要重新登录 */
       renderBlock('need-login');
       return;
     }
