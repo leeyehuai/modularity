@@ -1,7 +1,7 @@
 {
-  "version": "v0.0.243-0126c99",
-  "shortHash": "0126c99",
-  "buildAt": "2026-12-06T16:05:01.846Z",
+  "version": "v0.0.244-7fc0803",
+  "shortHash": "7fc0803",
+  "buildAt": "2026-12-06T16:29:19.692Z",
   "files": {
     "index.html": 16208,
     "auth.html": 11180,
@@ -13,7 +13,7 @@
     "assets/js/community.js": 84109,
     "assets/js/feed.js": 25068,
     "assets/js/quiz.js": 56044,
-    "assets/js/vocab.js": 54821,
+    "assets/js/vocab.js": 56790,
     "assets/js/posts.js": 228
   }
 }

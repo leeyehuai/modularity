@@ -754,6 +754,7 @@
   var speechToken = 0;
   var speechTimer = null;
   var currentUtterance = null;
+  var currentAudio = null;
   var cachedVoice = null;
 
   function selectEnglishVoice() {
@@ -784,8 +785,7 @@
     }
   }
 
-  function stopWordAudio() {
-    speechToken++;
+  function clearAudioAttempts() {
     if (speechTimer) { clearTimeout(speechTimer); speechTimer = null; }
     if (currentUtterance) {
       currentUtterance.onstart = null;
@@ -793,7 +793,18 @@
       currentUtterance.onerror = null;
       currentUtterance = null;
     }
-    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+    if (currentAudio) {
+      currentAudio.onplaying = null;
+      currentAudio.onended = null;
+      currentAudio.onerror = null;
+      try { currentAudio.pause(); } catch (e) {}
+      currentAudio = null;
+    }
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e2) {}
+  }
+  function stopWordAudio() {
+    speechToken++;
+    clearAudioAttempts();
   }
 
   function setAudioStatus(view, key, status) {
@@ -823,15 +834,14 @@
 
   function showAudioRetry(view, q, token, unavailable) {
     if (token !== speechToken || !quiz || quiz.q !== q || q.audioPlayed) return;
-    if (speechTimer) { clearTimeout(speechTimer); speechTimer = null; }
+    clearAudioAttempts();
     setAudioStatus(view, unavailable ? 'vocab.audioUnavailable' : 'vocab.playWordFirst', 'waiting');
     setAudioContinue(view, true);
   }
 
   function finishWordAudio(view, q, token) {
     if (token !== speechToken || !quiz || quiz.q !== q) return;
-    if (speechTimer) { clearTimeout(speechTimer); speechTimer = null; }
-    currentUtterance = null;
+    clearAudioAttempts();
     q.audioPlayed = true;
     syncOptionLock(view, q);
     setAudioContinue(view, false);
@@ -851,20 +861,13 @@
     setAudioStatus(view, 'vocab.audioSkipped', 'done');
   }
 
-  function playWord(view, q, manual) {
-    stopWordAudio();
-    var token = speechToken;
-    if (manual && quiz && quiz.q === q) {
-      quiz.awaitingAudioStart = false;
-      var gate = view.querySelector('.vq-start-audio');
-      if (gate) gate.remove();
-    }
+  function playSystemSpeech(view, q, token) {
+    if (token !== speechToken || !quiz || quiz.q !== q) return;
     var synth = window.speechSynthesis;
     if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') {
       showAudioRetry(view, q, token, true);
       return;
     }
-
     setAudioStatus(view, 'vocab.playingWord', 'playing');
     setAudioContinue(view, false);
     syncOptionLock(view, q);
@@ -892,12 +895,72 @@
     };
 
     try {
-      /* resume + speak 均保留在 click 的同步调用栈内，兼容手机和平板自动播放策略。 */
       if (typeof synth.resume === 'function') synth.resume();
       synth.speak(utter);
       speechTimer = setTimeout(function () { showAudioRetry(view, q, token, false); }, 10000);
     } catch (e) {
       showAudioRetry(view, q, token, true);
+    }
+  }
+
+  function playWord(view, q, manual) {
+    stopWordAudio();
+    var token = speechToken;
+    if (manual && quiz && quiz.q === q) {
+      quiz.awaitingAudioStart = false;
+      var gate = view.querySelector('.vq-start-audio');
+      if (gate) gate.remove();
+    }
+    setAudioStatus(view, 'vocab.playingWord', 'playing');
+    setAudioContinue(view, false);
+    syncOptionLock(view, q);
+
+    /* 移动 WebView 经常没有可用系统语音；MP3 在主手势内直接 play，失败再回退 TTS。 */
+    if (typeof window.Audio !== 'function') {
+      playSystemSpeech(view, q, token);
+      return;
+    }
+    var audio;
+    try { audio = new window.Audio(); } catch (e) {
+      playSystemSpeech(view, q, token);
+      return;
+    }
+    currentAudio = audio;
+    audio.preload = 'auto';
+
+    function fallbackToSpeech() {
+      if (token !== speechToken || currentAudio !== audio) return;
+      clearAudioAttempts();
+      playSystemSpeech(view, q, token);
+    }
+    audio.onplaying = function () {
+      if (token !== speechToken || currentAudio !== audio) return;
+      setAudioStatus(view, 'vocab.playingWord', 'playing');
+      if (speechTimer) clearTimeout(speechTimer);
+      speechTimer = setTimeout(fallbackToSpeech, 15000);
+    };
+    audio.onended = function () {
+      if (currentAudio !== audio) return;
+      finishWordAudio(view, q, token);
+    };
+    audio.onerror = fallbackToSpeech;
+
+    try {
+      audio.src = 'https://dict.youdao.com/dictvoice?audio=' + encodeURIComponent(q.item.w) + '&type=1';
+      var pending = audio.play();
+      speechTimer = setTimeout(fallbackToSpeech, 8000);
+      if (pending && typeof pending.catch === 'function') {
+        pending.catch(function (err) {
+          if (token !== speechToken || currentAudio !== audio) return;
+          if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
+            showAudioRetry(view, q, token, false);
+          } else {
+            fallbackToSpeech();
+          }
+        });
+      }
+    } catch (e2) {
+      fallbackToSpeech();
     }
   }
 
