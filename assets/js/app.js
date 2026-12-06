@@ -2592,6 +2592,21 @@
   }
 
   /* ---------------- 我的主页 ---------------- */
+
+  /* 考研初试日期推算
+     targetYear = 入学年份（如 2028 → 2028 年 9 月入学）
+     → 初试在上一年（2027）12 月的倒数第二个周六
+     （近年教育部常规安排：2024 考研 2023-12-23、2025 考研 2024-12-21、2026 考研 2025-12-20）
+     返回只到「日」的 Date，便于直接算天数差。 */
+  function kaoyanExamDate(targetYear) {
+    var y = parseInt(targetYear, 10) - 1;
+    var d = new Date(y, 11, 31);          /* 该年 12 月 31 日 */
+    while (d.getDay() !== 6) d.setDate(d.getDate() - 1);  /* 回到 12 月最后一个周六 */
+    d.setDate(d.getDate() - 7);            /* 再往前一周 = 倒数第二个周六 */
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }
+
   function renderProfile() {
     renderSidebar('__profile');
     var me = FN && FN.currentName ? FN.currentName() : '';
@@ -2608,18 +2623,22 @@
       ? '<span class="prof-avatar"><img src="' + avatar + '" alt=""></span>'
       : '<span class="prof-avatar prof-avatar-fallback"><i data-lucide="user"></i></span>';
 
-    // 考研倒计时：targetYear 填了 → 算当年 12 月倒数第 2 个周六（考研常规日期）
+    // 考研倒计时：targetYear 是「入学年份」（如 2028 → 2028 年 9 月入学）
+    // → 初试在 (targetYear - 1) 年 12 月倒数第二个周六
     var countdownHtml = '';
     if (ty && /^\d{4}$/.test(ty)) {
       try {
-        var examYear = parseInt(ty, 10);
-        // 考研一般在 12 月倒数第二个周末，取 12 月 21 日作近似
-        var examDate = new Date(examYear, 11, 21);
+        var examDate = kaoyanExamDate(ty);
         var now = new Date(); now.setHours(0, 0, 0, 0);
         var diff = Math.round((examDate - now) / 86400000);
+        var dateStr = examDate.getFullYear() + '-'
+          + String(examDate.getMonth() + 1).padStart(2, '0') + '-'
+          + String(examDate.getDate()).padStart(2, '0');
         if (diff > 0) {
-          countdownHtml = '<span class="prof-countdown"><i data-lucide="hourglass"></i>' +
-            t('prof.countdown') + ' <b>' + diff + '</b> ' + t('prof.countdownDays') + '</span>';
+          countdownHtml = '<span class="prof-countdown" title="' + t('prof.examDateTip', { d: dateStr }) + '">' +
+            '<i data-lucide="hourglass"></i>' +
+            t('prof.countdown') + ' <b>' + diff + '</b> ' + t('prof.countdownDays') +
+            t('prof.countdownOn', { d: dateStr }) + '</span>';
         } else if (diff > -60) {
           countdownHtml = '<span class="prof-countdown prof-countdown-done"><i data-lucide="party-popper"></i>' + t('prof.examPassed') + '</span>';
         }
@@ -2632,7 +2651,7 @@
       var chips = [];
       if (ts) chips.push(esc(ts));
       if (tm) chips.push(esc(tm));
-      if (ty) chips.push(ty + '届');
+      if (ty) chips.push(ty + ' 考研');
       heroSub = '<p class="prof-hero-goal">' + chips.join(' · ') + '</p>';
     }
 
@@ -2893,7 +2912,7 @@
             '<h2><i data-lucide="file-text"></i>' + t('search.noteGroup', { n: noteHits.length }) + '</h2>' +
             '<ul class="search-list">' +
             noteHits.slice(0, 30).map(function (p) {
-              return '<li><a href="#/post/' + esc(p.slug) + '"><b>' + esc(highlight(postTitle(p), q)) + '</b>' +
+              return '<li><a href="#/post/' + esc(p.slug) + '"><b>' + highlight(postTitle(p), q) + '</b>' +
                 '<span>' + esc(majorLabel(majorOf(p)) + ' · ' + catLabel(p.category || '')) + '</span></a></li>';
             }).join('') +
             '</ul></section>';
@@ -2903,7 +2922,7 @@
             '<h2><i data-lucide="clipboard-list"></i>' + t('search.quizGroup', { n: quizHits.length }) + '</h2>' +
             '<ul class="search-list">' +
             quizHits.map(function (x) {
-              return '<li><a href="#/quiz"><b>' + esc(highlight((x.q.q || '').slice(0, 60), q)) + '</b>' +
+              return '<li><a href="#/quiz"><b>' + highlight((x.q.q || '').slice(0, 60), q) + '</b>' +
                 '<span>' + esc((FNQuiz && FNQuiz.bankName ? FNQuiz.bankName(x.bank) : x.bank.id)) + '</span></a></li>';
             }).join('') +
             '</ul></section>';
