@@ -2356,7 +2356,12 @@
       '<li>' + t('guide.vocabStepDeck') + '</li>' +
       '<li>' + t('guide.vocabStepAudio') + '</li>' +
       '<li>' + t('guide.vocabStepPass') + '</li>' +
+      '<li>' + t('guide.vocabStepOverview') + '</li>' +
+      '<li>' + t('guide.vocabStepDedup') + '</li>' +
+      '<li>' + t('guide.vocabStepRound2') + '</li>' +
+      '<li>' + t('guide.vocabStepRelearn') + '</li>' +
       '<li>' + t('guide.vocabStepSync') + '</li>' +
+      '<li>' + t('guide.vocabStepKeys') + '</li>' +
       '</ol>' +
 
       '<h2 id="guide-ai">AI 的四种用法</h2>' +
@@ -2402,7 +2407,11 @@
       '<h2 id="guide-keys">快捷键</h2>' +
       '<div class="table-wrap"><table><thead><tr><th>按键</th><th>作用</th></tr></thead><tbody>' +
       '<tr><td><kbd class="guide-kbd">/</kbd></td><td>聚焦顶部搜索框（桌面端）</td></tr>' +
-      '<tr><td><kbd class="guide-kbd">Esc</kbd></td><td>关闭菜单 / 弹层 / 图片预览，退出专注阅读</td></tr>' +
+      '<tr><td><kbd class="guide-kbd">A</kbd> – <kbd class="guide-kbd">D</kbd></td><td>背单词选择题：选择对应选项</td></tr>' +
+      '<tr><td><kbd class="guide-kbd">左 Shift</kbd></td><td>背单词选择题：播放 / 重播当前单词</td></tr>' +
+      '<tr><td><kbd class="guide-kbd">右 Shift</kbd></td><td>标记当前单词为「已熟悉」并跳到下一题</td></tr>' +
+      '<tr><td><kbd class="guide-kbd">Enter</kbd></td><td>背单词选择题下一题；拼写第一次检查、第二次下一题</td></tr>' +
+      '<tr><td><kbd class="guide-kbd">Esc</kbd></td><td>关闭菜单 / 弹层 / 图片预览，退出专注阅读；背单词返回上一级</td></tr>' +
       '<tr><td><kbd class="guide-kbd">Enter</kbd> / <kbd class="guide-kbd">Space</kbd></td><td>在进度圆钮上回到顶部</td></tr>' +
       '</tbody></table></div>' +
 
@@ -2413,6 +2422,7 @@
       '<details><summary>手机上怎么打开目录？</summary><p>左上角菜单按钮打开完整目录；底部标签栏可快速切换首页、笔记、题库、学习圈和我的。</p></details>' +
       '<details><summary>收藏的内容在哪里看？</summary><p>个人中心 → 「我收藏的」；点赞过的也在同一区域。</p></details>' +
       '<details><summary>错题复习是怎么排期的？</summary><p>答对后按 1 / 2 / 4 / 7 / 15 天推进，答错则归零、第二天重新复习；连续复习会累计打卡天数。</p></details>' +
+      '<details><summary>同一个单词出现在多个词库，会重复背吗？</summary><p>不会。单词状态按单词本身统一：在任一词库标为「已背完」或「已熟悉」后，其他词库中的同一单词会同步状态并跳过推送。想再背可在词库总览点「重新学习」重置。</p></details>' +
       '<details><summary>换设备数据会丢吗？</summary><p>登录后资料、阅读进度与错题会同步到账号；游客模式只保存在本机浏览器。</p></details>' +
       '</div>' +
       '<p>还有问题？去 <a href="#/about">关于本站</a> 看看，或在 <a href="#/feed">学习圈</a> 发帖提问。</p>' +

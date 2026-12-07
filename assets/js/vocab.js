@@ -1289,6 +1289,13 @@
         ? '<div class="vq-actions"><button type="button" class="btn primary" id="vqNext" aria-keyshortcuts="Enter">' +
           t(last ? 'vocab.endPass' : 'vocab.next') + '</button></div>'
         : '') +
+      '<div class="vq-keys">' +
+      '<span><kbd>A</kbd>–<kbd>D</kbd> ' + esc(t('vocab.keySelect')) + '</span>' +
+      '<span class="vq-key-shift"><kbd>' + esc(t('vocab.keyShiftLeft')) + '</kbd> ' + esc(t('vocab.keyAudio')) + '</span>' +
+      '<span class="vq-key-shift"><kbd>' + esc(t('vocab.keyShiftRight')) + '</kbd> ' + esc(t('vocab.keyFamiliar')) + '</span>' +
+      '<span><kbd>Enter</kbd> ' + esc(t('vocab.keyNext')) + '</span>' +
+      '<span><kbd>Esc</kbd> ' + esc(t('vocab.keyBack')) + '</span>' +
+      '</div>' +
       '</div>';
 
     renderIcons(view);
@@ -1404,6 +1411,11 @@
       (quiz.spellChecked
         ? '<button type="button" class="btn primary" id="vqSpellNext" aria-keyshortcuts="Enter">' + t(last ? 'vocab.spellFinish' : 'vocab.next') + '</button>'
         : '<button type="button" class="btn primary" id="vqSpellCheck" aria-keyshortcuts="Enter">' + t('vocab.check') + '</button>') +
+      '</div>' +
+      '<div class="vq-keys">' +
+      '<span><kbd>Enter</kbd> ' + esc(t(quiz.spellChecked ? 'vocab.keyNext' : 'vocab.keyCheck')) + '</span>' +
+      '<span class="vq-key-shift"><kbd>' + esc(t('vocab.keyShiftRight')) + '</kbd> ' + esc(t('vocab.keyFamiliar')) + '</span>' +
+      '<span><kbd>Esc</kbd> ' + esc(t('vocab.keyBack')) + '</span>' +
       '</div></div>';
 
     renderIcons(view);
@@ -1667,6 +1679,35 @@
     if (!action) return;
     e.preventDefault();
     action.click();
+  });
+
+  /* 答题快捷键：A–D 选择选项，左 Shift 播放发音，右 Shift 标记已熟悉。
+     拼写输入框内保留正常打字，只响应右 Shift；左 Shift 不在拼写阶段响应，避免播报答案。 */
+  document.addEventListener('keydown', function (e) {
+    if (!quiz || !lastView || !document.body.contains(lastView)) return;
+    if (e.repeat || e.isComposing) return;
+    if (!/^#\/vocab\/[^/]+\/\d+$/.test(location.hash)) return;
+    var target = e.target || {};
+    if (target.closest && target.closest('[role="dialog"], [aria-modal="true"]')) return;
+
+    if (e.code === 'ShiftRight') {
+      var fam = lastView.querySelector('#vqFamiliar, #vqSpellFamiliar');
+      if (fam) { e.preventDefault(); fam.click(); }
+      return;
+    }
+    var tag = String(target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable) return;
+
+    if (e.code === 'ShiftLeft') {
+      var speak = lastView.querySelector('#vqSpeak');
+      if (speak && !quiz.spellQueue) { e.preventDefault(); speak.click(); }
+      return;
+    }
+    if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || quiz.revealed) return;
+    var hit = /^Key([A-D])$/.exec(e.code || '');
+    if (!hit) return;
+    var opt = lastView.querySelector('.vq-opt[data-opt="' + (hit[1].charCodeAt(0) - 65) + '"]');
+    if (opt) { e.preventDefault(); opt.click(); }
   });
 
   document.addEventListener('keydown', function (e) {

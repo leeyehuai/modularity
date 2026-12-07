@@ -5968,6 +5968,21 @@ a.vlevel:hover { border-color: var(--accent); color: var(--accent); text-decorat
 .vq-feedback b { font-size: 14px; }
 .vq-feedback span { color: var(--text-2); }
 .vq-actions { display: flex; justify-content: flex-end; margin-top: 18px; }
+.vq-keys {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px;
+  margin-top: 16px; color: var(--muted); font-size: 11.5px; line-height: 1.6;
+}
+.vq-keys span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.vq-keys kbd {
+  display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px solid var(--line);
+  border-bottom-width: 2px; border-radius: 5px; background: var(--bg-soft);
+  color: var(--text-2); font-family: var(--mono); font-size: 11px; text-align: center;
+}
+@media (max-width: 760px) {
+  .vq-keys { gap: 6px 12px; font-size: 11px; }
+  /* 手机软键盘一般没有 Shift，隐藏硬件键盘专属提示 */
+  .vq-keys .vq-key-shift { display: none; }
+}
 
 /* 单词语音与「已熟悉」按钮 */
 .vq-wordline { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; }
