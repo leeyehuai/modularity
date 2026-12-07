@@ -65,6 +65,92 @@
   }
   function levelTotal(deck) { return Math.max(1, Math.ceil(deck.wordCount / deckSize(deck))); }
 
+  /* ---------------- 单词状态（跨词库去重） ----------------
+   * fn-vocab-word-status: { "<小写单词>": { s: 'learned'|'familiar'|'new', t: 时间戳 } }
+   * 以单词本身为键：任意词库里标记「已背完 / 已熟悉」后，其他词库中的同一单词
+   * 立即共享状态，不会再次被推入背诵队列。
+   * 未显式记录的单词按各词库“已掌握位置”推断，兼容旧进度。 */
+  var LS_WORD_STATUS = 'fn-vocab-word-status';
+  var wordStatusCache = null;
+  function wordKey(w) { return String(w == null ? '' : w).trim().toLowerCase(); }
+  function wordStatusKey() {
+    var name = loggedName();
+    return name ? (LS_WORD_STATUS + ':u:' + name.toLowerCase()) : LS_WORD_STATUS;
+  }
+  function migrateLegacyWordStatus() {
+    var key = wordStatusKey();
+    if (key === LS_WORD_STATUS || !legacyMigrationAllowed) return;
+    try {
+      if (localStorage.getItem(key)) return;
+      var legacy = localStorage.getItem(LS_WORD_STATUS);
+      if (!legacy) return;
+      localStorage.setItem(key, legacy);
+      localStorage.removeItem(LS_WORD_STATUS);
+    } catch (e) {}
+  }
+  function loadWordStatus() {
+    if (wordStatusCache) return wordStatusCache;
+    migrateLegacyWordStatus();
+    try {
+      var o = JSON.parse(localStorage.getItem(wordStatusKey()) || '{}');
+      wordStatusCache = (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
+    } catch (e) { wordStatusCache = {}; }
+    return wordStatusCache;
+  }
+  function saveWordStatus(map) {
+    wordStatusCache = map;
+    try { localStorage.setItem(wordStatusKey(), JSON.stringify(map)); } catch (e) {}
+  }
+  function explicitStatus(word) {
+    var e = loadWordStatus()[wordKey(word)];
+    return (e && (e.s === 'learned' || e.s === 'familiar' || e.s === 'new')) ? e.s : '';
+  }
+  function setWordStatus(word, status) {
+    var k = wordKey(word);
+    if (!k) return;
+    var map = loadWordStatus();
+    if (status === 'learned' || status === 'familiar' || status === 'new') {
+      map[k] = { s: status, t: Date.now() };
+    } else {
+      delete map[k];
+    }
+    saveWordStatus(map);
+  }
+  /* 构造某关的背诵队列：
+   * - 已熟悉：任何轮次都不推送
+   * - 第一遍：跳过其他词库已背完的单词（跨词库去重）
+   * - 第二轮：只复习非熟悉单词（已学习 + 被重置为未学习的单词） */
+  function queueFor(deck, round, words, startIdx, mastered) {
+    return (words || []).filter(function (w, i) {
+      if (isFamiliar(deck.id, w.w)) return false;
+      if (round === 2) return true;
+      return deckStatus(deck, w.w, startIdx + i, mastered) !== 'learned';
+    });
+  }
+  /* 词库内某单词的最终状态：显式状态优先，否则按已掌握位置推断 */
+  function deckStatus(deck, word, index, mastered) {
+    var s = explicitStatus(word);
+    if (s) return s;
+    if (familiarList(deck.id).indexOf(word) !== -1) return 'familiar';
+    var m = (typeof mastered === 'number') ? mastered : deckProgress(deck).mastered;
+    return index < m ? 'learned' : 'new';
+  }
+  /* 标记已背完：同一单词在所有词库同时生效（已熟悉优先，不会被降级） */
+  function markLearned(words) {
+    var map = loadWordStatus();
+    var changed = false;
+    (words || []).forEach(function (w) {
+      var k = wordKey(w && w.w != null ? w.w : w);
+      if (!k) return;
+      var cur = map[k] && map[k].s;
+      if (cur === 'familiar' || cur === 'learned') return;
+      map[k] = { s: 'learned', t: Date.now() };
+      changed = true;
+    });
+    if (changed) saveWordStatus(map);
+    return changed;
+  }
+
   /* ---------------- 已熟悉单词（不参与拼写） ---------------- */
   function loadFamiliar() {
     try {
@@ -77,16 +163,22 @@
     return Array.isArray(arr) ? arr : [];
   }
   function isFamiliar(deckId, word) {
+    var s = explicitStatus(word);
+    if (s === 'familiar') return true;
+    if (s) return false;
     return familiarList(deckId).indexOf(word) !== -1;
   }
   function setFamiliar(deckId, word, on) {
     var all = loadFamiliar();
-    var arr = (Array.isArray(all[deckId]) ? all[deckId] : []).slice();
-    var i = arr.indexOf(word);
-    if (on && i === -1) arr.push(word);
-    if (!on && i !== -1) arr.splice(i, 1);
-    all[deckId] = arr;
+    DECKS.forEach(function (d) {
+      var arr = (Array.isArray(all[d.id]) ? all[d.id] : []).slice();
+      var i = arr.indexOf(word);
+      if (on && i === -1) arr.push(word);
+      if (!on && i !== -1) arr.splice(i, 1);
+      all[d.id] = arr;
+    });
     try { localStorage.setItem(LS_FAMILIAR, JSON.stringify(all)); } catch (e) {}
+    setWordStatus(word, on ? 'familiar' : 'new');
   }
 
   /* ---------------- 分块加载词库 ---------------- */
@@ -197,6 +289,7 @@
     }
     delete p.cleared;
     p.mastered = Math.max(0, Math.min(deck.wordCount, Math.floor(p.mastered)));
+    p.round = Number(p.round) === 2 ? 2 : 1;
     var stars = {};
     var src = p.stars && typeof p.stars === 'object' ? p.stars : {};
     Object.keys(src).forEach(function (k) {
@@ -214,6 +307,10 @@
     all[deck.id] = p;
     saveAllProgress(all);
     return p;
+  }
+  /* 轮次：显式标记为第二轮，或第一遍已全部掌握时自动进入第二轮 */
+  function roundOf(deck, p) {
+    return (p.round === 2 || (deck.wordCount > 0 && p.mastered >= deck.wordCount)) ? 2 : 1;
   }
   function saveDeckProgress(deck, p) {
     var all = loadProgress();
@@ -269,7 +366,7 @@
         if (!/^\d{1,3}:\d{1,4}$/.test(k) || v <= 0) return;
         stars[k] = Math.min(3, v);
       });
-      out[d.id] = { mastered: mastered, stars: stars };
+      out[d.id] = { mastered: mastered, stars: stars, round: Number(p.round) === 2 ? 2 : 1 };
     });
     return out;
   }
@@ -289,7 +386,8 @@
       });
       out[d.id] = {
         mastered: Math.min(d.wordCount, Math.max((A && A.mastered) || 0, (B && B.mastered) || 0)),
-        stars: stars
+        stars: stars,
+        round: Math.max((A && A.round) || 1, (B && B.round) || 1) === 2 ? 2 : 1
       };
     });
     return out;
@@ -397,6 +495,24 @@
   }
   function hashOf(p) { return '#/vocab' + (p || ''); }
 
+  var toastTimer = null;
+  function showVocabToast(msg) {
+    if (!document.body) return;
+    var el = document.getElementById('vocabToast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'vocabToast';
+      el.className = 'vocab-toast';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2600);
+  }
+
   function starText(n) {
     var s = '';
     for (var i = 0; i < 3; i++) s += i < n ? '★' : '☆';
@@ -445,9 +561,10 @@
         '<b>' + esc(t(d.nameKey)) + '</b>' +
         '<em>' + esc(t(d.descKey)) + '</em>' +
         '<span class="vdeck-bar"><i style="width:' + pct + '%"></i></span>' +
-        '<span class="vdeck-meta">' + t('vocab.learned', { n: p.mastered }) + ' · ' + t('vocab.perLevelShort', { n: size }) + ' · ' + t('vocab.daysLeft', { n: days }) + '</span>' +
+        '<span class="vdeck-meta">' + (roundOf(d, p) === 2 ? '<b class="vdeck-round">' + esc(t('vocab.round2')) + '</b>' : '') +
+        t('vocab.learned', { n: p.mastered }) + ' · ' + t('vocab.perLevelShort', { n: size }) + ' · ' + t('vocab.daysLeft', { n: days }) + '</span>' +
         '</span>' +
-        '<span class="vdeck-go">' + esc(p.mastered > 0 ? t('vocab.continue') : t('vocab.start')) + ' →</span>' +
+        '<span class="vdeck-go">' + esc(roundOf(d, p) === 2 ? t('vocab.round2Start') : (p.mastered > 0 ? t('vocab.continue') : t('vocab.start'))) + ' →</span>' +
         '</a>';
     }).join('');
 
@@ -494,10 +611,11 @@
     var endLv = Math.min(total, page * 40);
     var days = Math.ceil(Math.max(0, deck.wordCount - p.mastered) / size);
     var allClear = p.mastered >= deck.wordCount;
+    var round = roundOf(deck, p);
 
     var cells = '';
     for (var lv = startLv; lv <= endLv; lv++) {
-      var locked = lv > completed + 1;
+      var locked = round === 2 ? false : lv > completed + 1;
       var stars = Number(p.stars[size + ':' + lv]) || 0;
       if (locked) {
         cells += '<span class="vlevel locked" title="' + esc(t('vocab.locked')) + '">' +
@@ -521,12 +639,15 @@
       '<p>' + esc(t(deck.descKey)) + ' · ' + t('vocab.wordCount', { n: deck.wordCount }) + '</p>' +
       calendarHtml(days, total, allClear) +
       '<div class="vd-progress"><span class="vd-bar"><i style="width:' + pct + '%"></i></span>' +
-      '<em>' + t('vocab.progressLine', { a: completed, b: total }) + '</em></div>' +
+      '<em>' + (round === 2 ? t('vocab.round2Line') : t('vocab.progressLine', { a: completed, b: total })) + '</em></div>' +
       '<div class="vd-actions">' +
-      (allClear
-        ? '<span class="btn ghost vd-done">' + t('vocab.allClear') + '</span>'
-        : '<a class="btn primary" href="' + hashOf('/' + deck.id + '/' + nextLv) + '">' +
-          '<i data-lucide="play"></i>' + t(completed ? 'vocab.continue' : 'vocab.start') + '</a>') +
+      (round === 2
+        ? '<a class="btn primary" href="' + hashOf('/' + deck.id + '/1') + '">' +
+          '<i data-lucide="rotate-cw"></i>' + t('vocab.round2Start') + '</a>'
+        : (allClear
+          ? '<span class="btn ghost vd-done">' + t('vocab.allClear') + '</span>'
+          : '<a class="btn primary" href="' + hashOf('/' + deck.id + '/' + nextLv) + '">' +
+            '<i data-lucide="play"></i>' + t(completed ? 'vocab.continue' : 'vocab.start') + '</a>')) +
       '<span class="vd-size">' + t('vocab.perLevel') +
       '<select id="vdSize" aria-label="' + esc(t('vocab.perLevel')) + '">' + sizeOpts + '</select>' +
       t('vocab.wordsUnit') + '</span>' +
@@ -605,8 +726,6 @@
     if (!state.open || typeof state.open !== 'object') state.open = {};
     var words = overviewCache[deck.id] || null;
     var famList = familiarList(deck.id);
-    var famSet = {};
-    famList.forEach(function (w) { famSet[w] = 1; });
     var mastered = deckProgress(deck).mastered;
 
     var tabs = DECKS.map(function (d) {
@@ -644,9 +763,27 @@
     var pagerEl = view.querySelector('#voPager');
 
     function statusOf(w, i) {
-      if (famSet[w.w]) return 'familiar';
-      if (i < mastered) return 'learned';
-      return 'new';
+      return deckStatus(deck, w.w, i, mastered);
+    }
+    /* 把旧版熟悉标记与按位置推断的“已学习”补写进全局状态库，供其他词库去重。
+       熟悉优先，不能被位置推断覆盖。 */
+    function backfillLearned() {
+      if (!words) return;
+      var map = loadWordStatus();
+      var legacyFam = familiarList(deck.id);
+      var changed = false;
+      words.forEach(function (w, i) {
+        var k = wordKey(w.w);
+        if (!k || map[k]) return;
+        if (legacyFam.indexOf(w.w) !== -1) {
+          map[k] = { s: 'familiar', t: Date.now() };
+          changed = true;
+        } else if (i < mastered) {
+          map[k] = { s: 'learned', t: Date.now() };
+          changed = true;
+        }
+      });
+      if (changed) saveWordStatus(map);
     }
 
     function counts() {
@@ -708,6 +845,8 @@
         '<span class="vo-meaning">' + esc(row.w.m) + '</span>' +
         '</span>' +
         '<span class="vo-badge ' + row.st + '">' + t(OV_STATUS[row.st]) + '</span>' +
+        (row.st === 'new' ? '' : '<button type="button" class="vo-reset" data-vo-reset="' + esc(row.w.w) + '">' +
+          t('vocab.relearn') + '</button>') +
         '</div>';
     }
 
@@ -795,6 +934,19 @@
     }
     azIndexEl.addEventListener('click', onLetterClick);
     listEl.addEventListener('click', onLetterClick);
+    /* 重新学习：重置为未学习，并加入待背诵队列（跨词库生效） */
+    listEl.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-vo-reset]');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var word = btn.getAttribute('data-vo-reset');
+      if (!word) return;
+      setFamiliar(deck.id, word, false);
+      setWordStatus(word, 'new');
+      paint();
+      showVocabToast(t('vocab.relearnDone', { w: word }));
+    });
 
     var search = view.querySelector('#voSearch');
     var timer = null;
@@ -814,6 +966,7 @@
         if (el) el.textContent = done + ' / ' + total;
       }).then(function (all) {
         words = all;
+        backfillLearned();
         paint();
       }).catch(function () {
         listEl.innerHTML = '<div class="vo-empty">' + t('vocab.loadFail') +
@@ -1200,9 +1353,8 @@
 
   /* ---------------- 拼写巩固（每关选择题结束后） ---------------- */
   function spellingPool() {
-    var fam = familiarList(quiz.deck ? quiz.deck.id : '');
-    var words = quiz.words || [];
-    return words.filter(function (w) { return fam.indexOf(w.w) === -1; });
+    var deckId = quiz.deck ? quiz.deck.id : '';
+    return (quiz.words || []).filter(function (w) { return !isFamiliar(deckId, w.w); });
   }
 
   function startSpelling(view) {
@@ -1313,8 +1465,7 @@
     renderIcons(view);
     var btn = view.querySelector('#vqRetrySpell');
     if (btn) btn.addEventListener('click', function () {
-      var fam = familiarList(quiz.deck.id);
-      quiz.spellQueue = shuffle(quiz.spellWrong.filter(function (w) { return fam.indexOf(w.w) === -1; }));
+      quiz.spellQueue = shuffle(quiz.spellWrong.filter(function (w) { return !isFamiliar(quiz.deck.id, w.w); }));
       quiz.spellWrong = [];
       quiz.spellIdx = 0;
       quiz.spellChecked = false;
@@ -1361,27 +1512,45 @@
     var stars = quiz.firstWrong === 0 ? 3 : (quiz.firstWrong <= Math.max(1, Math.ceil(quiz.words.length * 0.2)) ? 2 : 1);
 
     var p = deckProgress(deck);
+    var wasRound2 = roundOf(deck, p) === 2;
     p.mastered = Math.max(p.mastered, Math.min(deck.wordCount, level * size));
     var starKey = size + ':' + level;
     p.stars[starKey] = Math.max(Number(p.stars[starKey]) || 0, stars);
+    /* 跨词库去重：本关非熟悉单词统一标记为已背完 */
+    markLearned(quiz.words);
+    if (p.mastered >= deck.wordCount) p.round = 2;
     saveDeckProgress(deck, p);
 
+    var nowRound2 = roundOf(deck, p) === 2;
+    var enteredRound2 = !wasRound2 && nowRound2;
     var hasNext = level < total;
+    var primaryAction;
+    if (enteredRound2) {
+      primaryAction = '<a class="btn primary" href="' + hashOf('/' + deck.id + '/1') + '">' +
+        '<i data-lucide="rotate-cw"></i>' + t('vocab.round2Start') + '</a>';
+    } else if (hasNext) {
+      primaryAction = '<a class="btn primary" href="' + hashOf('/' + deck.id + '/' + (level + 1)) + '">' + t('vocab.nextLevel') + ' →</a>';
+    } else {
+      primaryAction = '<a class="btn ghost" href="' + hashOf('/' + deck.id) + '">' + t('vocab.backLevels') + '</a>';
+    }
+    var allDoneText = '';
+    if (enteredRound2) allDoneText = '<div class="vq-allclear">' + t('vocab.round2Unlocked') + '</div>';
+    else if (!hasNext && nowRound2) allDoneText = '<div class="vq-allclear">' + t('vocab.round2Done') + '</div>';
+    else if (!hasNext) allDoneText = '<div class="vq-allclear">' + t('vocab.allClear') + '</div>';
+
     view.innerHTML = '<div class="vocab-page vq-page vq-result">' +
       '<a class="vocab-back" aria-keyshortcuts="Escape" href="' + hashOf('/' + deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
       '<div class="vq-result-card">' +
       '<div class="vq-result-stars">' + starText(stars) + '</div>' +
       '<h2>' + t('vocab.passed') + '</h2>' +
       '<p>' + t('vocab.allCorrectDone', { n: quiz.words.length }) + '</p>' +
+      (enteredRound2 ? '<p class="vq-round2-hint">' + t('vocab.round2Hint') + '</p>' : '') +
       '<div class="vq-star-tip">' + t('vocab.starTip') + '</div>' +
       '<div class="vocab-sync-status" id="vocabSyncStatus" role="status"></div>' +
       '<div class="vq-result-actions">' +
       '<button type="button" class="btn ghost" id="vqRetryLevel">' + t('vocab.retry') + '</button>' +
-      (hasNext
-        ? '<a class="btn primary" href="' + hashOf('/' + deck.id + '/' + (level + 1)) + '">' + t('vocab.nextLevel') + ' →</a>'
-        : '<a class="btn ghost" href="' + hashOf('/' + deck.id) + '">' + t('vocab.backLevels') + '</a>') +
-      '</div>' +
-      (hasNext ? '' : '<div class="vq-allclear">' + t('vocab.allClear') + '</div>') +
+      primaryAction +
+      '</div>' + allDoneText +
       '</div></div>';
 
     renderIcons(view);
@@ -1408,7 +1577,7 @@
     if (!level || level < 1 || level > total) { location.hash = hashOf('/' + deck.id); return; }
     var p = deckProgress(deck);
     var completed = Math.floor(p.mastered / size);
-    if (level > completed + 1) {
+    if (roundOf(deck, p) === 1 && level > completed + 1) {
       view.innerHTML = '<div class="vocab-page"><a class="vocab-back" aria-keyshortcuts="Escape" href="' + hashOf('/' + deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
         '<div class="vocab-tip"><i data-lucide="lock"></i><span>' + t('vocab.lockedHint') + '</span></div></div>';
       renderIcons(view);
@@ -1421,9 +1590,30 @@
     loadLevelData(deck, level, size).then(function (data) {
       if (!validContext(loadContext) || location.hash.replace(/^#/, '') !== hash) return;
       if (!data.words.length) { location.hash = hashOf('/' + deck.id); return; }
-      /* 已熟悉的单词不再出现在选择题里，避免重复作答 */
-      var fam = familiarList(deck.id);
-      var queueWords = data.words.filter(function (w) { return fam.indexOf(w.w) === -1; });
+      /* 跨词库去重：已熟悉单词永不推送；第一遍跳过其他词库已背完的单词；
+         第二轮仅复习非熟悉单词（已学习 + 被重置为未学习的单词）。 */
+      var round = roundOf(deck, p);
+      var startIdx = (level - 1) * size;
+      var queueWords = queueFor(deck, round, data.words, startIdx, p.mastered);
+      if (!queueWords.length) {
+        if (round === 1) {
+          /* 本关所有单词都已在其他词库掌握：自动完成本关，继续下一关 */
+          var nextMastered = Math.max(p.mastered, Math.min(deck.wordCount, level * size));
+          if (nextMastered !== p.mastered) {
+            p.mastered = nextMastered;
+            if (p.mastered >= deck.wordCount) p.round = 2;
+            saveDeckProgress(deck, p);
+          }
+          showVocabToast(t('vocab.autoSkipped'));
+          if (level < total) location.hash = hashOf('/' + deck.id + '/' + (level + 1));
+          else location.hash = hashOf('/' + deck.id);
+          return;
+        }
+        view.innerHTML = '<div class="vocab-page"><a class="vocab-back" aria-keyshortcuts="Escape" href="' + hashOf('/' + deck.id) + '">← ' + t('vocab.backLevels') + '</a>' +
+          '<div class="vocab-tip"><i data-lucide="coffee"></i><span>' + t('vocab.round2NoWords') + '</span></div></div>';
+        renderIcons(view);
+        return;
+      }
       quiz = {
         deck: deck, level: level, size: size,
         words: data.words, pool: data.pool,
@@ -1431,7 +1621,6 @@
         firstWrong: 0, totalWrong: 0, passWrong: [],
         selected: -1, revealed: false, awaitingAudioStart: true
       };
-      if (!quiz.queue.length) { endPass(view); return; }
       quiz.q = buildQuestion(quiz.queue[0], quiz.pool);
       renderQuestion(view);
     }).catch(function () {
@@ -1542,10 +1731,12 @@
       pushPending = false;
       progressDirty = false;
       syncStatus = 'idle';
+      wordStatusCache = null;
       if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
       if (removeLocal && previousName) {
         try { localStorage.removeItem(LS_USER_PREFIX + String(previousName).toLowerCase()); } catch (e) {}
         try { localStorage.removeItem(LS_PENDING_PREFIX + String(previousName).toLowerCase()); } catch (e2) {}
+        try { localStorage.removeItem(LS_WORD_STATUS + ':u:' + String(previousName).toLowerCase()); } catch (e3) {}
       }
       progressDirty = readPendingProgress();
     }

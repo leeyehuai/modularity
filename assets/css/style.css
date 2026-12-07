@@ -5853,6 +5853,25 @@ a.vlevel:hover { border-color: var(--accent); color: var(--accent); text-decorat
 .vo-az-list > .vo-loading, .vo-az-list > .vo-empty {
   border: 1px solid var(--line-soft); border-radius: 12px; background: var(--bg-elev);
 }
+.vo-reset {
+  flex: 0 0 auto; margin-left: 8px; padding: 5px 10px; border: 1px solid var(--line);
+  border-radius: 8px; background: transparent; color: var(--text-2); font-size: 12px; cursor: pointer;
+  transition: var(--trans-fast);
+}
+.vo-reset:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.vdeck-round {
+  display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600;
+}
+.vq-round2-hint { color: var(--accent); font-size: 13px; margin-top: 6px; }
+.vocab-toast {
+  position: fixed; left: 50%; bottom: 28px; z-index: 9999; transform: translate(-50%, 12px);
+  max-width: min(92vw, 420px); padding: 10px 16px; border-radius: 10px;
+  background: var(--bg-elev); color: var(--text); border: 1px solid var(--line-soft);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .22); font-size: 13px; line-height: 1.5;
+  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s, transform .2s, visibility .2s;
+}
+.vocab-toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
 .vo-row {
   display: flex; align-items: center; gap: 14px;
   padding: 12px 16px; border-bottom: 1px solid var(--line-soft);

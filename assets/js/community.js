@@ -182,6 +182,7 @@
       var keys = [
         'fn-vocab-progress:u:' + String(previousName).toLowerCase(),
         'fn-vocab-sync-pending:u:' + String(previousName).toLowerCase(),
+        'fn-vocab-word-status:u:' + String(previousName).toLowerCase(),
         'fn-views:u:' + String(previousName).toLowerCase(),
         'fn-quiz-wrong_' + previousName,
         'fn-quiz-stats_' + previousName,

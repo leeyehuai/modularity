@@ -1943,7 +1943,7 @@ export default {
               stars[key] = Math.min(3, s);
             }
           }
-          out[d] = { mastered, stars };
+          out[d] = { mastered, stars, round: Number(p.round) === 2 ? 2 : 1 };
         }
         return out;
       }
@@ -1961,7 +1961,8 @@ export default {
             const s = Math.max(Number(sa[k]) || 0, Number(sb[k]) || 0);
             if (s > 0) stars[k] = Math.min(3, s);
           }
-          out[d] = { mastered: Math.min(20000, mastered), stars };
+          const round = Math.max((A && A.round) || 1, (B && B.round) || 1) === 2 ? 2 : 1;
+          out[d] = { mastered: Math.min(20000, mastered), stars, round };
         }
         return out;
       }
